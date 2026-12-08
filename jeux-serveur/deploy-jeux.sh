@@ -17,14 +17,20 @@ ssh "$VPS" "mkdir -p $DISTANT"
 
 # 2. Copie du serveur et des quatre dossiers servis
 scp jeux-serveur/serveur.js "$VPS:$DISTANT/"
-for dossier in site solitaire puissance4 morpion; do
+for dossier in site solitaire puissance4 morpion taupes; do
   ssh "$VPS" "mkdir -p $DISTANT/$dossier"
   scp "$dossier"/* "$VPS:$DISTANT/$dossier/"
 done
 
-# 3. Démarrage sous PM2, comme les autres services
+# 3. Démarrage sous PM2, comme les autres services.
+#    « pm2 start » échoue si le service tourne déjà, et set -e arrêterait tout :
+#    on redémarre si « jeux » existe, on démarre sinon. Le script est ainsi
+#    rejouable autant de fois qu'on veut.
 ssh "$VPS" "cd $DISTANT && JEUX_PORT=$PORT JEUX_RACINE=$DISTANT \
-  pm2 start serveur.js --name jeux --update-env && pm2 save"
+  pm2 describe jeux > /dev/null 2>&1 \
+    && pm2 restart jeux --update-env \
+    || pm2 start serveur.js --name jeux --update-env; \
+  pm2 save"
 
 # 4. Vérification
 echo ""
