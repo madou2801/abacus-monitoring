@@ -26,11 +26,37 @@ const MAX_MESSAGE = 64 * 1024;
 const SALON_INACTIF_MS = 2 * 60 * 60 * 1000;   /* deux heures sans un mot : le salon s'efface */
 const PING_MS = 25 * 1000;
 
+/* Bornes. Sans elles, une seule connexion suffit à épuiser la mémoire : un
+   message fragmenté en trames vides ne déclenche jamais MAX_MESSAGE, et
+   2,3 Mio sur le fil faisaient gonfler le serveur de 32 Mio — mesuré. */
+const MAX_FRAGMENTS = 64;
+const MAX_TAMPON_SORTIE = 1024 * 1024;
+const MAX_CONNEXIONS = 500;
+const MAX_SALONS = 2000;
+const MAX_SALONS_PAR_IP = 20;
+/* Un salon que personne n'a jamais rejoint ne mérite pas deux heures. */
+const SALON_ORPHELIN_MS = 10 * 60 * 1000;
+
+/* Une table n'est consultée que sur ses propres clés. Sans cela « constructor »
+   ou « __proto__ » renvoient une valeur héritée, et le serveur tombe en
+   essayant de s'en servir : un seul message suffisait à tuer le processus. */
+function propre(table, clef) {
+  const k = String(clef);
+  return Object.prototype.hasOwnProperty.call(table, k) ? table[k] : null;
+}
+
 /* ====================================================================== */
 /* WebSocket                                                              */
 /* ====================================================================== */
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+
+/* Décodeur strict : une charge texte mal formée doit être refusée (1007) et
+   non silencieusement truffée de caractères de remplacement. */
+const DECODEUR = new TextDecoder('utf-8', { fatal: true });
+
+/* Codes de fermeture qu'un client peut légitimement renvoyer. */
+const CODES_FERMETURE = [1000, 1001, 1002, 1003, 1007, 1008, 1009, 1010, 1011];
 
 function clefDAcceptation(clef) {
   return crypto.createHash('sha1').update(clef + GUID).digest('base64');
@@ -41,6 +67,7 @@ class Connexion {
     this.socket = socket;
     this.tampon = Buffer.alloc(0);
     this.fragments = [];
+    this.tailleFragments = 0;
     this.opFragment = 0;
     this.ouverte = true;
     this.vivante = true;
@@ -75,8 +102,15 @@ class Connexion {
     let taille = b[1] & 0x7f;
     let i = 2;
 
+    /* Aucune extension n'est négociée : les bits RSV doivent être nuls. */
+    if ((b[0] & 0x70) !== 0) { this.fermer(1002); return null; }
+
     /* Le client doit masquer ses trames : sinon la connexion est invalide. */
     if (!masquee) { this.fermer(1002); return null; }
+
+    /* Une trame de contrôle ne se fragmente pas et tient en 125 octets
+       (RFC 6455 §5.5) : le test porte sur la taille annoncée, avant toute copie. */
+    if (op >= 0x8 && (!fin || taille > 125)) { this.fermer(1002); return null; }
 
     if (taille === 126) {
       if (b.length < i + 2) return null;
@@ -101,26 +135,59 @@ class Connexion {
   }
 
   traiter(trame) {
-    if (trame.op === 0x8) { this.fermer(1000); return; }
-    if (trame.op === 0x9) { this.ecrire(0xa, trame.charge); return; }
-    if (trame.op === 0xa) { this.vivante = true; return; }
+    if (trame.op >= 0x8) {
+      if (trame.op === 0x8) { this.repondreFermeture(trame.charge); return; }
+      if (trame.op === 0x9) { this.ecrire(0xa, trame.charge); return; }
+      if (trame.op === 0xa) { this.vivante = true; return; }
+      this.fermer(1002); return;                 /* 0xb-0xf : réservés */
+    }
     if (trame.op !== 0x0 && trame.op !== 0x1 && trame.op !== 0x2) { this.fermer(1002); return; }
 
-    if (trame.op !== 0x0) { this.opFragment = trame.op; this.fragments = []; }
-    this.fragments.push(trame.charge);
+    /* Machine d'état de la fragmentation (RFC 6455 §5.4). Sans ces deux
+       refus, une continuation isolée était exécutée comme un message complet :
+       la commande « quitter » passait ainsi par une trame interdite. */
+    if (trame.op === 0x0) {
+      if (this.opFragment === 0) { this.fermer(1002); return; }
+    } else {
+      if (this.opFragment !== 0) { this.fermer(1002); return; }
+      this.opFragment = trame.op;
+      this.fragments = [];
+      this.tailleFragments = 0;
+    }
 
-    let total = 0;
-    for (const f of this.fragments) total += f.length;
-    if (total > MAX_MESSAGE) { this.fermer(1009); return; }
+    this.fragments.push(trame.charge);
+    this.tailleFragments += trame.charge.length;      /* cumul, jamais recalculé */
+    if (this.fragments.length > MAX_FRAGMENTS) { this.fermer(1009); return; }
+    if (this.tailleFragments > MAX_MESSAGE) { this.fermer(1009); return; }
     if (!trame.fin) return;
 
     const entier = Buffer.concat(this.fragments);
+    const op = this.opFragment;
     this.fragments = [];
-    if (this.opFragment === 0x1 && this.onMessage) this.onMessage(entier.toString('utf8'));
+    this.tailleFragments = 0;
+    this.opFragment = 0;             /* le message est clos : plus rien en cours */
+    if (op !== 0x1) return;          /* binaire : ce serveur n'en attend pas */
+
+    let texte;
+    try { texte = DECODEUR.decode(entier); } catch (e) { this.fermer(1007); return; }
+    if (this.onMessage) this.onMessage(texte);
+  }
+
+  /* Réponse à une trame Close : on renvoie le code reçu quand il est valide,
+     au lieu d'imposer 1000 et de perdre le diagnostic. */
+  repondreFermeture(charge) {
+    if (charge.length === 1) { this.fermer(1002); return; }
+    if (charge.length === 0) { this.fermer(1000); return; }
+    const recu = charge.readUInt16BE(0);
+    const permis = CODES_FERMETURE.includes(recu) || (recu >= 3000 && recu <= 4999);
+    this.fermer(permis ? recu : 1002);
   }
 
   ecrire(op, charge) {
     if (!this.ouverte) return;
+    /* Contre-pression : un client qui n'accuse jamais réception ne doit pas
+       faire grossir indéfiniment le tampon de sortie. */
+    if (this.socket.writableLength > MAX_TAMPON_SORTIE) { this.terminer(); return; }
     const n = charge.length;
     let entete;
     if (n < 126) {
@@ -155,6 +222,10 @@ class Connexion {
     this.ecrire(0x8, charge);
     this.ouverte = false;
     try { this.socket.end(); } catch (e) {}
+    /* Un client qui ne referme pas sa moitié de socket laisserait le
+       descripteur en attente jusqu'au délai du système : on tranche. */
+    const coupe = setTimeout(() => { try { this.socket.destroy(); } catch (e) {} }, 2000);
+    if (coupe.unref) coupe.unref();
     if (this.onFermeture) { const f = this.onFermeture; this.onFermeture = null; f(); }
   }
 
@@ -206,12 +277,12 @@ const JEUX = {
     joueurs: 2,
 
     normaliser(options) {
-      const grille = MORPION_GRILLES[String(options && options.grille)] ? String(options.grille) : '3';
+      const grille = propre(MORPION_GRILLES, options && options.grille) ? String(options.grille) : '3';
       return { grille: grille };
     },
 
     creer(options, ouvreur) {
-      const g = MORPION_GRILLES[options.grille];
+      const g = propre(MORPION_GRILLES, options.grille);
       return {
         largeur: g.n, hauteur: g.n, align: g.align,
         cases: new Array(g.n * g.n).fill(0),
@@ -223,8 +294,9 @@ const JEUX = {
     jouer(etat, joueur, coup) {
       if (etat.fini) return 'La manche est terminée.';
       if (etat.trait !== joueur) return "Ce n'est pas votre tour.";
-      const i = Number(coup);
-      if (!Number.isInteger(i) || i < 0 || i >= etat.cases.length) return 'Case inconnue.';
+      /* typeof d'abord : Number(true) vaut 1 et passait pour la case 1. */
+      const i = coup;
+      if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= etat.cases.length) return 'Case inconnue.';
       if (etat.cases[i]) return 'Cette case est déjà prise.';
 
       etat.cases[i] = joueur;
@@ -244,12 +316,12 @@ const JEUX = {
     joueurs: 2,
 
     normaliser(options) {
-      const grille = P4_GRILLES[String(options && options.grille)] ? String(options.grille) : '7x6';
+      const grille = propre(P4_GRILLES, options && options.grille) ? String(options.grille) : '7x6';
       return { grille: grille };
     },
 
     creer(options, ouvreur) {
-      const g = P4_GRILLES[options.grille];
+      const g = propre(P4_GRILLES, options.grille);
       return {
         largeur: g.l, hauteur: g.h, align: 4,
         cases: new Array(g.l * g.h).fill(0),
@@ -262,8 +334,8 @@ const JEUX = {
     jouer(etat, joueur, coup) {
       if (etat.fini) return 'La manche est terminée.';
       if (etat.trait !== joueur) return "Ce n'est pas votre tour.";
-      const c = Number(coup);
-      if (!Number.isInteger(c) || c < 0 || c >= etat.largeur) return 'Colonne inconnue.';
+      const c = coup;
+      if (typeof c !== 'number' || !Number.isInteger(c) || c < 0 || c >= etat.largeur) return 'Colonne inconnue.';
       if (etat.hauteurs[c] >= etat.hauteur) return 'Cette colonne est pleine.';
 
       const r = etat.hauteur - 1 - etat.hauteurs[c];
@@ -305,13 +377,18 @@ function nomPropre(nom, defaut) {
   return net || defaut;
 }
 
-function creerSalon(jeu, options) {
+function creerSalon(jeu, options, ip) {
+  if (salons.size >= MAX_SALONS) return null;
+  const regles = propre(JEUX, jeu);
+  if (!regles) return null;
   const code = codeNeuf();
   if (!code) return null;
-  const regles = JEUX[jeu];
   const opts = regles.normaliser(options);
   const salon = {
     code: code,
+    ip: ip || '?',
+    ouvertLe: Date.now(),
+    complete: false,          /* vrai dès que les deux places ont été prises */
     jeu: jeu,
     options: opts,
     joueurs: [],
@@ -395,15 +472,28 @@ function attacher(conn) {
 
   conn.onFermeture = quitterPlace;
 
+  /* Tout le traitement d'un message est enveloppé : un défaut sur une partie
+     ne doit pas emporter le processus, donc tous les autres salons. */
   conn.onMessage = (texte) => {
+    try { traiterMessage(texte); }
+    catch (e) {
+      console.error('Message rejeté après erreur interne : ' + (e && e.stack ? e.stack : e));
+      try { erreur('Erreur interne.'); } catch (e2) {}
+    }
+  };
+
+  function traiterMessage(texte) {
     let msg;
     try { msg = JSON.parse(texte); } catch (e) { return erreur('Message illisible.'); }
     if (!msg || typeof msg.type !== 'string') return erreur('Message incomplet.');
 
     if (msg.type === 'creer') {
       if (moi) return erreur('Vous êtes déjà dans un salon.');
-      if (!JEUX[msg.jeu]) return erreur('Jeu inconnu.');
-      const salon = creerSalon(msg.jeu, msg.options);
+      if (!propre(JEUX, msg.jeu)) return erreur('Jeu inconnu.');
+      let siens = 0;
+      for (const s of salons.values()) if (s.ip === conn.ip) siens++;
+      if (siens >= MAX_SALONS_PAR_IP) return erreur('Trop de salons ouverts depuis cet appareil.');
+      const salon = creerSalon(msg.jeu, msg.options, conn.ip);
       if (!salon) return erreur('Impossible de créer un salon pour le moment.');
       const jeton = jetonNeuf();
       salon.joueurs.push({ place: 1, nom: nomPropre(msg.nom, 'Joueur 1'), jeton: jeton, conn: conn });
@@ -422,6 +512,7 @@ function attacher(conn) {
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) salon.complete = true;
       moi = { salon: salon, place: place, jeton: jeton };
       conn.envoyer({ type: 'salon', code: salon.code, place: place, jeton: jeton, jeu: salon.jeu, options: salon.options });
       diffuser(salon);
@@ -463,22 +554,39 @@ function attacher(conn) {
     }
 
     if (msg.type === 'quitter') {
-      quitterPlace();
       const s = moi.salon;
-      const j = joueurDe(s, moi.place);
-      if (j) s.joueurs = s.joueurs.filter((x) => x !== j);
+      const place = moi.place;
+      const j = joueurDe(s, place);
+      const adverse = joueurDe(s, 3 - place);
+
+      /* Partir en pleine manche vaut forfait. Sans cela l'adversaire restait
+         avec le trait sur une place vide, sans fin de manche possible, et le
+         joueur suivant héritait du plateau à moitié joué. */
+      if (!s.etat.fini && s.etat.coups.length && adverse) {
+        s.etat.fini = 3 - place;
+        s.etat.ligne = [];
+        enregistrerFin(s);
+      }
+
+      if (j) {
+        if (j.conn === conn) j.conn = null;
+        s.joueurs = s.joueurs.filter((x) => x !== j);
+      }
+      /* Manche entamée et personne pour la remporter : on repart à zéro. */
+      if (!s.etat.fini && s.etat.coups.length) manchesuivante(s);
+
       moi = null;
       conn.onFermeture = null;
       conn.envoyer({ type: 'parti' });
-      diffuser(s);
       if (!s.joueurs.length) salons.delete(s.code);
+      else diffuser(s);
       return;
     }
 
     if (msg.type === 'ping') { conn.envoyer({ type: 'pong' }); return; }
 
     erreur('Type de message inconnu : ' + msg.type);
-  };
+  }
 }
 
 /* ====================================================================== */
@@ -517,20 +625,40 @@ function servirFichier(req, res) {
 
   if (chemin.endsWith('/')) chemin += 'index.html';
 
-  const racineDossier = chemin.split('/')[1];
-  if (!DOSSIERS_PUBLICS.includes(racineDossier)) { res.writeHead(404).end('Introuvable'); return; }
+  /* Un octet nul dans le chemin faisait lever fs.readFile de façon synchrone,
+     hors du rappel : « GET /site/%00 » tuait le processus entier. */
+  if (chemin.indexOf('\0') !== -1) { res.writeHead(400).end('Requête illisible'); return; }
 
+  /* Chaque segment est examiné séparément. L'analyseur d'URL normalise bien
+     « /site/../x », mais pas « /site/..%2fx » : la barre encodée n'était
+     décodée qu'après, et le premier segment valait encore « site ». Tout le
+     dépôt devenait alors lisible, deploy.sh et sa clé d'API comprises. */
+  const segments = chemin.split('/').slice(1);
+  const dossier = segments[0];
+  if (!DOSSIERS_PUBLICS.includes(dossier)) { res.writeHead(404).end('Introuvable'); return; }
+  for (const s of segments) {
+    if (!s || s[0] === '.') { res.writeHead(404).end('Introuvable'); return; }
+  }
+
+  /* La cible doit rester dans le dossier public demandé, et non simplement
+     sous la racine : c'est la frontière qui compte. */
+  const base = path.join(RACINE, dossier);
   const cible = path.resolve(path.join(RACINE, chemin));
-  /* Barrière anti-traversée : la cible doit rester sous la racine. */
-  if (cible !== RACINE && !cible.startsWith(RACINE + path.sep)) { res.writeHead(403).end('Interdit'); return; }
+  if (cible !== base && !cible.startsWith(base + path.sep)) { res.writeHead(403).end('Interdit'); return; }
 
-  fs.readFile(cible, (err, contenu) => {
-    if (err) { res.writeHead(404).end('Introuvable'); return; }
-    res.writeHead(200, {
-      'Content-Type': TYPES[path.extname(cible).toLowerCase()] || 'application/octet-stream',
-      'Cache-Control': 'no-cache'
+  /* Un lien symbolique déposé dans un dossier public sortirait de la
+     frontière : on vérifie le chemin réel avant de servir. */
+  fs.realpath(cible, (errReel, reel) => {
+    if (errReel) { res.writeHead(404).end('Introuvable'); return; }
+    if (reel !== base && !reel.startsWith(base + path.sep)) { res.writeHead(403).end('Interdit'); return; }
+    fs.readFile(reel, (err, contenu) => {
+      if (err) { res.writeHead(404).end('Introuvable'); return; }
+      res.writeHead(200, {
+        'Content-Type': TYPES[path.extname(reel).toLowerCase()] || 'application/octet-stream',
+        'Cache-Control': 'no-cache'
+      });
+      res.end(contenu);
     });
-    res.end(contenu);
   });
 }
 
@@ -542,10 +670,29 @@ const serveur = http.createServer(servirFichier);
 const connexions = new Set();
 
 serveur.on('upgrade', (req, socket, premier) => {
+  /* Sans ce gestionnaire, une erreur sur la socket refusée remonterait seule. */
+  socket.on('error', () => { try { socket.destroy(); } catch (e) {} });
+
   const chemin = (req.url || '').split('?')[0];
   const clef = req.headers['sec-websocket-key'];
-  if (chemin !== '/ws' || req.headers.upgrade !== 'websocket' || !clef) {
+  /* Les valeurs d'en-tête HTTP sont insensibles à la casse : « Upgrade:
+     WebSocket » est licite et était refusé. Connection et la version, elles,
+     n'étaient pas vérifiées du tout. */
+  const demande = String(req.headers.upgrade || '').toLowerCase();
+  const liaison = String(req.headers.connection || '').toLowerCase()
+    .split(',').map((s) => s.trim());
+  const version = String(req.headers['sec-websocket-version'] || '');
+  let clefOk = false;
+  try { clefOk = typeof clef === 'string' && Buffer.from(clef.trim(), 'base64').length === 16; }
+  catch (e) { clefOk = false; }
+
+  if (chemin !== '/ws' || demande !== 'websocket' || !liaison.includes('upgrade') ||
+      version !== '13' || !clefOk) {
     socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+    return;
+  }
+  if (connexions.size >= MAX_CONNEXIONS) {
+    socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
     return;
   }
   socket.write(
@@ -556,13 +703,11 @@ serveur.on('upgrade', (req, socket, premier) => {
   );
 
   const conn = new Connexion(socket);
+  conn.ip = (req.socket && req.socket.remoteAddress) || '?';
   connexions.add(conn);
-  const oter = () => connexions.delete(conn);
-  const precedente = conn.onFermeture;
   attacher(conn);
   const apres = conn.onFermeture;
-  conn.onFermeture = () => { oter(); if (apres) apres(); };
-  void precedente;
+  conn.onFermeture = () => { connexions.delete(conn); if (apres) apres(); };
 
   if (premier && premier.length) conn.recevoir(premier);
 });
@@ -576,14 +721,26 @@ setInterval(() => {
   }
 }, PING_MS).unref();
 
-/* Ménage des salons oubliés. */
+/* Ménage des salons oubliés. Un salon que personne n'a jamais rejoint partait
+   avec deux heures de sursis : il suffisait d'en ouvrir en série pour remplir
+   la mémoire et épuiser l'espace des codes. */
 setInterval(() => {
-  const limite = Date.now() - SALON_INACTIF_MS;
+  const maintenant = Date.now();
+  const limite = maintenant - SALON_INACTIF_MS;
+  const limiteOrpheline = maintenant - SALON_ORPHELIN_MS;
   for (const [code, salon] of salons) {
     const quelquUn = salon.joueurs.some((j) => j.conn && j.conn.ouverte);
-    if (!quelquUn && salon.touche < limite) salons.delete(code);
+    if (quelquUn) continue;
+    if (salon.touche < limite) { salons.delete(code); continue; }
+    if (!salon.complete && salon.ouvertLe < limiteOrpheline) salons.delete(code);
   }
-}, 5 * 60 * 1000).unref();
+}, 60 * 1000).unref();
+
+/* Dernier recours : si une exception échappe malgré tout, le serveur la
+   consigne et continue de servir les autres salons plutôt que de disparaître. */
+process.on('uncaughtException', (e) => {
+  console.error('Exception non rattrapée : ' + (e && e.stack ? e.stack : e));
+});
 
 serveur.listen(PORT, () => {
   console.log('Serveur de jeu à l\'écoute sur le port ' + PORT);

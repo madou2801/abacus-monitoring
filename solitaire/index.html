@@ -1007,6 +1007,9 @@
   var temps = {};                 /* meilleurs temps du contre-la-montre, même clef que les records */
   var finAnnoncee = false;        /* la fin de partie n'est traitée qu'une fois */
   var defi = { joueurs: [], tour: 0, actif: false };
+  /* Vrai quand la manche s'est terminée sur le chronomètre : « Annuler »
+     ne doit pas pouvoir la ramener à la vie. */
+  var finChrono = false;
 
   var elapsed = 0, tickId = null, running = false;
   var deadline = 0, leftMs = 0, rafId = null, ticking = false;
@@ -1218,6 +1221,7 @@
     selected = null;
     finished = false;
     finAnnoncee = false;
+    finChrono = false;
     focusIdx = board.perfect >= 0 ? board.perfect : firstEmpty();
     elapsed = 0;
     stopClock();
@@ -1274,6 +1278,10 @@
 
   function undo() {
     if (!history.length) return;
+    /* Une manche perdue au chronomètre ne se rattrape pas : sans ce refus,
+       « Annuler » remettait finished à false et rendait le plateau jouable
+       après « Temps écoulé », ce qui annulait la limite de temps. */
+    if (finChrono) { announce('Le temps est écoulé : cette manche est terminée.'); return; }
     var m = history.pop();
     cells[m.from] = 1; cells[m.over] = 1; cells[m.to] = 0;
 
@@ -1699,6 +1707,7 @@
 
   function timeUp() {
     ticking = false;
+    finChrono = true;
     if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
     finished = true;
     selected = null;
@@ -1867,7 +1876,16 @@
   /* ---------------- Commandes ---------------- */
 
   $('undoBtn').addEventListener('click', undo);
-  $('restartBtn').addEventListener('click', function () { reset(); announce('Nouvelle partie.'); });
+  $('restartBtn').addEventListener('click', function () {
+    /* En défi, recommencer remettait le chronomètre à zéro en pleine
+       manche : on pouvait retenter jusqu'à obtenir le meilleur temps.
+       Le tour se termine par « Passer la main », pas en l'effaçant. */
+    if (mode === 'defi' && defi.actif) {
+      announce('Pendant un tour de défi, utilisez « Passer la main ».');
+      return;
+    }
+    reset(); announce('Nouvelle partie.');
+  });
   $('hintBtn').addEventListener('click', function () {
     hints = !hints;
     this.setAttribute('aria-pressed', hints ? 'true' : 'false');
