@@ -236,10 +236,20 @@
     background: var(--panneau);
     box-shadow: 0 16px 34px rgba(0, 0, 0, .34);
     opacity: 0; transform: scale(.9); transform-origin: top center;
-    transition: opacity .11s ease, transform .11s ease;
+    /* visibility, et pas seulement opacity : une opacite nulle laisse
+       l'element dans le test de collision et dans le parcours clavier, si bien
+       que huit boutons invisibles interceptaient les clics destines a ce qui
+       se trouve dessous et s'inseraient dans la tabulation. Le delai de 0,11 s
+       laisse la disparition s'animer avant de le retirer. */
+    visibility: hidden;
+    transition: opacity .11s ease, transform .11s ease, visibility 0s linear .11s;
     pointer-events: none;
   }
-  .palette[data-actif="true"] { opacity: 1; transform: scale(1); }
+  .palette[data-actif="true"] {
+    opacity: 1; transform: scale(1); visibility: visible;
+    transition: opacity .11s ease, transform .11s ease, visibility 0s;
+  }
+  .palette-btn[data-refuse="true"] { opacity: .34; }
   /* Pendant le glissement, le doigt est capturé par la toile et le métier visé
      est calculé géométriquement ; mais dans la phase de choix délibéré (doigt
      relevé, palette ouverte) il faut pouvoir appuyer sur un bouton. Sans cette
@@ -364,6 +374,21 @@
     padding: 1rem;
     background: color-mix(in srgb, var(--fond-creux) 82%, transparent);
     backdrop-filter: blur(3px);
+    /* .scene est en overflow: hidden : sur un ecran de 280 a 320 px, la carte
+       du cas « niveau reussi » (titre, texte et DEUX boutons sur deux rangees)
+       depassait la hauteur du terrain et le second bouton passait sous le bord,
+       definitivement inatteignable. On la laisse defiler plutot qu'etre
+       coupee, et on la resserre sur les petites largeurs. */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  @media (max-height: 420px), (max-width: 380px) {
+    .verdict { padding: .45rem; place-items: start center; }
+    .verdict-carte { padding: .62rem .7rem; gap: .34rem; }
+    .verdict-carte h2 { font-size: 1.1rem; }
+    .verdict-carte p { font-size: .8rem; }
+    .verdict-carte .commandes { gap: .3rem; }
+    .verdict-carte .btn { padding: .42rem .6rem; font-size: .82rem; min-height: 40px; }
   }
   .verdict[hidden] { display: none !important; }
   .verdict-carte {
@@ -419,7 +444,8 @@
   </header>
 
   <div class="scene" id="scene">
-    <canvas id="toile" width="480" height="200"></canvas>
+    <canvas id="toile" width="480" height="200" tabindex="0" role="application"
+            aria-label="Terrain. Fl&egrave;ches gauche et droite pour choisir une taupe, touches 1 &agrave; 8 pour choisir un m&eacute;tier, Entr&eacute;e pour le lui donner, &Eacute;chap pour abandonner la s&eacute;lection."></canvas>
     <div class="bandeau">
       <span class="groupe">Sorties <b id="statSorties">0</b> / <span id="statObjectif">0</span></span>
       <span class="groupe">Dehors <b id="statDehors">0</b></span>
@@ -454,11 +480,11 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
       <span id="libPause">Pause</span>
     </button>
-    <button class="btn" id="btnMoins" type="button">
+    <button class="btn" id="btnMoins" type="button" aria-label="Diminuer la cadence des sorties">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
       Cadence
     </button>
-    <button class="btn" id="btnPlus" type="button">
+    <button class="btn" id="btnPlus" type="button" aria-label="Augmenter la cadence des sorties">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       Cadence
     </button>
@@ -651,6 +677,11 @@
   /* visee au doigt : on appuie, le temps se gele, on ajuste, on relache */
   var visee = null;            /* { x, y, cible } en coordonnees logiques */
   var geleParVisee = false;
+  /* Selection au clavier : le jeu etait injouable sans souris ni ecran
+     tactile. Comme la loupe au doigt, elle gele le temps pendant qu'on
+     choisit, sinon la taupe visee serait partie avant la validation. */
+  var cibleClavier = null;
+  var geleParClavier = false;
   var idVisee = null;
   var ZOOM_LOUPE = 3.4;
 
@@ -714,7 +745,10 @@
     if (visee) { visee = null; $('visee').setAttribute('data-actif', 'false'); }
     geleParVisee = false;
     idVisee = null;
+    cibleClavier = null;
+    geleParClavier = false;
 
+    dernierBandeau = {};          /* nouveau niveau : tout est a reecrire */
     $('titreNiveau').textContent = niveau.nom;
     $('selNiveau').value = String(indexNiveau);
     $('verdict').hidden = true;
@@ -740,13 +774,17 @@
     dehors++;
   }
 
+  /* Intrinsequement sures : une seconde resolution de la meme taupe ne doit
+     pas pouvoir faire descendre « dehors » sous zero. */
   function tuer(t) {
+    if (!t || !t.vivante) return;
     t.vivante = false;
     t.etat = MORTE;
     dehors--;
   }
 
   function sauver(t) {
+    if (!t || !t.vivante) return;
     t.vivante = false;
     t.sauvee = true;
     sorties++;
@@ -995,6 +1033,11 @@
     $('verdict').hidden = false;
     annoncer(gagne ? 'Niveau réussi.' : 'Niveau raté.');
     majBandeau();
+    /* Rien ne bouge plus : on repeint une derniere fois puis on arrete la
+       boucle, au lieu de redessiner un ciel identique jusqu'a ce que le joueur
+       agisse. charger() relance la boucle. */
+    peindre();
+    if (boucle) { window.cancelAnimationFrame(boucle); boucle = null; }
   }
 
   /* ---------------- Rendu ---------------- */
@@ -1185,6 +1228,20 @@
     return null;
   }
 
+  /* Les boutons sont grises pour la taupe actuellement visee : la palette ne
+     filtrait que sur le stock et proposait donc des metiers que le moteur
+     refusait ensuite. */
+  function majCompatibilitePalette(t) {
+    Array.prototype.forEach.call($('palette').children, function (b) {
+      var cle = b.getAttribute('data-palette-metier');
+      var refus = t ? refusMetier(t, cle) : null;
+      b.setAttribute('data-refuse', refus ? 'true' : 'false');
+      b.setAttribute('aria-disabled', refus ? 'true' : 'false');
+      var base = nomMetier(cle) + ', ' + stock[cle] + ' disponible' + (stock[cle] > 1 ? 's' : '');
+      b.setAttribute('aria-label', refus ? base + ' — ' + refus : base);
+    });
+  }
+
   function surlignerPalette(cle) {
     Array.prototype.forEach.call($('palette').children, function (b) {
       b.setAttribute('data-vise', b.getAttribute('data-palette-metier') === cle ? 'true' : 'false');
@@ -1234,11 +1291,17 @@
       visee.surMetier = null;
       surlignerPalette(null);
       var p = pointLogique(ev);
+      visee.reel = p;
       visee.x = Math.max(0, Math.min(LARGEUR - 1, p.x));
       visee.y = Math.max(0, Math.min(HAUTEUR - 1, p.y));
       var avant = visee.cible;
-      visee.cible = visee.souris ? taupeSous(p) : taupeVers(visee, rayonDoigt());
+      /* On vise avec la position REELLE du doigt : la position ramenee sur le
+         bord servait aussi a la detection, si bien qu'un relachement loin du
+         terrain retenait quand meme une taupe proche du bord, contre la regle
+         annoncee (« relacher loin de toute taupe ne coute rien »). */
+      visee.cible = visee.souris ? taupeSous(p) : taupeVers(p, rayonDoigt());
       survol = visee.cible;
+      if (visee.cible !== avant) majCompatibilitePalette(visee.cible);
       if (visee.cible && visee.cible !== avant) vibrer(8);
       placerVisee(ev.clientX, ev.clientY);
       /* La palette ne bouge plus ici : la replacer a chaque pointermove la
@@ -1264,6 +1327,7 @@
     visee.clientY = ev.clientY;
     placerPalette(ev.clientX, ev.clientY);
     majVisee(ev);
+    majCompatibilitePalette(visee.cible);
     if (!visee.souris) peindreLoupe();
   }
 
@@ -1279,8 +1343,8 @@
     $('palette').setAttribute('data-choix', 'false');
     $('voile').hidden = true;
     surlignerPalette(null);
-    if (cle && cible && cible.vivante) {
-      metierChoisi = cle;              /* la taupe suivante part en un seul appui */
+    if (cle) {
+      if (stock[cle] > 0) metierChoisi = cle;   /* la taupe suivante part en un seul appui */
       if (appliquerMetier(cible, cle)) {
         vibrer(20);
         annoncer(nomMetier(cle) + ' donn\u00e9e.');
@@ -1294,14 +1358,39 @@
     fermerVisee(cle);
   }
 
+  /* Un relachement voulu libere la capture et declenche lostpointercapture :
+     sans ce drapeau, le gestionnaire ci-dessous fermerait la phase de choix
+     que l'on vient tout juste d'ouvrir. */
+  var relacheVoulu = false;
   function relacherDoigt(id) {
+    relacheVoulu = true;
     try { if (toile.hasPointerCapture && toile.hasPointerCapture(id)) toile.releasePointerCapture(id); } catch (e) {}
+    window.setTimeout(function () { relacheVoulu = false; }, 0);
   }
+
+  /* Le geste pouvait rester actif — et la simulation gelee — si le navigateur
+     retirait la capture, si la fenetre perdait le focus ou si l'onglet passait
+     en arriere-plan. Une pause voulue par le joueur, elle, est preservee :
+     fermerVisee ne touche pas a enPause. */
+  toile.addEventListener('lostpointercapture', function (ev) {
+    if (relacheVoulu || !visee || visee.choix || visee.souris) return;
+    if (ev.pointerId !== idVisee) return;
+    fermerVisee(null);
+  });
+  window.addEventListener('blur', function () { if (visee) fermerVisee(null); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && visee) { e.preventDefault(); fermerVisee(null); }
+  });
 
   var cacheVar = {};
   /* Le cache doit etre vide quand le theme change, sinon le ciel et les
      surbrillances restent peints avec les couleurs de l'ancien theme. */
-  function oublierCouleurs() { cacheVar = {}; }
+  function oublierCouleurs() {
+    cacheVar = {};
+    /* La boucle est arretee apres le verdict : sans ce rappel, un changement
+       de theme laissait le ciel et l'eau dans les anciennes couleurs. */
+    if (finie && niveau) { try { peindre(); } catch (e) {} }
+  }
   (function surveillerTheme() {
     try {
       var mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1332,7 +1421,7 @@
     var ecoule = Math.min(250, maintenant - dernier);
     dernier = maintenant;
 
-    var anime = !enPause && !geleParVisee && !finie;
+    var anime = !enPause && !geleParVisee && !geleParClavier && !finie;
     if (anime) {
       reliquat += ecoule;
       var tours = 0;
@@ -1348,7 +1437,7 @@
     /* Rien ne bouge en pause : repeindre soixante fois par seconde vidait la
        batterie pour une image identique. On garde un rafraichissement lent,
        pour qu'un changement de theme ou de taille se voie quand meme. */
-    imagesSansRien = anime || (visee && !visee.souris) ? 0 : imagesSansRien + 1;
+    imagesSansRien = anime || (visee && !visee.souris) || geleParClavier ? 0 : imagesSansRien + 1;
     if (imagesSansRien === 0 || imagesSansRien % 6 === 1) {
       peindre();
       if (visee && !visee.souris) peindreLoupe();
@@ -1364,15 +1453,29 @@
 
   /* ---------------- Interface ---------------- */
 
+  /* Huit affectations DOM a chaque image, soit pres de 500 par seconde en
+     120 Hz, pour des valeurs qui changent rarement : on ne touche au DOM que
+     lorsque la valeur affichee a reellement bouge. */
+  var dernierBandeau = {};
+  function poserTexte(id, valeur) {
+    if (dernierBandeau[id] === valeur) return;
+    dernierBandeau[id] = valeur;
+    $(id).textContent = valeur;
+  }
+
   function majBandeau() {
-    $('statSorties').textContent = sorties;
-    $('statObjectif').textContent = niveau.aSauver;
-    $('statDehors').textContent = dehors;
-    $('statRestantes').textContent = niveau.nombre - apparues;
-    $('statCadence').textContent = cadence;
+    poserTexte('statSorties', String(sorties));
+    poserTexte('statObjectif', String(niveau.aSauver));
+    poserTexte('statDehors', String(dehors));
+    poserTexte('statRestantes', String(niveau.nombre - apparues));
+    poserTexte('statCadence', String(cadence));
     var m = Math.floor(restantSecondes / 60), s2 = restantSecondes % 60;
-    $('statTemps').textContent = m + ':' + (s2 < 10 ? '0' : '') + s2;
-    $('groupeTemps').className = 'groupe' + (restantSecondes <= 30 ? ' urgence' : '');
+    poserTexte('statTemps', m + ':' + (s2 < 10 ? '0' : '') + s2);
+    var classe = 'groupe' + (restantSecondes <= 30 ? ' urgence' : '');
+    if (dernierBandeau.classeTemps !== classe) {
+      dernierBandeau.classeTemps = classe;
+      $('groupeTemps').className = classe;
+    }
   }
 
   function peindreOutils() {
@@ -1467,15 +1570,33 @@
 
   function appliquer(t) { return appliquerMetier(t, metierChoisi); }
 
-  function appliquerMetier(t, cle) {
-    if (!cle || !t || !t.vivante || finie) return false;
-    if (stock[cle] <= 0) return false;
+  /* Une seule regle de compatibilite, partagee par le moteur et l'interface :
+     un metier presente comme disponible doit pouvoir etre donne, et un refus
+     doit toujours s'expliquer au lieu d'avaler le geste en silence. */
+  function refusMetier(t, cle) {
+    if (finie) return 'La partie est terminée.';
+    if (!cle) return 'Aucun métier choisi.';
+    if (!Object.prototype.hasOwnProperty.call(stock, cle)) return 'Métier inconnu.';
+    if (stock[cle] <= 0) return 'Il ne reste plus de ' + nomMetier(cle).toLowerCase() + '.';
+    if (!t || !t.vivante) return 'Cette taupe n’est plus là.';
+    if (cle === 'bombe') return t.minuterie > 0 ? 'Sa mèche est déjà allumée.' : null;
+    if (cle === 'grimpeuse') return t.grimpeuse ? 'Cette taupe grimpe déjà.' : null;
+    if (cle === 'parachutiste') return t.parachutiste ? 'Cette taupe a déjà un parachute.' : null;
+    if (t.etat === CHUTE || t.etat === TOMBE_PARA) return 'Cette taupe est en chute.';
+    if (t.etat === BLOQUE) return 'Une bloqueuse ne change plus de métier.';
+    return null;
+  }
 
-    if (cle === 'grimpeuse') { if (t.grimpeuse) return false; t.grimpeuse = true; }
-    else if (cle === 'parachutiste') { if (t.parachutiste) return false; t.parachutiste = true; }
-    else if (cle === 'bombe') { if (t.minuterie > 0) return false; t.minuterie = 5 * 30; }
+  function peutAppliquerMetier(t, cle) { return !refusMetier(t, cle); }
+
+  function appliquerMetier(t, cle) {
+    var refus = refusMetier(t, cle);
+    if (refus) { annoncer(refus); return false; }
+
+    if (cle === 'grimpeuse') { t.grimpeuse = true; }
+    else if (cle === 'parachutiste') { t.parachutiste = true; }
+    else if (cle === 'bombe') { t.minuterie = 5 * 30; }
     else {
-      if (t.etat === CHUTE || t.etat === TOMBE_PARA || t.etat === BLOQUE) return false;
       if (cle === 'bloqueuse') t.etat = BLOQUE;
       else if (cle === 'batisseuse') { t.etat = BATIT; t.briques = 12; t.compteur = 0; }
       else if (cle === 'perceuse') { t.etat = PERCE; t.compteur = 0; }
@@ -1531,6 +1652,10 @@
   toile.addEventListener('pointerup', function (ev) {
     if (!visee || visee.choix || ev.pointerId !== idVisee) return;
     ev.preventDefault();
+    /* On recalcule la cible et le metier survole a la position du relachement :
+       on tranchait sur les valeurs heritees du dernier pointermove, qui peut
+       ne pas correspondre au point ou le doigt s'est leve. */
+    majVisee(ev);
     relacherDoigt(ev.pointerId);
 
     if (visee.surMetier) { fermerVisee(visee.surMetier); return; }
@@ -1556,6 +1681,78 @@
     fermerVisee(null);
   });
   toile.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+
+  /* ---------------- Selection au clavier ---------------- */
+
+  function taupesRangees() {
+    return taupes.filter(function (t) { return t.vivante; })
+                 .sort(function (a, b) { return a.x - b.x; });
+  }
+
+  function nomEtat(t) {
+    if (t.etat === BLOQUE) return 'bloqueuse';
+    if (t.etat === BATIT) return 'bâtisseuse';
+    if (t.etat === PERCE) return 'perceuse';
+    if (t.etat === MINE) return 'mineuse';
+    if (t.etat === CREUSE) return 'creuseuse';
+    if (t.etat === GRIMPE) return 'en train de grimper';
+    if (t.etat === TOMBE_PARA) return 'sous son parachute';
+    if (t.etat === CHUTE) return 'en chute';
+    return t.dir > 0 ? 'marche vers la droite' : 'marche vers la gauche';
+  }
+
+  function annoncerSelection() {
+    if (!cibleClavier) { annoncer('Aucune taupe sélectionnée.'); return; }
+    var rang = taupesRangees();
+    var i = rang.indexOf(cibleClavier);
+    annoncer('Taupe ' + (i + 1) + ' sur ' + rang.length + ', ' + nomEtat(cibleClavier) +
+      ', à ' + Math.round(cibleClavier.x) + ' pixels du bord gauche.' +
+      (metierChoisi ? ' Métier retenu : ' + nomMetier(metierChoisi) + '. Entrée pour le donner.'
+                    : ' Touches 1 à 8 pour choisir un métier.'));
+  }
+
+  function choisirAuClavier(pas) {
+    if (finie) return;
+    var rang = taupesRangees();
+    if (!rang.length) { annoncer('Aucune taupe sur le terrain.'); return; }
+    var i = cibleClavier ? rang.indexOf(cibleClavier) : -1;
+    i = (i < 0) ? (pas > 0 ? 0 : rang.length - 1) : (i + pas + rang.length) % rang.length;
+    cibleClavier = rang[i];
+    survol = cibleClavier;
+    geleParClavier = true;
+    majCompatibilitePalette(cibleClavier);
+    annoncerSelection();
+  }
+
+  function abandonnerClavier() {
+    if (!cibleClavier && !geleParClavier) return;
+    cibleClavier = null;
+    geleParClavier = false;
+    survol = null;
+    annoncer('Sélection abandonnée, le jeu reprend.');
+  }
+
+  toile.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); choisirAuClavier(1); return; }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); choisirAuClavier(-1); return; }
+    if (e.key === 'Escape') { e.preventDefault(); abandonnerClavier(); return; }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!cibleClavier) { choisirAuClavier(1); return; }
+      if (!metierChoisi) { annoncer('Choisissez d’abord un métier, touches 1 à 8.'); return; }
+      var cle = metierChoisi;
+      if (appliquerMetier(cibleClavier, cle)) {
+        vibrer(20);
+        annoncer(nomMetier(cle) + ' donnée à la taupe sélectionnée.');
+        cibleClavier = null;
+        geleParClavier = false;
+        survol = null;
+      }
+    }
+  });
+
+  /* Quitter le terrain au clavier ne doit pas laisser le temps gele. */
+  toile.addEventListener('blur', abandonnerClavier);
 
   function majPause() {
     $('btnPause').setAttribute('aria-pressed', enPause ? 'true' : 'false');
