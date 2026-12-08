@@ -541,7 +541,9 @@
   var cells = null;
   var history = [];
   var turn = 1;               /* 1 = croix, 2 = rond */
-  var opener = 1;
+  var opener = 1;              /* qui a ouvert la manche en cours */
+  var ouvreurSuivant = 1;      /* qui ouvrira la prochaine */
+  var suspendu = false;        /* le chronometre a-t-il ete mis en pause ? */
   var winner = 0;             /* 0, 1, 2, 3 = nulle */
   /* Vrai quand la manche s'est perdue au chronometre : « Annuler » ne doit
      pas pouvoir rendre le point et effacer la defaite. */
@@ -556,6 +558,8 @@
 
   /* Partie à distance : le serveur tient la vérité, le client ne fait qu'afficher. */
   var ws = null;
+  var enAttente = [];           /* commandes en attente de l'ouverture du socket */
+  var JEU = 'morpion';         /* les codes de salon sont communs a tous les jeux */
   var salon = null;          /* { code, place, jeton } */
   var nomsLigne = { 1: 'Croix', 2: 'Rond' };
   var presents = { 1: false, 2: false };
@@ -879,7 +883,9 @@
     $('scoreX').textContent = score[1];
     $('scoreO').textContent = score[2];
     $('scoreD').textContent = score.d;
-    $('undoBtn').disabled = !history.length || busy;
+    /* Le bouton reflete exactement ce que « Annuler » accepte de faire. */
+    $('undoBtn').disabled = busy || mode === 'ligne' || finChrono ||
+      history.length <= ((mode === 'ia' && opener === 2) ? 1 : 0);
     $('setupLabel').textContent = BOARDS[boardKey].label;
 
     for (var k = 0; k < hitLayer.children.length; k++) {
@@ -938,13 +944,17 @@
     cells = new Int8Array(N * N);
     history = [];
     winner = 0; winCells = []; busy = false; finChrono = false;
+    /* L'ouvreur de la manche n'est fixe qu'ici : le vainqueur designe l'ouvreur
+       de la SUIVANTE, et confondre les deux faisait jouer le mauvais joueur
+       apres une annulation de victoire. */
+    opener = ouvreurSuivant;
     turn = opener;
     focusIdx = Math.floor(N / 2) * N + Math.floor(N / 2);
     buildWindows();
     geometry();
     markLayer.textContent = '';
     strikeLayer.textContent = '';
-    previewLayer.textContent = '';
+    annulerGeste();
     hideVerdict();
     stopCountdown();
     refresh();
@@ -958,6 +968,13 @@
       envoyer({ type: 'coup', coup: idx });
       return;
     }
+    /* Le coup etait enregistre, puis arbitre seulement a la fin de l'animation,
+       pendant laquelle le chronometre continuait de courir : un coup joue dans
+       les temps pouvait donner un point A CHACUN des deux joueurs, ou etre
+       purement annule. On tranche donc l'echeance ici, puis on arrete le
+       compte a rebours des que le coup est accepte. */
+    if (ticking && Date.now() >= deadline) { timeUp(); return; }
+    stopCountdown();
     var p = turn;
     cells[idx] = p;
     history.push(idx);
@@ -975,7 +992,7 @@
       if (line) {
         winner = p; winCells = line;
         score[p]++;
-        opener = 3 - p;
+        ouvreurSuivant = 3 - p;
         drawStrike();
         stopCountdown();
         show(name(p) + ' gagne la manche',
@@ -984,7 +1001,7 @@
         buzz([30, 50, 90]);
       } else if (!emptyCells().length) {
         winner = 3; score.d++;
-        opener = 3 - opener;
+        ouvreurSuivant = 3 - opener;
         stopCountdown();
         show('Match nul', 'La grille est pleine et personne n’a aligné ' + ALIGN + ' signes.');
         announce('Match nul.');
@@ -1012,12 +1029,22 @@
   }
 
   function undo() {
-    if (!history.length || busy) return;
+    if (mode === 'ligne') return;          /* le serveur est seul arbitre */
+    if (busy) return;
+    /* Contre la machine qui ouvre la manche, son coup d'ouverture n'est pas a
+       nous : l'annuler laissait le trait a la machine sans la faire rejouer, et
+       la partie restait bloquee sur un plateau vide. */
+    var planche = (mode === 'ia' && opener === 2) ? 1 : 0;
+    if (history.length <= planche) {
+      announce(planche ? 'Le coup d’ouverture de la machine ne s’annule pas.' : 'Aucun coup à annuler.');
+      return;
+    }
     /* Une manche perdue au chronometre ne se rattrape pas : sinon « Annuler »
        rendait le point et effacait la defaite au temps. */
     if (finChrono) { announce('Le temps est ecoule : cette manche est terminee.'); return; }
-    if (winner === 1 || winner === 2) { score[winner]--; opener = 3 - opener; }
-    else if (winner === 3) { score.d--; opener = 3 - opener; }
+    if (winner === 1 || winner === 2) { score[winner]--; }
+    else if (winner === 3) { score.d--; }
+    ouvreurSuivant = opener;        /* la manche reprend : plus personne ne l'a gagnee */
     winner = 0; winCells = [];
     strikeLayer.textContent = '';
     hideVerdict();
@@ -1030,7 +1057,9 @@
       turn = toMove();
     } while (mode === 'ia' && turn !== 1 && history.length);
 
-    stopCountdown();
+    /* On rend la main avec un chronometre neuf : l'arreter faisait de
+       « Annuler » une pause illimitee dans les parties chronometrees. */
+    restartCountdown();
     refresh();
     announce('Coup annulé.');
   }
@@ -1049,6 +1078,7 @@
 
   function stopCountdown() {
     ticking = false;
+    suspendu = false;
     if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
     var bar = $('pace');
     if (!limitMs()) { bar.hidden = true; return; }
@@ -1086,11 +1116,17 @@
     if (!ticking) return;
     leftMs = Math.max(0, deadline - Date.now());
     ticking = false;
+    suspendu = true;
     if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
   }
 
+  /* On ne reprend qu'un chronometre qu'on a soi-meme suspendu : sans ce drapeau,
+     un passage en arriere-plan apres une nouvelle manche relancait le temps
+     restant de la manche precedente, et le faisait meme en partie a distance. */
   function resumeCountdown() {
-    if (ticking || !limitMs() || winner || !isHuman(turn) || leftMs <= 0) return;
+    if (!suspendu) return;
+    suspendu = false;
+    if (ticking || mode === 'ligne' || !limitMs() || winner || !isHuman(turn) || leftMs <= 0) return;
     deadline = Date.now() + leftMs;
     runCountdown();
   }
@@ -1100,7 +1136,7 @@
     finChrono = true;
     if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
     var loser = turn, won = 3 - turn;
-    winner = won; score[won]++; opener = loser;
+    winner = won; score[won]++; ouvreurSuivant = loser;
     paintCountdown(0);
     $('paceLabel').textContent = 'Fini';
     show('Temps écoulé',
@@ -1134,21 +1170,42 @@
     } catch (e) { return null; }
   }
 
+  /* Chaque connexion garde son identite : les rappels d'une ancienne socket
+     pouvaient remettre « ws » a null alors qu'une nouvelle etait deja ouverte,
+     et le jeu perdait sa reference sans que la connexion soit fermee. Et on
+     n'appelle plus la suite tant que la socket est en etat CONNECTING : les
+     commandes envoyees alors etaient perdues en silence. */
   function connecter(apresOuverture) {
-    if (ws && (ws.readyState === 0 || ws.readyState === 1)) { apresOuverture(); return; }
-    var ouvert = false;
-    try { ws = new WebSocket(adresseWs()); }
-    catch (e) { panneauHorsPortee(); return; }
+    if (ws && ws.readyState === 1) { apresOuverture(); return; }
+    if (ws && ws.readyState === 0) { enAttente.push(apresOuverture); return; }
 
-    ws.onopen = function () { ouvert = true; apresOuverture(); };
-    ws.onmessage = function (ev) {
+    var socket;
+    try { socket = new WebSocket(adresseWs()); }
+    catch (e) { panneauHorsPortee(); return; }
+    ws = socket;
+    enAttente = [apresOuverture];
+    var ouvert = false;
+
+    socket.onopen = function () {
+      if (ws !== socket) return;
+      ouvert = true;
+      var files = enAttente; enAttente = [];
+      for (var i = 0; i < files.length; i++) files[i]();
+    };
+    socket.onmessage = function (ev) {
+      if (ws !== socket) return;
       var m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       recevoir(m);
     };
-    ws.onerror = function () { if (!ouvert) panneauHorsPortee(); };
-    ws.onclose = function () {
+    socket.onerror = function () {
+      if (ws !== socket) return;
+      if (!ouvert) panneauHorsPortee();
+    };
+    socket.onclose = function () {
+      if (ws !== socket) return;
       ws = null;
+      enAttente = [];
       if (fermetureVoulue) { fermetureVoulue = false; return; }
       if (mode !== 'ligne') return;
       if (!ouvert) { panneauHorsPortee(); return; }
@@ -1157,6 +1214,7 @@
         null, 'Reprendre', function () { connecter(function () { reprendreOuCreer(); }); });
     };
   }
+
 
   function panneauHorsPortee() {
     ws = null;
@@ -1169,6 +1227,8 @@
         mode = 'duo';
         $('modeSel').value = 'duo';
         salon = null;
+        memoriserSalon();
+        syncLigne();              /* sinon la grille restait verrouillee */
         fermerPanneau();
         newRound();
       });
@@ -1177,7 +1237,18 @@
   function recevoir(m) {
     if (m.type === 'erreur') {
       announce(m.message);
-      if (/salon/i.test(m.message) && !salon) accueilLigne(m.message);
+      /* On lisait la nature de l'erreur dans la phrase francaise du serveur :
+         une place memorisee devenue invalide n'etait alors jamais effacee et
+         le joueur restait bloque sur un salon disparu. */
+      var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
+                  m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
+      if (perdu) {
+        salon = null;
+        memoriserSalon();
+        accueilLigne(m.message);
+        return;
+      }
+      if (m.code === 'SALON_COMPLET' && !salon) accueilLigne(m.message);
       return;
     }
     if (m.type === 'salon') {
@@ -1189,6 +1260,14 @@
   }
 
   function appliquerEtat(m) {
+    /* Dernier verrou : un etat qui ne vient pas de ce jeu n'est pas interpretable
+       ici, et le lire comme un plateau local menait a une exception. */
+    if (m.jeu && m.jeu !== JEU) {
+      announce('Ce salon appartient à un autre jeu.');
+      salon = null; memoriserSalon();
+      accueilLigne('Ce code est celui d’un autre jeu.');
+      return;
+    }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
 
     m.joueurs.forEach(function (j) {
@@ -1200,6 +1279,9 @@
     if (N !== p.largeur || ALIGN !== p.align) {
       N = p.largeur; ALIGN = p.align;
       boardKey = String(N);
+      /* Le salon impose sa grille : sans cela le selecteur continuait
+         d'afficher celle du joueur, differente de celle qu'il voyait. */
+      $('boardSel').value = boardKey;
       buildWindows();
       focusIdx = Math.floor(N / 2) * N + Math.floor(N / 2);
       geometry();
@@ -1289,7 +1371,7 @@
     rejoindre.onclick = function () {
       var code = (champ.value || '').trim().toUpperCase();
       if (code.length !== 4) { announce('Un code de salon compte quatre lettres.'); champ.focus(); return; }
-      connecter(function () { envoyer({ type: 'rejoindre', code: code, nom: monNom() }); });
+      connecter(function () { envoyer({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() }); });
     };
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
 
@@ -1318,7 +1400,7 @@
     var garde = salon || salonMemorise();
     if (garde && garde.code && garde.jeton) {
       salon = garde;
-      envoyer({ type: 'reprendre', code: garde.code, jeton: garde.jeton });
+      envoyer({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
     } else {
       accueilLigne();
     }
@@ -1333,8 +1415,18 @@
   }
 
   function entrerEnLigne() {
+    /* Une animation locale en cours gardait son rappel differe : il pouvait
+       encore designer un vainqueur et toucher au score pendant la partie a
+       distance. On change de generation pour l'invalider. */
+    generation++;
+    busy = false;
+    history = [];
+    winner = 0; winCells = [];
+    annulerGeste();
+    strikeLayer.textContent = '';
     salon = null;
     stopCountdown();
+    hideVerdict();
     connecter(function () { reprendreOuCreer(); });
   }
 
@@ -1377,11 +1469,23 @@
   });
   hitLayer.addEventListener('pointerleave', function () { if (!doigt) previewLayer.textContent = ''; });
 
+  /* Un geste appartient a un tour, une manche et un joueur precis. Tout ce qui
+     invalide l'un des trois l'annule, sinon un doigt pose avant une nouvelle
+     manche validait un coup dans la manche suivante. */
+  function annulerGeste() {
+    if (doigt) relacher(doigt.id);
+    doigt = null;
+    previewLayer.textContent = '';
+  }
+
   hitLayer.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse') return;
+    /* Un second doigt ecrasait le geste du premier, qui restait alors sans fin. */
+    if (doigt || e.isPrimary === false) return;
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-idx')) return;
     e.preventDefault();
-    doigt = { id: e.pointerId, idx: +e.target.getAttribute('data-idx') };
+    doigt = { id: e.pointerId, idx: +e.target.getAttribute('data-idx'),
+              joueur: turn, gen: generation };
     /* Sans capture, un doigt releve hors du plateau ne declenche aucun
        pointerup ici : l'apercu restait fige jusqu'au toucher suivant. */
     try { hitLayer.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1391,22 +1495,23 @@
   hitLayer.addEventListener('pointerup', function (e) {
     if (!doigt || e.pointerId !== doigt.id) return;
     e.preventDefault();
-    var i = doigt.idx;
+    var i = doigt.idx, aMoi = doigt.joueur, gen = doigt.gen;
     doigt = null;
     finDoigt = Date.now();
     relacher(e.pointerId);
     previewLayer.textContent = '';
     if (i < 0) return;
     focusIdx = i;
+    /* Un doigt pose pendant le tour de l'adversaire et releve au notre jouait
+       un coup qui n'appartenait pas a l'etat ou le geste avait commence. */
+    if (gen !== generation || aMoi !== turn) return;
     if (isHuman(turn)) place(i);
   });
 
   hitLayer.addEventListener('pointercancel', function (e) {
     if (!doigt || e.pointerId !== doigt.id) return;
-    doigt = null;
     finDoigt = Date.now();
-    relacher(e.pointerId);
-    previewLayer.textContent = '';
+    annulerGeste();
   });
 
   /* Si le navigateur retire la capture de lui-meme, on ne garde pas un apercu
@@ -1457,11 +1562,15 @@
       moveFocus(r * N + c);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (e.repeat) return;        /* touche maintenue : un seul coup */
       if (isHuman(turn)) place(focusIdx);
     }
   });
 
   document.addEventListener('keydown', function (e) {
+    /* Ctrl+Z appartient d'abord au champ de saisie ou se trouve le curseur. */
+    var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (ou === 'input' || ou === 'textarea' || (e.target && e.target.isContentEditable)) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
   });
 
@@ -1477,7 +1586,7 @@
 
   $('resetBtn').addEventListener('click', function () {
     if (mode === 'ligne') { quitterSalon(); return; }
-    score = { 1: 0, 2: 0, d: 0 }; opener = 1; newRound(); announce('Score remis à zéro.');
+    score = { 1: 0, 2: 0, d: 0 }; opener = 1; ouvreurSuivant = 1; newRound(); announce('Score remis à zéro.');
   });
 
   $('modeSel').addEventListener('change', function () {
@@ -1487,7 +1596,7 @@
     syncLigne();
     if (avant === 'ligne' && mode !== 'ligne') sortirDeLigne();
     if (mode === 'ligne') { entrerEnLigne(); return; }
-    score = { 1: 0, 2: 0, d: 0 }; opener = 1; newRound();
+    score = { 1: 0, 2: 0, d: 0 }; opener = 1; ouvreurSuivant = 1; newRound();
   });
 
   /* En ligne, l'annulation et le chrono n'ont pas de sens : le serveur arbitre. */
@@ -1503,6 +1612,10 @@
       champRythme = champRythme.parentNode;
     }
     if (champRythme && champRythme !== document.body) champRythme.hidden = !dehors;
+    /* En ligne, la configuration est celle du salon : changer de grille
+       relancait une manche locale pendant que le serveur arbitrait l'autre. */
+    if ($('boardSel')) $('boardSel').disabled = !dehors;
+    if ($('levelSel')) $('levelSel').disabled = !dehors;
     $('resetBtn').lastChild.textContent = dehors ? ' Remettre à zéro' : ' Quitter le salon';
   }
   $('levelSel').addEventListener('change', function () { level = this.value; save(); });
@@ -1516,6 +1629,9 @@
   /* ---------------- Sauvegarde ---------------- */
 
   function save() {
+    /* En ligne, le score affiche est celui du salon : l'enregistrer ecrasait les
+       statistiques de la partie locale du joueur. */
+    if (mode === 'ligne') return;
     try {
       window.localStorage.setItem(STORE, JSON.stringify({
         boardKey: boardKey, mode: mode === 'ligne' ? 'duo' : mode, level: level,
@@ -1524,18 +1640,32 @@
     } catch (e) {}
   }
 
+  /* Une propriete heritee d'Object.prototype passe le test « la clef existe » :
+     BOARDS['constructor'] est vrai sans etre un plateau. */
+  function sienne(table, clef) {
+    return typeof clef === 'string' && Object.prototype.hasOwnProperty.call(table, clef);
+  }
+  function entierPositif(v) {
+    return typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e6 ? Math.floor(v) : 0;
+  }
+
   function load() {
     var raw = null;
     try { raw = window.localStorage.getItem(STORE); } catch (e) { return; }
     if (!raw) return;
     var d;
     try { d = JSON.parse(raw); } catch (e) { return; }
-    if (d.boardKey && BOARDS[d.boardKey]) boardKey = d.boardKey;
+    /* JSON.parse('null') rend null, et « null.boardKey » levait une exception
+       qui interrompait tout le script : le plateau n'etait jamais construit. */
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (sienne(BOARDS, d.boardKey)) boardKey = d.boardKey;
     if (d.mode === 'duo' || d.mode === 'ia') mode = d.mode;
-    if (d.level) level = d.level;
-    if (d.pace && PACES[d.pace] !== undefined) pace = d.pace;
-    if (d.score) score = { 1: d.score[1] | 0, 2: d.score[2] | 0, d: d.score.d | 0 };
-    if (d.opener === 1 || d.opener === 2) opener = d.opener;
+    if (d.level === 'facile' || d.level === 'moyen' || d.level === 'fort') level = d.level;
+    if (sienne(PACES, d.pace)) pace = d.pace;
+    if (d.score && typeof d.score === 'object') {
+      score = { 1: entierPositif(d.score[1]), 2: entierPositif(d.score[2]), d: entierPositif(d.score.d) };
+    }
+    if (d.opener === 1 || d.opener === 2) { opener = d.opener; ouvreurSuivant = d.opener; }
   }
 
   /* ---------------- Démarrage ---------------- */

@@ -461,7 +461,11 @@ function enregistrerFin(salon) {
 function attacher(conn) {
   let moi = null;   /* { salon, place, jeton } une fois dans un salon */
 
-  const erreur = (message) => conn.envoyer({ type: 'erreur', message: message });
+  /* Un code en plus du message : le client n'a plus a deviner la nature d'une
+     erreur en cherchant le mot « salon » dans une phrase francaise. */
+  const erreur = (message, code) =>
+    conn.envoyer({ type: 'erreur', message: message, code: code || 'AUTRE' });
+  let essaisSalon = 0;
 
   const quitterPlace = () => {
     if (!moi) return;
@@ -488,8 +492,8 @@ function attacher(conn) {
     if (!msg || typeof msg.type !== 'string') return erreur('Message incomplet.');
 
     if (msg.type === 'creer') {
-      if (moi) return erreur('Vous êtes déjà dans un salon.');
-      if (!propre(JEUX, msg.jeu)) return erreur('Jeu inconnu.');
+      if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
+      if (!propre(JEUX, msg.jeu)) return erreur('Jeu inconnu.', 'JEU_INCONNU');
       let siens = 0;
       for (const s of salons.values()) if (s.ip === conn.ip) siens++;
       if (siens >= MAX_SALONS_PAR_IP) return erreur('Trop de salons ouverts depuis cet appareil.');
@@ -504,11 +508,21 @@ function attacher(conn) {
     }
 
     if (msg.type === 'rejoindre') {
-      if (moi) return erreur('Vous êtes déjà dans un salon.');
+      if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
+      /* Un code tient sur quatre caracteres : sans plafond, une connexion
+         pouvait les essayer en rafale jusqu'a tomber sur un salon ouvert. */
+      if (++essaisSalon > 20) { conn.fermer(1008); return; }
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return erreur('Aucun salon ne porte ce code.');
-      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.');
+      if (!salon) return erreur('Aucun salon ne porte ce code.', 'SALON_INCONNU');
+      /* Les codes sont communs a tous les jeux : sans ce controle, le Puissance 4
+         pouvait rejoindre un salon de morpion et recevait un plateau dont il ne
+         connaissait ni la taille ni les regles. */
+      if (msg.jeu && msg.jeu !== salon.jeu) {
+        return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+      }
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.', 'SALON_COMPLET');
+      essaisSalon = 0;
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
@@ -520,12 +534,17 @@ function attacher(conn) {
     }
 
     if (msg.type === 'reprendre') {
-      if (moi) return erreur('Vous êtes déjà dans un salon.');
+      if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
+      if (++essaisSalon > 20) { conn.fermer(1008); return; }
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return erreur('Ce salon n’existe plus.');
+      if (!salon) return erreur('Ce salon n’existe plus.', 'SALON_EXPIRE');
+      if (msg.jeu && msg.jeu !== salon.jeu) {
+        return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+      }
       const j = salon.joueurs.find((x) => x.jeton === msg.jeton);
-      if (!j) return erreur('Place introuvable dans ce salon.');
+      if (!j) return erreur('Place introuvable dans ce salon.', 'JETON_INVALIDE');
+      essaisSalon = 0;
       if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(1000);
       j.conn = conn;
       moi = { salon: salon, place: j.place, jeton: j.jeton };
@@ -576,7 +595,11 @@ function attacher(conn) {
       if (!s.etat.fini && s.etat.coups.length) manchesuivante(s);
 
       moi = null;
-      conn.onFermeture = null;
+      /* On detache la place du joueur, mais pas le menage du registre des
+         connexions : le mettre a null laissait la connexion fermee dans la
+         liste jusqu'au prochain balayage de la sonde de vie. */
+      conn.onFermeture = conn.menageRegistre || null;
+      essaisSalon = 0;
       conn.envoyer({ type: 'parti' });
       if (!s.joueurs.length) salons.delete(s.code);
       else diffuser(s);
@@ -705,9 +728,10 @@ serveur.on('upgrade', (req, socket, premier) => {
   const conn = new Connexion(socket);
   conn.ip = (req.socket && req.socket.remoteAddress) || '?';
   connexions.add(conn);
+  conn.menageRegistre = () => connexions.delete(conn);
   attacher(conn);
   const apres = conn.onFermeture;
-  conn.onFermeture = () => { connexions.delete(conn); if (apres) apres(); };
+  conn.onFermeture = () => { conn.menageRegistre(); if (apres) apres(); };
 
   if (premier && premier.length) conn.recevoir(premier);
 });

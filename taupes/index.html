@@ -240,6 +240,11 @@
     pointer-events: none;
   }
   .palette[data-actif="true"] { opacity: 1; transform: scale(1); }
+  /* Pendant le glissement, le doigt est capturé par la toile et le métier visé
+     est calculé géométriquement ; mais dans la phase de choix délibéré (doigt
+     relevé, palette ouverte) il faut pouvoir appuyer sur un bouton. Sans cette
+     règle, le clic passait à travers et tombait sur le voile, qui annulait. */
+  .palette[data-choix="true"] { pointer-events: auto; }
   .palette[data-colonnes="1"] { grid-template-columns: repeat(1, 1fr); }
   .palette[data-colonnes="2"] { grid-template-columns: repeat(2, 1fr); }
   .palette[data-colonnes="3"] { grid-template-columns: repeat(3, 1fr); }
@@ -534,21 +539,25 @@
     }
   }
 
+  /* Un arc dessiné par le canvas est lissé sur son pourtour, alors que le masque
+     physique est binaire : les deux ne couvraient pas les mêmes pixels de bord et
+     il restait des éclats de terre visibles mais traversables. On calcule donc
+     les lignes une seule fois et on les applique aux deux. */
   function creuserCercle(cx, cy, r) {
+    cx = Math.round(cx); cy = Math.round(cy);
     tctx.save();
     tctx.globalCompositeOperation = 'destination-out';
     tctx.fillStyle = '#000';
-    tctx.beginPath();
-    tctx.arc(cx, cy, r, 0, Math.PI * 2);
-    tctx.fill();
-    tctx.restore();
-    var r2 = r * r;
-    for (var yy = Math.max(0, cy - r); yy <= Math.min(HAUTEUR - 1, cy + r); yy++) {
-      for (var xx = Math.max(0, cx - r); xx <= Math.min(LARGEUR - 1, cx + r); xx++) {
-        var dx = xx - cx, dy = yy - cy;
-        if (dx * dx + dy * dy <= r2) masque[yy * LARGEUR + xx] = 0;
+    for (var dy = -r; dy <= r; dy++) {
+      var dx = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+      var y = cy + dy, x0 = cx - dx, largeur = 2 * dx + 1;
+      tctx.fillRect(x0, y, largeur, 1);
+      if (y < 0 || y >= HAUTEUR) continue;
+      for (var xx = Math.max(0, x0); xx < Math.min(LARGEUR, x0 + largeur); xx++) {
+        masque[y * LARGEUR + xx] = 0;
       }
     }
+    tctx.restore();
   }
 
   /* Les marches de la bâtisseuse ajoutent de la matière. */
@@ -670,10 +679,14 @@
 
       /* quelques cailloux, pour que la terre ne soit pas une teinte plate */
       for (var k = 0; k < (f.l * f.h) / 420; k++) {
-        var cx = f.x + Math.random() * f.l;
-        var cy = f.y + 5 + Math.random() * Math.max(1, f.h - 6);
+        /* Le masque physique est relu depuis le canvas : un caillou qui dépasse
+           d'un pixel du rectangle ajoute de la matière là où le niveau n'en
+           prévoit pas. On le garde donc strictement à l'intérieur. */
+        var large = 1 + ((Math.random() * 2) | 0);
+        var cx = (f.x + Math.random() * Math.max(1, f.l - large)) | 0;
+        var cy = (f.y + 5 + Math.random() * Math.max(1, f.h - 6)) | 0;
         tctx.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.07)';
-        tctx.fillRect(cx | 0, cy | 0, 1 + ((Math.random() * 2) | 0), 1);
+        tctx.fillRect(cx, cy, large, 1);
       }
     });
 
@@ -771,7 +784,12 @@
       }
     }
 
-    if (t.etat === BLOQUE) return;
+    /* Une bloqueuse dont on a fait sauter le sol restait suspendue en l'air :
+       la gravite s'applique a elle comme aux autres. */
+    if (t.etat === BLOQUE) {
+      if (!solide(t.x, t.y)) { t.etat = CHUTE; t.chute = 0; }
+      return;
+    }
 
     switch (t.etat) {
 
@@ -820,6 +838,10 @@
         t.briques--;
         t.y -= 1;
         t.x += t.dir * 2;
+        /* Normalement elle se tient sur la marche qu'elle vient de poser ; si une
+           autre taupe la lui retire dans le meme pas, elle tombe au lieu de
+           continuer a batir dans le vide. */
+        if (!solide(t.x, t.y)) { t.etat = CHUTE; t.chute = 0; return; }
         if (solide(t.x + t.dir, t.y - 3) || t.x <= 1 || t.x >= LARGEUR - 2) {
           t.dir = -t.dir;
           t.etat = MARCHE;
@@ -830,14 +852,23 @@
       case PERCE: {
         t.compteur++;
         if (t.compteur % 2 !== 0) return;
+        /* solide() rend « vrai » hors du terrain : sans cette borne, une perceuse
+           arrivée au bord croyait avoir encore de la roche devant elle et sortait
+           du niveau en restant comptée parmi les vivantes. */
+        var avant = t.x + t.dir;
+        if (avant < 1 || avant > LARGEUR - 2) { t.dir = -t.dir; t.etat = MARCHE; return; }
         var px = t.dir > 0 ? t.x : t.x - 9;
         creuserRect(px, t.y - HAUTEUR_TAUPE, 10, HAUTEUR_TAUPE);
-        t.x += t.dir;
+        t.x = avant;
         if (!solide(t.x, t.y)) { t.etat = CHUTE; t.chute = 0; return; }
-        /* plus rien à percer devant : on repart à pied */
+        /* Plus rien à percer devant : on repart à pied. On sonde AU-DELÀ du
+           tunnel qu'on vient d'ouvrir — les colonnes 1 à 8 sont precisement
+           celles qu'on a vidées, si bien que la perceuse concluait au premier
+           coup de foret qu'il n'y avait plus rien et abandonnait son metier
+           apres 1 px, sans jamais traverser une paroi. */
         var reste = false;
         for (var yy = t.y - HAUTEUR_TAUPE; yy < t.y; yy++) {
-          for (var xx = 1; xx <= 8; xx++) if (solide(t.x + t.dir * xx, yy)) { reste = true; break; }
+          for (var xx = 9; xx <= 14; xx++) if (solide(t.x + t.dir * xx, yy)) { reste = true; break; }
           if (reste) break;
         }
         if (!reste) t.etat = MARCHE;
@@ -848,7 +879,11 @@
         t.compteur++;
         if (t.compteur % 3 !== 0) return;
         var mx = t.dir > 0 ? t.x : t.x - 9;
-        creuserRect(mx, t.y - HAUTEUR_TAUPE + 2, 10, HAUTEUR_TAUPE);
+        /* HAUTEUR_TAUPE - 1, et non HAUTEUR_TAUPE : la dernière rangée creusée
+           était celle où la taupe pose le pied au pas suivant. Elle sapait son
+           propre appui et basculait en chute dès le premier coup de pioche, si
+           bien que le métier ne durait jamais plus de deux pas. */
+        creuserRect(mx, t.y - HAUTEUR_TAUPE + 2, 10, HAUTEUR_TAUPE - 1);
         t.x += t.dir * 2;
         t.y += 1;
         if (t.x <= 1 || t.x >= LARGEUR - 2) { t.dir = -t.dir; t.etat = MARCHE; return; }
@@ -1473,6 +1508,7 @@
     if (finie || visee) return;
 
     if (ev.pointerType === 'mouse') {
+      if (ev.button !== 0) return;      /* un clic droit ne dépense pas un métier */
       var t = taupeSous(pointLogique(ev));
       survol = t;
       if (!t) return;
@@ -1559,6 +1595,11 @@
   });
 
   document.addEventListener('keydown', function (e) {
+    /* Espace sur un bouton déjà au clavier l'activait ET basculait la pause ;
+       un chiffre tapé dans un champ changeait de métier au passage. */
+    var c = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (c === 'input' || c === 'textarea' || c === 'select' || c === 'button' ||
+        (e.target && e.target.isContentEditable)) return;
     if (e.key === ' ') { e.preventDefault(); $('btnPause').click(); return; }
     var n = parseInt(e.key, 10);
     if (n >= 1 && n <= METIERS.length) { choisir(METIERS[n - 1].cle); }
@@ -1583,7 +1624,9 @@
         niveau: niveau.nom, sorties: sorties, dehors: dehors, apparues: apparues,
         restantes: niveau.nombre - apparues, temps: restantSecondes, finie: finie,
         vivantes: taupes.filter(function (t) { return t.vivante; }).map(function (t) {
-          return { x: Math.round(t.x), y: Math.round(t.y), dir: t.dir, etat: t.etat };
+          return { x: Math.round(t.x), y: Math.round(t.y), dir: t.dir, etat: t.etat,
+                   briques: t.briques | 0, grimpeuse: !!t.grimpeuse,
+                   parachutiste: !!t.parachutiste, minuterie: t.minuterie | 0 };
         }),
         stock: JSON.parse(JSON.stringify(stock))
       };
