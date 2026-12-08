@@ -543,6 +543,9 @@
   var turn = 1;               /* 1 = croix, 2 = rond */
   var opener = 1;
   var winner = 0;             /* 0, 1, 2, 3 = nulle */
+  /* Vrai quand la manche s'est perdue au chronometre : « Annuler » ne doit
+     pas pouvoir rendre le point et effacer la defaite. */
+  var finChrono = false;
   var winCells = [];
   var busy = false;
   var score = { 1: 0, 2: 0, d: 0 };
@@ -837,7 +840,7 @@
     var a = winCells[0], b = winCells[winCells.length - 1];
     var x1 = cx(a % N), y1 = cx(Math.floor(a / N));
     var x2 = cx(b % N), y2 = cx(Math.floor(b / N));
-    var dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
+    var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy) || 1;
     var ex = dx / len * 34, ey = dy / len * 34;
     var path = document.createElementNS(SVGNS, 'path');
     path.setAttribute('class', 'strike');
@@ -934,7 +937,7 @@
     N = BOARDS[boardKey].n; ALIGN = BOARDS[boardKey].align;
     cells = new Int8Array(N * N);
     history = [];
-    winner = 0; winCells = []; busy = false;
+    winner = 0; winCells = []; busy = false; finChrono = false;
     turn = opener;
     focusIdx = Math.floor(N / 2) * N + Math.floor(N / 2);
     buildWindows();
@@ -1010,6 +1013,9 @@
 
   function undo() {
     if (!history.length || busy) return;
+    /* Une manche perdue au chronometre ne se rattrape pas : sinon « Annuler »
+       rendait le point et effacait la defaite au temps. */
+    if (finChrono) { announce('Le temps est ecoule : cette manche est terminee.'); return; }
     if (winner === 1 || winner === 2) { score[winner]--; opener = 3 - opener; }
     else if (winner === 3) { score.d--; opener = 3 - opener; }
     winner = 0; winCells = [];
@@ -1091,6 +1097,7 @@
 
   function timeUp() {
     ticking = false;
+    finChrono = true;
     if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
     var loser = turn, won = 3 - turn;
     winner = won; score[won]++; opener = loser;
@@ -1200,7 +1207,8 @@
     }
 
     var avant = cells;
-    cells = Int8Array.from(p.cases);
+    /* Int8Array.from est de l'ES6 : le constructeur accepte le tableau partout. */
+    cells = new Int8Array(p.cases);
 
     markLayer.textContent = '';
     for (var i = 0; i < cells.length; i++) {
@@ -1345,6 +1353,11 @@
      À la souris, rien ne change : survol puis clic. */
   var doigt = null, finDoigt = 0;
 
+  function relacher(id) {
+    try { if (hitLayer.hasPointerCapture && hitLayer.hasPointerCapture(id)) hitLayer.releasePointerCapture(id); }
+    catch (e) {}
+  }
+
   hitLayer.addEventListener('pointermove', function (e) {
     if (doigt && e.pointerId === doigt.id) {
       e.preventDefault();
@@ -1369,6 +1382,9 @@
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-idx')) return;
     e.preventDefault();
     doigt = { id: e.pointerId, idx: +e.target.getAttribute('data-idx') };
+    /* Sans capture, un doigt releve hors du plateau ne declenche aucun
+       pointerup ici : l'apercu restait fige jusqu'au toucher suivant. */
+    try { hitLayer.setPointerCapture(e.pointerId); } catch (err) {}
     paintPreview(doigt.idx);
   });
 
@@ -1378,6 +1394,7 @@
     var i = doigt.idx;
     doigt = null;
     finDoigt = Date.now();
+    relacher(e.pointerId);
     previewLayer.textContent = '';
     if (i < 0) return;
     focusIdx = i;
@@ -1388,7 +1405,18 @@
     if (!doigt || e.pointerId !== doigt.id) return;
     doigt = null;
     finDoigt = Date.now();
+    relacher(e.pointerId);
     previewLayer.textContent = '';
+  });
+
+  /* Si le navigateur retire la capture de lui-meme, on ne garde pas un apercu
+     orphelin sur le plateau. */
+  hitLayer.addEventListener('lostpointercapture', function (e) {
+    if (doigt && e.pointerId === doigt.id) {
+      doigt = null;
+      finDoigt = Date.now();
+      previewLayer.textContent = '';
+    }
   });
 
   hitLayer.addEventListener('click', function (e) {
@@ -1466,7 +1494,15 @@
   function syncLigne() {
     var dehors = mode !== 'ligne';
     $('undoBtn').hidden = !dehors;
-    document.querySelector('label.field:has(#paceSel)').hidden = !dehors;
+    /* Pas de :has() ici : la pseudo-classe est inconnue de Firefox < 121 et
+       de Safari < 15.4, ou querySelector leve alors un SyntaxError qui
+       interrompait tout le script avant le dessin du plateau. */
+    var champRythme = $('paceSel');
+    while (champRythme && champRythme !== document.body &&
+           !(champRythme.className && String(champRythme.className).indexOf('field') !== -1)) {
+      champRythme = champRythme.parentNode;
+    }
+    if (champRythme && champRythme !== document.body) champRythme.hidden = !dehors;
     $('resetBtn').lastChild.textContent = dehors ? ' Remettre à zéro' : ' Quitter le salon';
   }
   $('levelSel').addEventListener('change', function () { level = this.value; save(); });

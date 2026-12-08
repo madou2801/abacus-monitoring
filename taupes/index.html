@@ -1206,7 +1206,9 @@
       survol = visee.cible;
       if (visee.cible && visee.cible !== avant) vibrer(8);
       placerVisee(ev.clientX, ev.clientY);
-      placerPalette(ev.clientX, ev.clientY);
+      /* La palette ne bouge plus ici : la replacer a chaque pointermove la
+         faisait fuir le doigt qui venait la chercher, de la hauteur exacte du
+         glissement. Elle est posee une fois, a l'ouverture. */
     }
     $('viseeNom').textContent = texteVisee();
   }
@@ -1223,6 +1225,9 @@
     geleParVisee = true;
     $('visee').setAttribute('data-actif', visee.souris ? 'false' : 'true');
     $('palette').setAttribute('data-actif', 'true');
+    visee.clientX = ev.clientX;
+    visee.clientY = ev.clientY;
+    placerPalette(ev.clientX, ev.clientY);
     majVisee(ev);
     if (!visee.souris) peindreLoupe();
   }
@@ -1259,6 +1264,22 @@
   }
 
   var cacheVar = {};
+  /* Le cache doit etre vide quand le theme change, sinon le ciel et les
+     surbrillances restent peints avec les couleurs de l'ancien theme. */
+  function oublierCouleurs() { cacheVar = {}; }
+  (function surveillerTheme() {
+    try {
+      var mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', oublierCouleurs);
+      else if (mq.addListener) mq.addListener(oublierCouleurs);
+    } catch (e) {}
+    try {
+      if (window.MutationObserver) {
+        new MutationObserver(oublierCouleurs).observe(document.documentElement,
+          { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+      }
+    } catch (e) {}
+  })();
   function lire(nom) {
     if (cacheVar[nom]) return cacheVar[nom];
     var v = getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
@@ -1268,13 +1289,16 @@
 
   /* ---------------- Boucle ---------------- */
 
+  var imagesSansRien = 0;
+
   function image(maintenant) {
     boucle = window.requestAnimationFrame(image);
     if (!dernier) dernier = maintenant;
     var ecoule = Math.min(250, maintenant - dernier);
     dernier = maintenant;
 
-    if (!enPause && !geleParVisee && !finie) {
+    var anime = !enPause && !geleParVisee && !finie;
+    if (anime) {
       reliquat += ecoule;
       var tours = 0;
       while (reliquat >= PAS_LOGIQUE && tours < 8) {
@@ -1286,8 +1310,14 @@
       reliquat = 0;
     }
 
-    peindre();
-    if (visee && !visee.souris) peindreLoupe();
+    /* Rien ne bouge en pause : repeindre soixante fois par seconde vidait la
+       batterie pour une image identique. On garde un rafraichissement lent,
+       pour qu'un changement de theme ou de taille se voie quand meme. */
+    imagesSansRien = anime || (visee && !visee.souris) ? 0 : imagesSansRien + 1;
+    if (imagesSansRien === 0 || imagesSansRien % 6 === 1) {
+      peindre();
+      if (visee && !visee.souris) peindreLoupe();
+    }
     majBandeau();
   }
 
@@ -1495,6 +1525,17 @@
     $('btnPause').setAttribute('aria-pressed', enPause ? 'true' : 'false');
     $('libPause').textContent = enPause ? 'Reprendre' : 'Pause';
   }
+
+  /* Le niveau est chronometre : laisser la partie courir dans un onglet qu'on
+     ne regarde plus coute des taupes et du temps sans que personne joue. On met
+     en pause, et c'est au joueur de reprendre. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && !finie && !enPause) {
+      enPause = true;
+      majPause();
+      annoncer('Partie mise en pause.');
+    }
+  });
 
   $('btnPause').addEventListener('click', function () {
     if (finie) return;

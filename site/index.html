@@ -361,7 +361,7 @@
       Chaque partie en ligne se tient dans un salon &agrave; quatre lettres&nbsp;: l&rsquo;un cr&eacute;e, l&rsquo;autre
       entre le code, et le serveur arbitre les coups. Rien &agrave; installer, aucun compte &agrave; cr&eacute;er.
     </p>
-    <p class="etat"><span class="pastille" id="lignePastille"></span><span id="ligneEtat">V&eacute;rification&hellip;</span></p>
+    <p class="etat"><span class="pastille" id="lignePastille"></span><span id="ligneEtat" role="status" aria-live="polite">V&eacute;rification&hellip;</span></p>
   </section>
 
   <section class="avenir">
@@ -683,15 +683,32 @@
     document.getElementById('ligneEtat').textContent = texte;
   }
 
+  /* On ne devine pas l'hebergement d'apres le protocole : la page publiee est
+     servie en HTTPS elle aussi, et pointer vers des dossiers relatifs y
+     donnerait des liens morts. Seule la reponse de /sante tranche. Le prix
+     est une fenetre de quelques centaines de millisecondes ou un clic part
+     vers la page publiee ; le cas contraire serait pire. */
+
   (function sonderServeur() {
     var fini = false;
+    /* Pas de fetch sur un navigateur qui l'ignore : on reste sur les pages
+       publiees plutot que de lever une erreur. */
+    if (typeof window.fetch !== 'function' || typeof window.Promise !== 'function') {
+      direEnLigne(false, 'Jeu a distance indisponible depuis ce lien.');
+      return;
+    }
     var minuteur = window.setTimeout(function () {
       if (fini) return;
       fini = true;
+      if (abandon) { try { abandon.abort(); } catch (e) {} }
       direEnLigne(false, 'Jeu à distance indisponible depuis ce lien.');
     }, 4000);
 
-    fetch('/sante', { method: 'GET' })
+    var abandon = null;
+    try { if (typeof AbortController === 'function') abandon = new AbortController(); } catch (e) {}
+
+    fetch('/sante', abandon ? { method: 'GET', cache: 'no-store', signal: abandon.signal }
+                            : { method: 'GET', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('indisponible')); })
       .then(function (info) {
         if (fini) return;
