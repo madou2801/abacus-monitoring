@@ -863,7 +863,14 @@
      hors de portée : le bac à sable interdit toute connexion sortante.
      ==================================================================== */
 
+  /* Le serveur a répondu une fois depuis cette origine : on s'en souvient.
+     Sans cela, la page rouverte hors ligne ne pouvait plus sonder /sante et
+     renvoyait toutes ses cartes vers les pages publiées, injoignables elles
+     aussi. La page publiée vit sur une autre origine : elle ne lira jamais
+     cette marque. Un échec réseau ne l'efface pas. */
+  var CLE_SITE = 'recre.surSite';
   var surSite = false;
+  try { surSite = window.localStorage.getItem(CLE_SITE) === '1'; } catch (e) {}
 
   function lierSelonHebergement() {
     if (!surSite) return;
@@ -885,6 +892,8 @@
      est une fenetre de quelques centaines de millisecondes ou un clic part
      vers la page publiee ; le cas contraire serait pire. */
 
+  lierSelonHebergement();
+
   (function sonderServeur() {
     var fini = false;
     /* Pas de fetch sur un navigateur qui l'ignore : on reste sur les pages
@@ -897,7 +906,8 @@
       if (fini) return;
       fini = true;
       if (abandon) { try { abandon.abort(); } catch (e) {} }
-      direEnLigne(false, 'Jeu à distance indisponible depuis ce lien.');
+      direEnLigne(false, surSite ? 'Hors ligne : le jeu à distance reprendra avec le réseau.'
+                                 : 'Jeu à distance indisponible depuis ce lien.');
     }, 4000);
 
     var abandon = null;
@@ -911,6 +921,7 @@
         fini = true;
         window.clearTimeout(minuteur);
         surSite = true;
+        try { window.localStorage.setItem(CLE_SITE, '1'); } catch (e) {}
         lierSelonHebergement();
         var n = info && info.salons ? info.salons : 0;
         /* répondre n'est pas être prêt : un serveur plein le dit */
@@ -923,6 +934,8 @@
         if (fini) return;
         fini = true;
         window.clearTimeout(minuteur);
+        /* sur le site mais sans réseau : rien à voir avec un lien partagé */
+        if (surSite) { direEnLigne(false, 'Hors ligne : le jeu à distance reprendra avec le réseau.'); return; }
         direEnLigne(false, 'Jeu à distance indisponible depuis ce lien.');
         document.getElementById('ligneTexte').textContent =
           'Chaque partie en ligne se tient dans un salon à quatre lettres : l’un crée, l’autre entre le code, ' +
