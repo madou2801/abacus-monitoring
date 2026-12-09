@@ -913,6 +913,8 @@
         surSite = true;
         lierSelonHebergement();
         var n = info && info.salons ? info.salons : 0;
+        /* répondre n'est pas être prêt : un serveur plein le dit */
+        if (info && info.pret === false) { direEnLigne(false, 'Serveur de jeu complet pour le moment : réessayez dans quelques minutes.'); return; }
         direEnLigne(true, n
           ? 'Serveur de jeu en ligne — ' + n + (n > 1 ? ' salons ouverts' : ' salon ouvert') + '.'
           : 'Serveur de jeu en ligne, aucun salon ouvert pour le moment.');

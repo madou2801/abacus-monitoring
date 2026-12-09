@@ -1292,7 +1292,12 @@
 
   /* ---------------- Partie à distance ---------------- */
 
+  var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
+
+  /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
+     après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
   function envoyer(objet) {
+    if ((objet.type === 'coup' || objet.type === 'nouvelle') && typeof mancheLigne === 'number') objet.manche = mancheLigne;
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(objet));
   }
 
@@ -1401,7 +1406,9 @@
       var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
       if (perdu) { salon = null; memoriserSalon(); accueilLigne(m.message); return; }
-      if (m.code === 'SALON_COMPLET' && !salon) accueilLigne(m.message);
+      /* Tant qu'on n'est dans aucun salon, tout refus se lit à l'écran : salon
+         complet, trop de codes essayés, serveur plein. */
+      if (!salon) accueilLigne(m.message);
       return;
     }
     if (m.type === 'salon') {
@@ -1420,6 +1427,7 @@
       return;
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    mancheLigne = typeof m.manche === 'number' ? m.manche : undefined;
 
     m.joueurs.forEach(function (j) {
       nomsLigne[j.place] = j.nom || ('Joueur ' + j.place);

@@ -7,16 +7,32 @@
  *
  *   JEUX_PORT    port d'écoute (3860 par défaut)
  *   JEUX_RACINE  dossier servi en statique (le dépôt par défaut)
+ *   JEUX_PROXYS  adresses des mandataires de confiance, séparées par des
+ *                virgules (« 127.0.0.1,::1 » par défaut). L'adresse du joueur
+ *                n'est lue dans X-Real-IP que si la connexion vient de l'un
+ *                d'eux ; venue d'ailleurs, cet en-tête est ignoré.
+ *   JEUX_ORIGINES hôtes supplémentaires admis à ouvrir une WebSocket, en plus
+ *                du site lui-même (aucun par défaut).
+ *
+ * Chaque plafond ci-dessous se règle sans toucher au code, par une variable
+ * du même nom préfixée de JEUX_ (JEUX_MAX_ECHECS_PAR_IP=300, par exemple).
  */
 
 'use strict';
 
 const http = require('http');
+const net = require('net');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const PORT = Number(process.env.JEUX_PORT || 3860);
+
+/* Un plafond réglable par l'environnement, borné à des valeurs sensées. */
+function reglage(nom, defaut) {
+  const v = Number(process.env['JEUX_' + nom]);
+  return (process.env['JEUX_' + nom] !== undefined && isFinite(v) && v > 0) ? v : defaut;
+}
 const RACINE = path.resolve(process.env.JEUX_RACINE || path.join(__dirname, '..'));
 
 /* Dossiers servis en statique. Tout le reste du dépôt reste invisible. */
@@ -31,9 +47,39 @@ const PING_MS = 25 * 1000;
    2,3 Mio sur le fil faisaient gonfler le serveur de 32 Mio — mesuré. */
 const MAX_FRAGMENTS = 64;
 const MAX_TAMPON_SORTIE = 1024 * 1024;
-const MAX_CONNEXIONS = 500;
-const MAX_SALONS = 2000;
-const MAX_SALONS_PAR_IP = 20;
+const MAX_CONNEXIONS = reglage('MAX_CONNEXIONS', 500);
+const MAX_SALONS = reglage('MAX_SALONS', 2000);
+
+/* Plafonds par réseau. Une adresse n'est pas une personne : une école, une
+   entreprise ou un opérateur mobile mettent des dizaines de joueurs derrière
+   la même. Ces valeurs laissent jouer une classe entière et n'arrêtent qu'un
+   automate. */
+const MAX_SALONS_PAR_IP = reglage('MAX_SALONS_PAR_IP', 60);
+const MAX_CONNEXIONS_PAR_IP = reglage('MAX_CONNEXIONS_PAR_IP', 100);
+
+/* Codes de salon essayés en vain. Par connexion : au-delà, elle est coupée.
+   Par réseau, sur une fenêtre de temps : au-delà, plus aucun code n'est
+   accepté de ce réseau jusqu'à la fin de la fenêtre. Un succès ne remet rien
+   à zéro, sans quoi rejoindre son propre salon rechargeait le compteur.
+   120 essais en dix minutes : trente élèves qui se trompent quatre fois
+   passent ; un balayage des 1 048 576 codes prendrait deux mois. */
+const MAX_ECHECS_PAR_CONNEXION = reglage('MAX_ECHECS_PAR_CONNEXION', 20);
+const MAX_ECHECS_PAR_IP = reglage('MAX_ECHECS_PAR_IP', 120);
+const FENETRE_ECHECS_MS = reglage('FENETRE_ECHECS_MS', 10 * 60 * 1000);
+const MAX_IPS_SUIVIES = reglage('MAX_IPS_SUIVIES', 20000);   /* le compteur lui-même reste borné */
+
+const FRAGMENTS_MS = reglage('FRAGMENTS_MS', 15 * 1000);     /* un message entamé doit se finir */
+const SANS_SALON_MS = reglage('SANS_SALON_MS', 15 * 60 * 1000);  /* connexion ouverte sans salon */
+const FENETRE_MESSAGES_MS = 10 * 1000;
+const MAX_MESSAGES_FENETRE = reglage('MAX_MESSAGES_FENETRE', 200);
+
+const PROTOCOLE = 1;
+const PROXYS = String(process.env.JEUX_PROXYS || '127.0.0.1,::1').split(',')
+  .map((x) => x.trim()).filter(Boolean);
+/* Origines admises en plus de celle du site lui-même (JEUX_ORIGINES, hôtes
+   séparés par des virgules). Vide par défaut. */
+const ORIGINES = String(process.env.JEUX_ORIGINES || '').split(',')
+  .map((x) => x.trim().toLowerCase()).filter(Boolean);
 /* Un salon que personne n'a jamais rejoint ne mérite pas deux heures. */
 const SALON_ORPHELIN_MS = 10 * 60 * 1000;
 
@@ -69,6 +115,9 @@ class Connexion {
     this.fragments = [];
     this.tailleFragments = 0;
     this.opFragment = 0;
+    this.debutFragment = 0;       /* quand le message fragmenté en cours a commencé */
+    this.debutPartiel = 0;        /* depuis quand une trame incomplète attend sa suite */
+    this.sansSalonDepuis = Date.now();
     this.ouverte = true;
     this.vivante = true;
     this.onMessage = null;
@@ -82,6 +131,9 @@ class Connexion {
 
   recevoir(bloc) {
     if (!this.ouverte) return;
+    /* Tout ce qui arrive prouve que le client est là : attendre le seul pong
+       coupait un joueur actif dont la réponse à la sonde tardait. */
+    this.vivante = true;
     this.tampon = Buffer.concat([this.tampon, bloc]);
     for (;;) {
       const trame = this.lireTrame();
@@ -89,6 +141,16 @@ class Connexion {
       this.traiter(trame);
       if (!this.ouverte) break;
     }
+    if (!this.tampon.length) this.debutPartiel = 0;
+    else if (!this.debutPartiel) this.debutPartiel = Date.now();
+  }
+
+  /* Vrai si des octets sont retenus depuis trop longtemps : un message
+     fragmenté jamais fini, ou une trame dont la fin n'arrive pas. Borner la
+     taille ne suffit pas, il faut aussi borner la durée. */
+  retientTrop(maintenant) {
+    if (this.opFragment !== 0 && maintenant - this.debutFragment > FRAGMENTS_MS) return true;
+    return this.debutPartiel !== 0 && maintenant - this.debutPartiel > FRAGMENTS_MS;
   }
 
   /* Renvoie la trame complète suivante, ou null s'il manque des octets. */
@@ -112,12 +174,16 @@ class Connexion {
        (RFC 6455 §5.5) : le test porte sur la taille annoncée, avant toute copie. */
     if (op >= 0x8 && (!fin || taille > 125)) { this.fermer(1002); return null; }
 
+    /* La longueur doit être écrite sur le moins d'octets possible (RFC 6455
+       §5.2) : une forme longue pour une petite taille est refusée. */
     if (taille === 126) {
       if (b.length < i + 2) return null;
       taille = b.readUInt16BE(i); i += 2;
+      if (taille < 126) { this.fermer(1002); return null; }
     } else if (taille === 127) {
       if (b.length < i + 8) return null;
       const grand = b.readBigUInt64BE(i);
+      if (grand < 65536n) { this.fermer(1002); return null; }
       if (grand > BigInt(MAX_MESSAGE)) { this.fermer(1009); return null; }
       taille = Number(grand); i += 8;
     }
@@ -151,6 +217,7 @@ class Connexion {
     } else {
       if (this.opFragment !== 0) { this.fermer(1002); return; }
       this.opFragment = trame.op;
+      this.debutFragment = Date.now();
       this.fragments = [];
       this.tailleFragments = 0;
     }
@@ -180,6 +247,10 @@ class Connexion {
     if (charge.length === 0) { this.fermer(1000); return; }
     const recu = charge.readUInt16BE(0);
     const permis = CODES_FERMETURE.includes(recu) || (recu >= 3000 && recu <= 4999);
+    /* Le motif qui suit le code est du texte : mal encodé, c'est 1007. */
+    if (permis && charge.length > 2) {
+      try { DECODEUR.decode(charge.subarray(2)); } catch (e) { this.fermer(1007); return; }
+    }
     this.fermer(permis ? recu : 1002);
   }
 
@@ -568,6 +639,7 @@ function vueSalon(salon, pour) {
   const regles = JEUX[salon.jeu];
   return {
     type: 'etat',
+    protocole: PROTOCOLE,
     code: salon.code,
     jeu: salon.jeu,
     nomJeu: regles.nom,
@@ -618,14 +690,89 @@ function enregistrerFin(salon) {
 /* Sessions                                                               */
 /* ====================================================================== */
 
+/* ---- Qui parle ? ------------------------------------------------------ */
+
+function ipNette(a) {
+  a = String(a || '').trim();
+  return a.indexOf('::ffff:') === 0 ? a.slice(7) : a;
+}
+
+/* L'adresse du joueur. Derrière nginx, toutes les connexions arrivent de
+   127.0.0.1 : sans lire X-Real-IP, les plafonds « par IP » s'appliquaient au
+   site entier. L'en-tête n'est cru que s'il vient d'un mandataire déclaré ;
+   un client qui se connecte en direct ne peut pas se faire passer pour un autre. */
+function ipClient(req) {
+  const directe = ipNette(req.socket && req.socket.remoteAddress) || '?';
+  if (PROXYS.indexOf(directe) < 0) return directe;
+  const reelle = ipNette(req.headers['x-real-ip']);
+  if (net.isIP(reelle)) return reelle;
+  const chaine = String(req.headers['x-forwarded-for'] || '').split(',');
+  const derniere = ipNette(chaine[chaine.length - 1]);   /* la seule entrée écrite par le mandataire */
+  return net.isIP(derniere) ? derniere : directe;
+}
+
+/* Les plafonds portent sur le réseau : en IPv6 un abonné dispose d'un /64
+   entier, compter par adresse ne limiterait rien. */
+function cleReseau(ip) {
+  if (!net.isIPv6(ip)) return ip;
+  const moities = ip.split('::');
+  const a = moities[0] ? moities[0].split(':') : [];
+  const b = moities.length > 1 && moities[1] ? moities[1].split(':') : [];
+  const groupes = moities.length > 1 ? a.concat(new Array(Math.max(0, 8 - a.length - b.length)).fill('0'), b) : a;
+  return groupes.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
+const echecsParReseau = new Map();      /* clé → { n, debut } */
+const connexionsParReseau = new Map();  /* clé → nombre */
+
+function echecsDe(cle, maintenant) {
+  const e = echecsParReseau.get(cle);
+  if (!e) return 0;
+  if (maintenant - e.debut > FENETRE_ECHECS_MS) { echecsParReseau.delete(cle); return 0; }
+  return e.n;
+}
+
+function noterEchec(cle) {
+  const maintenant = Date.now();
+  let e = echecsParReseau.get(cle);
+  if (!e || maintenant - e.debut > FENETRE_ECHECS_MS) {
+    e = { n: 0, debut: maintenant };
+    echecsParReseau.delete(cle);
+    echecsParReseau.set(cle, e);
+    /* le registre ne grossit pas sans fin : au-delà du plafond, le plus ancien sort */
+    if (echecsParReseau.size > MAX_IPS_SUIVIES) echecsParReseau.delete(echecsParReseau.keys().next().value);
+  }
+  e.n++;
+}
+
 function attacher(conn) {
   let moi = null;   /* { salon, place, jeton } une fois dans un salon */
+  const reseau = cleReseau(conn.ip);
 
   /* Un code en plus du message : le client n'a plus a deviner la nature d'une
      erreur en cherchant le mot « salon » dans une phrase francaise. */
   const erreur = (message, code) =>
     conn.envoyer({ type: 'erreur', message: message, code: code || 'AUTRE' });
   let essaisSalon = 0;
+  let fenetreDebut = Date.now(), fenetreMessages = 0;
+
+  /* Un code refusé : il compte pour la connexion et pour le réseau. */
+  const echec = (message, code) => {
+    noterEchec(reseau);
+    erreur(message, code);
+    if (++essaisSalon >= MAX_ECHECS_PAR_CONNEXION) conn.fermer(1008);
+  };
+  const reseauBloque = () => {
+    if (echecsDe(reseau, Date.now()) < MAX_ECHECS_PAR_IP) return false;
+    erreur('Trop de codes essayés depuis ce réseau. Réessayez dans quelques minutes.', 'TROP_DE_TENTATIVES');
+    return true;
+  };
+  const entrer = (salon, place, jeton) => {
+    moi = { salon: salon, place: place, jeton: jeton };
+    conn.sansSalonDepuis = 0;
+    conn.envoyer({ type: 'salon', protocole: PROTOCOLE, code: salon.code, place: place, jeton: jeton, jeu: salon.jeu, options: salon.options });
+    diffuser(salon);
+  };
 
   const quitterPlace = () => {
     if (!moi) return;
@@ -639,6 +786,10 @@ function attacher(conn) {
   /* Tout le traitement d'un message est enveloppé : un défaut sur une partie
      ne doit pas emporter le processus, donc tous les autres salons. */
   conn.onMessage = (texte) => {
+    /* Une partie se joue à quelques messages par minute : une rafale est un automate. */
+    const t = Date.now();
+    if (t - fenetreDebut > FENETRE_MESSAGES_MS) { fenetreDebut = t; fenetreMessages = 0; }
+    if (++fenetreMessages > MAX_MESSAGES_FENETRE) { conn.fermer(1008); return; }
     try { traiterMessage(texte); }
     catch (e) {
       console.error('Message rejeté après erreur interne : ' + (e && e.stack ? e.stack : e));
@@ -655,71 +806,70 @@ function attacher(conn) {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
       if (!propre(JEUX, msg.jeu)) return erreur('Jeu inconnu.', 'JEU_INCONNU');
       let siens = 0;
-      for (const s of salons.values()) if (s.ip === conn.ip) siens++;
-      if (siens >= MAX_SALONS_PAR_IP) return erreur('Trop de salons ouverts depuis cet appareil.');
-      const salon = creerSalon(msg.jeu, msg.options, conn.ip);
-      if (!salon) return erreur('Impossible de créer un salon pour le moment.');
+      for (const s of salons.values()) if (s.ip === reseau) siens++;
+      if (siens >= MAX_SALONS_PAR_IP) return erreur('Trop de salons ouverts depuis ce réseau.', 'TROP_DE_SALONS');
+      const salon = creerSalon(msg.jeu, msg.options, reseau);
+      if (!salon) return erreur('Impossible de créer un salon pour le moment.', 'SERVEUR_PLEIN');
       const jeton = jetonNeuf();
       salon.joueurs.push({ place: 1, nom: nomPropre(msg.nom, 'Joueur 1'), jeton: jeton, conn: conn });
-      moi = { salon: salon, place: 1, jeton: jeton };
-      conn.envoyer({ type: 'salon', code: salon.code, place: 1, jeton: jeton, jeu: salon.jeu, options: salon.options });
-      diffuser(salon);
+      entrer(salon, 1, jeton);
       return;
     }
 
     if (msg.type === 'rejoindre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      /* Un code tient sur quatre caracteres : sans plafond, une connexion
-         pouvait les essayer en rafale jusqu'a tomber sur un salon ouvert. */
-      if (++essaisSalon > 20) { conn.fermer(1008); return; }
+      /* Un code tient sur quatre caracteres : sans plafond, on pouvait les
+         essayer en rafale jusqu'a tomber sur un salon ouvert. */
+      if (reseauBloque()) return;
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return erreur('Aucun salon ne porte ce code.', 'SALON_INCONNU');
+      if (!salon) return echec('Aucun salon ne porte ce code.', 'SALON_INCONNU');
       /* Les codes sont communs a tous les jeux : sans ce controle, le Puissance 4
          pouvait rejoindre un salon de morpion et recevait un plateau dont il ne
          connaissait ni la taille ni les regles. */
       if (msg.jeu && msg.jeu !== salon.jeu) {
-        return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+        return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
       }
-      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.', 'SALON_COMPLET');
-      essaisSalon = 0;
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return echec('Ce salon est complet.', 'SALON_COMPLET');
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
       if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) salon.complete = true;
-      moi = { salon: salon, place: place, jeton: jeton };
-      conn.envoyer({ type: 'salon', code: salon.code, place: place, jeton: jeton, jeu: salon.jeu, options: salon.options });
-      diffuser(salon);
+      entrer(salon, place, jeton);
       return;
     }
 
     if (msg.type === 'reprendre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      if (++essaisSalon > 20) { conn.fermer(1008); return; }
+      if (reseauBloque()) return;
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return erreur('Ce salon n’existe plus.', 'SALON_EXPIRE');
+      if (!salon) return echec('Ce salon n’existe plus.', 'SALON_EXPIRE');
       if (msg.jeu && msg.jeu !== salon.jeu) {
-        return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+        return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
       }
       const j = salon.joueurs.find((x) => x.jeton === msg.jeton);
-      if (!j) return erreur('Place introuvable dans ce salon.', 'JETON_INVALIDE');
-      essaisSalon = 0;
+      if (!j) return echec('Place introuvable dans ce salon.', 'JETON_INVALIDE');
       if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(1000);
       j.conn = conn;
-      moi = { salon: salon, place: j.place, jeton: j.jeton };
-      conn.envoyer({ type: 'salon', code: salon.code, place: j.place, jeton: j.jeton, jeu: salon.jeu, options: salon.options });
-      diffuser(salon);
+      entrer(salon, j.place, j.jeton);
       return;
     }
 
     if (!moi) return erreur("Rejoignez d'abord un salon.");
     const salon = moi.salon;
 
+    /* Une manche porte un numéro, envoyé avec chaque état. Un client qui le
+       renvoie avec son coup est protégé d'un coup parti pour la manche d'avant
+       et arrivé après la revanche ; celui qui ne l'envoie pas joue comme avant. */
+    if ((msg.type === 'coup' || msg.type === 'nouvelle') && msg.manche !== undefined && msg.manche !== salon.manche) {
+      return erreur('Ce message appartenait à une manche précédente.', 'PERIME');
+    }
+
     if (msg.type === 'coup') {
-      if (salon.joueurs.length < JEUX[salon.jeu].joueurs) return erreur("L'adversaire n'est pas encore là.");
+      if (salon.joueurs.length < JEUX[salon.jeu].joueurs) return erreur("L'adversaire n'est pas encore là.", 'ADVERSAIRE_ABSENT');
       const refus = JEUX[salon.jeu].jouer(salon.etat, moi.place, msg.coup);
-      if (refus) return erreur(refus);
+      if (refus) return erreur(refus, 'COUP_REFUSE');
       enregistrerFin(salon);
       diffuser(salon);
       return;
@@ -759,7 +909,7 @@ function attacher(conn) {
          connexions : le mettre a null laissait la connexion fermee dans la
          liste jusqu'au prochain balayage de la sonde de vie. */
       conn.onFermeture = conn.menageRegistre || null;
-      essaisSalon = 0;
+      conn.sansSalonDepuis = Date.now();
       conn.envoyer({ type: 'parti' });
       if (!s.joueurs.length) salons.delete(s.code);
       else diffuser(s);
@@ -767,6 +917,13 @@ function attacher(conn) {
     }
 
     if (msg.type === 'ping') { conn.envoyer({ type: 'pong' }); return; }
+
+    /* Banc d'essai seulement : provoque une exception hors de tout try, pour
+       vérifier l'arrêt contrôlé. Inerte sans JEUX_ESSAI=1. */
+    if (process.env.JEUX_ESSAI === '1' && msg.type === 'essai-panne') {
+      setImmediate(() => { throw new Error('panne provoquée par le banc d’essai'); });
+      return;
+    }
 
     erreur('Type de message inconnu : ' + msg.type);
   }
@@ -789,6 +946,11 @@ const TYPES = {
 };
 
 function servirFichier(req, res) {
+  /* Ce serveur ne fait que lire : toute autre méthode est refusée d'emblée. */
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' }).end('Méthode non permise');
+    return;
+  }
   let chemin;
   try { chemin = decodeURIComponent(new URL(req.url, 'http://local').pathname); }
   catch (e) { res.writeHead(400).end('Requête illisible'); return; }
@@ -797,10 +959,15 @@ function servirFichier(req, res) {
 
   if (chemin === '/sante') {
     res.writeHead(200, { 'Content-Type': TYPES['.json'] });
+    /* « ok » dit seulement que le serveur répond ; `pret` dit s'il peut
+       encore ouvrir un salon et accepter une connexion. */
     res.end(JSON.stringify({
       statut: 'ok',
+      protocole: PROTOCOLE,
+      pret: !arretEnCours && salons.size < MAX_SALONS && connexions.size < MAX_CONNEXIONS,
       salons: salons.size,
       joueurs: [...salons.values()].reduce((n, s) => n + s.joueurs.length, 0),
+      connexions: connexions.size,
       depuis: Math.round(process.uptime())
     }));
     return;
@@ -851,6 +1018,13 @@ function servirFichier(req, res) {
 
 const serveur = http.createServer(servirFichier);
 const connexions = new Set();
+let arretEnCours = false;
+
+/* Une requête HTTP qui traîne ne garde pas sa socket : en-têtes en dix
+   secondes, requête entière en quinze. */
+serveur.headersTimeout = 10 * 1000;
+serveur.requestTimeout = 15 * 1000;
+serveur.keepAliveTimeout = 5 * 1000;
 
 serveur.on('upgrade', (req, socket, premier) => {
   /* Sans ce gestionnaire, une erreur sur la socket refusée remonterait seule. */
@@ -870,11 +1044,28 @@ serveur.on('upgrade', (req, socket, premier) => {
   catch (e) { clefOk = false; }
 
   if (chemin !== '/ws' || demande !== 'websocket' || !liaison.includes('upgrade') ||
-      version !== '13' || !clefOk) {
+      version !== '13' || !clefOk || req.method !== 'GET') {
     socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
     return;
   }
-  if (connexions.size >= MAX_CONNEXIONS) {
+  /* Un navigateur annonce toujours la page d'où part la connexion. Si ce
+     n'est pas ce site (ni une origine déclarée), une page tierce essaie de se
+     servir du serveur à travers ses visiteurs : refus. Un client sans en-tête
+     Origin n'est pas un navigateur et n'est pas concerné. */
+  const origine = req.headers.origin;
+  if (origine !== undefined) {
+    let hoteOrigine = null;
+    try { hoteOrigine = new URL(String(origine)).host.toLowerCase(); } catch (e) { hoteOrigine = null; }
+    const hote = String(req.headers.host || '').toLowerCase();
+    if (!hoteOrigine || (hoteOrigine !== hote && ORIGINES.indexOf(hoteOrigine) < 0)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+  }
+  const ip = ipClient(req);
+  const reseau = cleReseau(ip);
+  if (arretEnCours || connexions.size >= MAX_CONNEXIONS ||
+      (connexionsParReseau.get(reseau) || 0) >= MAX_CONNEXIONS_PAR_IP) {
     socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
     return;
   }
@@ -886,9 +1077,14 @@ serveur.on('upgrade', (req, socket, premier) => {
   );
 
   const conn = new Connexion(socket);
-  conn.ip = (req.socket && req.socket.remoteAddress) || '?';
+  conn.ip = ip;
   connexions.add(conn);
-  conn.menageRegistre = () => connexions.delete(conn);
+  connexionsParReseau.set(reseau, (connexionsParReseau.get(reseau) || 0) + 1);
+  conn.menageRegistre = () => {
+    if (!connexions.delete(conn)) return;          /* une seule fois par connexion */
+    const reste = (connexionsParReseau.get(reseau) || 1) - 1;
+    if (reste > 0) connexionsParReseau.set(reseau, reste); else connexionsParReseau.delete(reseau);
+  };
   attacher(conn);
   const apres = conn.onFermeture;
   conn.onFermeture = () => { conn.menageRegistre(); if (apres) apres(); };
@@ -899,11 +1095,24 @@ serveur.on('upgrade', (req, socket, premier) => {
 /* Sondes de vie : une connexion muette est coupée au tour suivant. */
 setInterval(() => {
   for (const conn of connexions) {
-    if (!conn.ouverte) { connexions.delete(conn); continue; }
-    if (!conn.vivante) { conn.terminer(); connexions.delete(conn); continue; }
+    if (!conn.ouverte) { conn.menageRegistre(); continue; }
+    if (!conn.vivante) { conn.terminer(); conn.menageRegistre(); continue; }
     conn.sonder();
   }
 }, PING_MS).unref();
+
+/* Ce qui est retenu trop longtemps est rendu : un message entamé et jamais
+   fini, une connexion ouverte qui n'entre dans aucun salon, un compteur de
+   réseau dont la fenêtre est passée. */
+setInterval(() => {
+  const maintenant = Date.now();
+  for (const conn of connexions) {
+    if (!conn.ouverte) continue;
+    if (conn.retientTrop(maintenant)) { conn.fermer(1008); continue; }
+    if (conn.sansSalonDepuis && maintenant - conn.sansSalonDepuis > SANS_SALON_MS) conn.fermer(1001);
+  }
+  for (const [cle, e] of echecsParReseau) if (maintenant - e.debut > FENETRE_ECHECS_MS) echecsParReseau.delete(cle);
+}, Math.min(5000, FRAGMENTS_MS)).unref();
 
 /* Ménage des salons oubliés. Un salon que personne n'a jamais rejoint partait
    avec deux heures de sursis : il suffisait d'en ouvrir en série pour remplir
@@ -920,11 +1129,23 @@ setInterval(() => {
   }
 }, 60 * 1000).unref();
 
-/* Dernier recours : si une exception échappe malgré tout, le serveur la
-   consigne et continue de servir les autres salons plutôt que de disparaître. */
-process.on('uncaughtException', (e) => {
-  console.error('Exception non rattrapée : ' + (e && e.stack ? e.stack : e));
-});
+/* Une exception qui échappe à tout a pu laisser un salon ou une connexion à
+   moitié modifiés : continuer, c'est servir un état auquel on ne peut plus se
+   fier. Le serveur la consigne, prévient les joueurs (1012, « redémarrage »),
+   et s'arrête ; PM2 le relance. Les erreurs prévisibles, elles, sont traitées
+   là où elles naissent : message par message, connexion par connexion. */
+function arretControle(raison, e, code) {
+  console.error(raison + (e ? ' : ' + (e && e.stack ? e.stack : e) : ''));
+  if (arretEnCours) return;
+  arretEnCours = true;
+  try { serveur.close(); } catch (x) {}
+  for (const conn of connexions) { try { conn.fermer(1012); } catch (x) {} }
+  setTimeout(() => process.exit(code), 300);
+}
+process.on('uncaughtException', (e) => arretControle('Exception non rattrapée, arrêt', e, 1));
+process.on('unhandledRejection', (e) => arretControle('Promesse rejetée sans gestionnaire, arrêt', e, 1));
+process.on('SIGTERM', () => arretControle('Arrêt demandé (SIGTERM)', null, 0));
+process.on('SIGINT', () => arretControle('Arrêt demandé (SIGINT)', null, 0));
 
 serveur.listen(PORT, () => {
   console.log('Serveur de jeu à l\'écoute sur le port ' + PORT);
