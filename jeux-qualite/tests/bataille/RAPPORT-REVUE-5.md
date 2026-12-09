@@ -130,3 +130,25 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Décisions** : le ping ne part que dans un salon, car le serveur répond « Rejoignez d'abord un salon » (une
   erreur, pas un pong) à une connexion sans salon. Les délais sont ceux du constat ; le banc avance l'horloge de la
   page avec `page.clock` au lieu d'attendre.
+
+## L5 — lien d'invitation
+
+- **Avant (exécuté)** : `ECHEC L5a bouton « Inviter » dans le panneau d’attente : null` ;
+  `ECHEC L5d Bob suit le lien : mode ia, salon null` ; `ECHEC L5e le paramètre est retiré de l’adresse :
+  /bataille/?salon=MRTY`.
+- **Changement** :
+  - `codeInvitation()` lit `?salon=CODE` au démarrage et le retire par `history.replaceState` (les autres paramètres
+    restent) ; la page entre en mode en ligne et envoie `rejoindre` (panneau « Invitation au salon CODE »).
+  - Bouton « Inviter » (`#btnInviter`) sous le code du panneau d'attente, seulement en `http:` ou `https:` :
+    `navigator.share({ title, text, url })` s'il existe, sinon `navigator.clipboard.writeText`, sinon
+    `document.execCommand('copy')`, et à défaut le lien s'affiche pour être copié à la main. Message « Lien copié »
+    (`#inviteDit`). Lien : `location.origin + location.pathname + '?salon=' + code`.
+- **Décisions** (le constat ne les tranchait pas) :
+  - le lien de son propre salon (place déjà mémorisée pour ce code) vaut reprise, pas entrée contre soi-même ;
+  - lien suivi alors qu'une place est mémorisée dans un autre salon : le lien l'emporte s'il aboutit, et l'ancienne
+    place est alors rendue au serveur (`rendrePlace`) ; s'il est refusé, la partie mémorisée reprend et sa place
+    n'est pas effacée ;
+  - le joueur qui entre par le lien n'a pas l'occasion de saisir un prénom : il porte celui déjà enregistré, sinon
+    « Joueur 2 ».
+- **Après** : L5a à L5l passent. **Lu seulement, non exécuté** : l'absence du bouton en `file:` (aucun salon ne peut
+  y exister) et le repli `execCommand`.
