@@ -691,6 +691,53 @@ function executer(jeu) {
     return r;
   };
 
+  /* L7 — le prenom saisi sert meme quand localStorage est indisponible. */
+  var INIT_SANS_STOCKAGE = [function () {
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { throw new Error('stockage local refuse'); } });
+  }];
+  CONSTATS.L7 = async function () {
+    var r = [], p, env;
+    p = await ouvrir({ fausse: true, init: INIT_SANS_STOCKAGE });
+    var refuse = await p.page.evaluate(function () { try { window.localStorage.getItem('x'); return false; } catch (e) { return true; } });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await F.ouvrir(p, 0);
+    await p.page.fill('#champNom', 'Zoé');
+    await p.page.getByRole('button', { name: 'Créer un salon' }).click();
+    env = types(await F.envois(p, 0), 'creer');
+    var nom = env.length ? env[0].nom : null;
+    r.push({ ok: refuse && env.length === 1 && nom === 'Zoé' && p.erreurs.length === 0,
+      texte: 'L7-a localStorage ' + (refuse ? 'leve a chaque acces' : 'ACCESSIBLE (banc en defaut)') + ' ; prenom saisi « Zoé », « creer » parti avec nom = ' + JSON.stringify(nom) + ' ; erreurs de script ' + JSON.stringify(p.erreurs) });
+
+    /* Le panneau d'accueil est reconstruit apres un refus : le prenom doit y revenir, et suivre dans « rejoindre ». */
+    await F.recevoir(p, 0, { type: 'erreur', code: 'SERVEUR_PLEIN', message: 'Impossible de créer un salon pour le moment.' });
+    var champ = await p.page.inputValue('#champNom');
+    await p.page.fill('#champCode', 'ABCD');
+    await p.page.getByRole('button', { name: 'Rejoindre' }).click();
+    env = types(await F.envois(p, 0), 'rejoindre');
+    nom = env.length ? env[0].nom : null;
+    r.push({ ok: champ === 'Zoé' && nom === 'Zoé',
+      texte: 'L7-b apres un refus (accueil reconstruit) : champ du prenom = ' + JSON.stringify(champ) + ', « rejoindre » parti avec nom = ' + JSON.stringify(nom) + ' (attendu "Zoé" deux fois)' });
+    await p.fermer();
+
+    /* Non-regression : avec localStorage, le prenom est toujours enregistre et relu au chargement suivant. */
+    p = await ouvrir({ fausse: true });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await p.page.fill('#champNom', '  Léa  ');
+    var garde = await memoire(p, G.dossier + '.nom');
+    await p.page.reload();
+    await jusqua(function () { return p.page.evaluate(function () { return typeof window.__r5 === 'function'; }); }, 5000);
+    await p.page.selectOption('#modeSel', 'ligne');
+    champ = await p.page.inputValue('#champNom');
+    var k = (await F.nb(p)) - 1;
+    await F.ouvrir(p, k);
+    await p.page.getByRole('button', { name: 'Créer un salon' }).click();
+    env = types(await F.envois(p, k), 'creer');
+    r.push({ ok: garde === 'Léa' && champ === 'Léa' && env.length === 1 && env[0].nom === 'Léa',
+      texte: 'L7-c avec localStorage : enregistre ' + JSON.stringify(garde) + ', champ apres rechargement ' + JSON.stringify(champ) + ', « creer » avec nom = ' + JSON.stringify(env.length ? env[0].nom : null) + ' (attendu "Léa" partout)' });
+    await p.fermer();
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

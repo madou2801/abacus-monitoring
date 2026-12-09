@@ -1610,7 +1610,8 @@
     prenom.setAttribute('aria-label', 'Votre prénom');
     prenom.value = monNom();
     prenom.addEventListener('input', function () {
-      try { window.localStorage.setItem('morpion.nom', prenom.value.trim().slice(0, 18)); } catch (e) {}
+      prenomSaisi = prenom.value.trim().slice(0, 18);
+      try { window.localStorage.setItem('morpion.nom', prenomSaisi); } catch (e) {}
     });
     bloc.appendChild(prenom);
 
@@ -1646,7 +1647,13 @@
       'Revenir au jeu à deux', function () { revenirAuLocal('duo', true, false); });
   }
 
+  /* Le prenom tape depuis le chargement. Il n'etait garde que dans localStorage :
+     stockage refuse (navigation privee, reglage du navigateur), le serveur
+     recevait un prenom vide. Nul tant que rien n'a ete saisi. */
+  var prenomSaisi = null;
+
   function monNom() {
+    if (prenomSaisi !== null) return prenomSaisi;
     try { return window.localStorage.getItem('morpion.nom') || ''; } catch (e) { return ''; }
   }
 

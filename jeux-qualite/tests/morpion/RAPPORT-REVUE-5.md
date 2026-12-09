@@ -169,3 +169,20 @@ reprise, où la connexion reste ouverte (L8-c).
 
 **Reste** : sur l'accueil, le rail montre encore le score et le trait du dernier salon (ou de la partie locale)
 jusqu'au prochain état ; seuls les noms étaient visés.
+
+## L7 — prénom perdu sans `localStorage` (M16, P11) — reproduit [E], corrigé
+
+**Avant** (fausse socket ; `window.localStorage` remplacé par un accesseur qui lève) :
+
+```
+ECHEC L7-a localStorage leve a chaque acces ; prenom saisi « Zoé », « creer » parti avec nom = "" ; erreurs de script []
+ECHEC L7-b apres un refus (accueil reconstruit) : champ du prenom = "", « rejoindre » parti avec nom = "" (attendu "Zoé" deux fois)
+ok    L7-c avec localStorage : enregistre "Léa", champ apres rechargement "Léa", « creer » avec nom = "Léa" (attendu "Léa" partout)
+```
+
+**Changement** : variable `prenomSaisi` (nulle tant que rien n'est tapé), écrite à chaque saisie avant la tentative
+d'écriture dans `localStorage` ; `monNom()` la lit d'abord, puis `localStorage` comme avant.
+
+**Après** : `creer` et `rejoindre` partent avec « Zoé », le champ retrouve le prénom quand l'accueil est reconstruit.
+
+**Reste** : sans `localStorage`, le prénom ne survit pas à un rechargement (rien d'autre où le garder).

@@ -70,3 +70,14 @@ avant  ok    L8-d reprise reussie du meme salon
 apres  ok    L8-a … sur l'accueil : etiquettes « Rouge » / « Jaune », au trait « Rouge », en memoire « Rouge » / « Jaune », presents false/false
 apres  ok    L8-b, L8-c, L8-d
 ```
+
+## L7 — reproduit, corrigé
+
+```
+avant  ECHEC L7-a localStorage leve a chaque acces ; prenom saisi « Zoé », « creer » parti avec nom = "" ; erreurs de script []
+avant  ECHEC L7-b apres un refus (accueil reconstruit) : champ du prenom = "", « rejoindre » parti avec nom = ""
+avant  ok    L7-c avec localStorage …
+apres  ok    L7-a … « creer » parti avec nom = "Zoé"
+apres  ok    L7-b … champ du prenom = "Zoé", « rejoindre » parti avec nom = "Zoé"
+apres  ok    L7-c
+```
