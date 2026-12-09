@@ -7,6 +7,8 @@
  *
  *   JEUX_PORT    port d'écoute (3860 par défaut)
  *   JEUX_RACINE  dossier servi en statique (le dépôt par défaut)
+ *   JEUX_HOTE    adresse d'écoute (défaut 127.0.0.1 : seul le mandataire local
+ *                atteint le serveur)
  *   JEUX_PROXYS  adresses des mandataires de confiance, séparées par des
  *                virgules (« 127.0.0.1,::1 » par défaut). L'adresse du joueur
  *                n'est lue dans X-Real-IP que si la connexion vient de l'un
@@ -1175,8 +1177,13 @@ process.on('unhandledRejection', (e) => arretControle('Promesse rejetée sans ge
 process.on('SIGTERM', () => arretControle('Arrêt demandé (SIGTERM)', null, 0));
 process.on('SIGINT', () => arretControle('Arrêt demandé (SIGINT)', null, 0));
 
-serveur.listen(PORT, () => {
-  console.log('Serveur de jeu à l\'écoute sur le port ' + PORT);
+/* Le serveur n'écoute que la boucle locale : c'est nginx qui reçoit le public,
+   en HTTPS. Sans adresse, Node écoute toutes les interfaces et le port restait
+   joignable en clair, en contournant le mandataire. JEUX_HOTE rouvre l'écoute
+   pour qui sert sans mandataire (0.0.0.0, ou :: pour IPv4 et IPv6). */
+const HOTE = process.env.JEUX_HOTE || '127.0.0.1';
+serveur.listen(PORT, HOTE, () => {
+  console.log('Serveur de jeu à l\'écoute sur le port ' + PORT + ' (' + HOTE + ')');
   console.log('Dossier servi : ' + RACINE);
 });
 
