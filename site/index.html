@@ -444,13 +444,22 @@
       joueurs: '1 joueur',
       duree: '2 à 10 min',
       etiquettes: ['solo', 'court']
+    },
+    {
+      cle: 'memory',
+      nom: 'Memory',
+      accroche: 'Des cartes face cachée sur un tapis vert, deux à retourner à la fois. Seul contre la montre, ou jusqu’à quatre en se disputant les paires.',
+      dossier: 'memory',
+      publie: 'https://claude.ai/artifact/PEoU6U8CBVD18ek8z6rwcy',
+      joueurs: '1 à 4 joueurs',
+      duree: '2 à 10 min',
+      etiquettes: ['solo', 'duo', 'court']
     }
   ];
 
   var AVENIR = [
     { nom: 'Dames', note: 'le damier à 100 cases' },
     { nom: 'Awalé', note: 'les douze cases et les graines' },
-    { nom: 'Memory', note: 'les paires retournées' },
     { nom: 'Mots mêlés', note: 'grilles en français' }
   ];
 
@@ -622,13 +631,34 @@
       '</svg>';
   }
 
+  function vignetteMemory() {
+    function dos(x, y) {
+      return '<rect x="' + x + '" y="' + y + '" width="62" height="76" rx="7" fill="#8C2F39" stroke="#F6F1E4" stroke-width="3"/>' +
+        '<path d="M' + (x + 8) + ' ' + (y + 38) + 'l23 -28 23 28 -23 28z" fill="none" stroke="#A9444E" stroke-width="3"/>';
+    }
+    function face(x, y, dessin) {
+      return '<rect x="' + x + '" y="' + y + '" width="62" height="76" rx="7" fill="#F6F1E4" stroke="#D9CFB8"/>' +
+        '<g transform="translate(' + (x + 9) + ',' + (y + 16) + ') scale(.44)">' + dessin + '</g>';
+    }
+    var etoile = '<path d="M50 8l12 27 29 3-22 20 7 29-26-15-26 15 7-29L9 38l29-3z" fill="#C8962E"/>';
+    var lune = '<path d="M64 14a38 38 0 1 0 22 62A30 30 0 0 1 64 14z" fill="#34495E"/>';
+    return '<svg class="vitrine" viewBox="0 0 400 300" role="img" aria-label="Des cartes de memory sur un tapis vert, dont deux étoiles retournées">' +
+      '<defs><radialGradient id="tapisM" cx=".3" cy="0" r="1.2"><stop offset="0%" stop-color="#2A6249"/><stop offset="55%" stop-color="#1F4D3A"/><stop offset="100%" stop-color="#153627"/></radialGradient></defs>' +
+      '<rect width="400" height="300" fill="url(#tapisM)"/>' +
+      dos(34, 26) + face(110, 26, etoile) + dos(186, 26) + dos(262, 26) +
+      dos(34, 112) + dos(110, 112) + face(186, 112, lune) + dos(262, 112) +
+      dos(34, 198) + dos(110, 198) + dos(186, 198) + face(262, 198, etoile) +
+      '</svg>';
+  }
+
   var VIGNETTES = {
     solitaire: vignetteSolitaire,
     puissance4: vignettePuissance4,
     morpion: vignetteMorpion,
     taupes: vignetteTaupes,
     bataille: vignetteBataille,
-    taquin: vignetteTaquin
+    taquin: vignetteTaquin,
+    memory: vignetteMemory
   };
 
   var NOMS_ETIQUETTES = { solo: 'Seul', duo: 'À deux', ligne: 'En ligne' };
