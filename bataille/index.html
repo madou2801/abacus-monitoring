@@ -1688,8 +1688,12 @@
   function brancherGrille(svg, surVisee, surValidation) {
     var doigt = null;
 
+    /* La case sous le pointeur, seulement si elle appartient à CETTE grille :
+       relâché sur l'autre mer, le geste donnait la case de même numéro et le
+       tir partait là où personne n'avait visé. */
     function caseSous(ev) {
       var n = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!n || !svg.contains(n)) return -1;
       while (n && n !== document.body) {
         if (n.hasAttribute && n.hasAttribute('data-case')) return +n.getAttribute('data-case');
         n = n.parentNode;

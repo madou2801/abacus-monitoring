@@ -29,3 +29,11 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Décisions** : l'accueil du jeu à distance s'affiche dès l'entrée dans le mode (avant, seulement une fois la socket
   ouverte) ; « Revenir à la machine » depuis un panneau « serveur injoignable » garde la place mémorisée (comme le
   morpion), alors que l'ancien code l'effaçait.
+
+## B3 — tir validé sur la mauvaise grille
+
+- **Avant (exécuté, constat seulement « lu » par les relecteurs)** : souris enfoncée sur A1 de la mer adverse, relâchée
+  sur la case 37 de sa propre grille : `ECHEC B3b … tir parti en case 37`.
+- **Changement** : `caseSous` rend −1 quand l'élément sous le pointeur n'appartient pas à la grille du geste
+  (`svg.contains`).
+- **Après** : B3b passe ; B3c vérifie que le glissement à l'intérieur de la mer adverse corrige toujours la visée.
