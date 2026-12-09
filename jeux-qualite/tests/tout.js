@@ -22,7 +22,8 @@ const COURANTS = [
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js',
   'dames/regles.js', 'dames/interface.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js',
-  'taupes/d1-perceuse.js', 'taupes/d2-mineuse.js', 'taupes/d3-batisseuse.js'
+  /* ces trois-là sont eux-mêmes des lanceurs : ils enchaînent les bancs de leur jeu */
+  'taupes/tout.js', 'morpion/tout.js', 'puissance4/tout.js'
 ];
 const LONGS = ['awale/regles-et-machine.js', 'dames/tournoi.js'];
 
