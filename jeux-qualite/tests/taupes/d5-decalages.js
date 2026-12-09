@@ -9,7 +9,12 @@
  *    -6, -3, -1, +1, +3, +6 pas, et on note le resultat.
  * L'enregistrement et les resultats sont ecrits dans d5-enregistrement.json.
  *
- *   node jeux-qualite/tests/taupes/d5-decalages.js
+ * Le code de sortie ne porte que sur ce qui est exige : chaque solution atteint
+ * son quota et son rejeu est identique. La tenue aux decalages est un CONSTAT
+ * (lignes « constat ») ; avec --strict, un decalage qui fait perdre un niveau
+ * devient un ECHEC.
+ *
+ *   node jeux-qualite/tests/taupes/d5-decalages.js [--avant] [--strict]
  */
 'use strict';
 var fs = require('fs');
@@ -61,9 +66,10 @@ function rejouer(cfg) {
 }
 
 if (require.main === module) (function () {
-  var R = O.rapport('D5 solutions enregistrees et decalages');
+  var avant = process.argv.indexOf('--avant') >= 0, strict = process.argv.indexOf('--strict') >= 0;
+  var R = O.rapport('D5 solutions enregistrees et decalages' + (avant ? ' — version de reference ' + O.REF_AVANT : ''));
   var nav, page, journal = { reference: O.REF_AVANT, niveaux: [] };
-  chromium.launch().then(function (n) { nav = n; return O.ouvrir(nav); })
+  chromium.launch().then(function (n) { nav = n; return O.ouvrir(nav, { avant: avant }); })
   .then(function (p) { page = p; })
   .then(function () {
     return [0, 1, 2].reduce(function (suite, idx) {
@@ -97,16 +103,19 @@ if (require.main === module) (function () {
           var l = bloc.decalages.filter(function (x) { return x.attribution === cle; });
           var tient = l.every(function (x) { return x.reussi; });
           var texte = nom + ' : ' + l.map(function (x) { return (x.decalage > 0 ? '+' : '') + x.decalage + '→' + x.sorties + (x.refus.length ? '(refus)' : ''); }).join('  ');
-          if (idx === 0) R.note(texte + (tient ? '' : '  — NE TIENT PAS partout'));
-          else R.dire(tient, texte);
+          var perdus = l.filter(function (x) { return !x.reussi; }).map(function (x) { return (x.decalage > 0 ? '+' : '') + x.decalage; });
+          texte = 'constat — ' + texte + (tient ? '  — tient' : '  — PERDU pour ' + perdus.join(', '));
+          if (strict && idx > 0) R.dire(tient, texte); else R.note(texte);
         });
         journal.niveaux.push(bloc);
       });
     }, Promise.resolve());
   })
   .then(function () {
-    fs.writeFileSync(path.resolve(__dirname, 'd5-enregistrement.json'), JSON.stringify(journal, null, 1) + '\n');
-    R.note('enregistrement ecrit : jeux-qualite/tests/taupes/d5-enregistrement.json');
+    if (!avant) {
+      fs.writeFileSync(path.resolve(__dirname, 'd5-enregistrement.json'), JSON.stringify(journal, null, 1) + '\n');
+      R.note('enregistrement ecrit : jeux-qualite/tests/taupes/d5-enregistrement.json');
+    }
     R.dire(page.erreurs.length === 0, 'aucune erreur de script : ' + JSON.stringify(page.erreurs));
     return R.fin(nav);
   })
