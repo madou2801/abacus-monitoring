@@ -217,6 +217,33 @@ Fait : enregistrement, rejeu identique, décalage de chaque attribution seule pu
 - **Niveau 2 : la solution tient** de −6 à +3 pas, avec 3 taupes de marge sur le quota et 3 perceuses de rechange. Elle est déclenchée à 5 px du bord tardif de sa fenêtre (D1 : 15 px, soit x = 215..229) ; la viser vers x = 220 la centrerait.
 - **Niveau 3 : la solution enregistrée ne tient pas.** Elle atteint le quota sans aucune marge (10 pour 10) et 12 des 18 décalages d'une seule attribution, y compris ±1 pas (33 ms), font tomber à 9 : le niveau est alors perdu. Elle ne prouve donc que la faisabilité, pas la jouabilité. Les 2 bloqueuses, 2 bombes et 5 bâtisseuses restantes laissent de quoi construire une solution plus sûre, **non cherchée ici**.
 
+## D5 bis — Niveau 3 : une solution robuste existe (ajout du 2026-12-09)
+
+Banc : `d5b-niveau3-robuste.js`. Tout est **[EXÉCUTÉ]**. Écrit après la relecture du brief n° 5, qui reprochait à la question du niveau 3 de ne pouvoir être tranchée faute de recherche.
+
+La solution enregistrée plus haut (bâtisseuse seule) était simplement mauvaise. En retenant la file entre deux bloqueuses pendant que le pont se construit, puis en la libérant à la bombe, on sauve **12 taupes sur 14** pour un quota de 10 :
+
+1. la 1re taupe bâtit le pont, relancée trois fois ;
+2. la 2e devient bloqueuse à droite, avant le départ du pont ;
+3. la 3e, renvoyée vers la gauche, devient bloqueuse avant le bord gauche de la plateforme ;
+4. le pont fini, une bombe libère la bloqueuse de droite.
+
+Les deux bloqueuses sont perdues : 12 est le maximum de cette méthode. Stock consommé : 4 bâtisseuses sur 8, 2 bloqueuses sur 2, 1 bombe sur 2.
+
+Tolérance de chaque geste, les autres s'adaptant (la taupe marche à 30 px/s) :
+
+| Geste | Plage qui donne 12 sauvées | Durée |
+|---|---|---|
+| départ du pont, avec 3 relances | x de 240 à 269 (30 px, toute la plage essayée) | 1,0 s |
+| départ du pont, avec 2 relances | x de 258 à 269 (12 px) | 0,4 s |
+| bloqueuse de droite | x de 190 à 258 (68 px) ; à 262 : 9 | 2,3 s |
+| bloqueuse de gauche | x de 152 à 176 (24 px) ; au-delà : 7 ou moins | 0,8 s |
+| bombe | de 0 à 400 pas après la fin du pont | 13 s au moins |
+
+Plan rejoué à instants fixes, un geste décalé à la fois de −12 à +12 pas : 46 essais sur 56 tiennent le quota. Tous tiennent entre −6 et +3 pas ; les dix qui perdent sont à ±12 pas, plus la bloqueuse de droite à +6 (8 sauvées). Ce rejeu est plus sévère que le jeu réel : un joueur qui pose une bloqueuse en retard ajuste les gestes suivants, et il lui reste quatre bâtisseuses pour rattraper une relance manquée.
+
+**Conclusion.** Le niveau 3 est jouable tel qu'il est réglé. Ce qui n'est pas établi : qu'un joueur trouve cette solution sans indice.
+
 ## Fichiers créés (tous dans `jeux-qualite/tests/taupes/`)
 
 | Fichier | Rôle |
@@ -227,6 +254,7 @@ Fait : enregistrement, rejeu identique, décalage de chaque attribution seule pu
 | `d3-batisseuse.js`, `d3b-bloqueuse.js` | D3 et bloqueuse |
 | `d4-niveau1.js` | D4 |
 | `d5-decalages.js`, `d5-enregistrement.json` | D5 |
+| `d5b-niveau3-robuste.js` | D5 bis : recherche d'une solution robuste du niveau 3 |
 | `d6-gel.js` | D6 |
 | `d7-palette.js` | D7 |
 | `nr-interface.js`, `nr-tactile-verdict.js` | non-régression : copies adaptées de `verif-taupes2.js`, `t13t24.js`, `t24bis.js` |

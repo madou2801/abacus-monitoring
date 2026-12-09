@@ -1,12 +1,19 @@
 # Brief de revue n° 5 — plateforme de jeux web
 
-À coller **avant** le fichier à relire. **Un fichier par conversation** : ils
-pèsent de 26 000 à 85 000 octets, les coller ensemble dégrade la lecture.
+À coller **avant** les fichiers à relire. **Un groupe de fichiers par
+conversation** : la section 1 dit lesquels vont ensemble. Deux gros fichiers
+collés dans la même conversation dégradent la lecture ; un petit fichier séparé
+de celui dont il dépend la fausse.
 
-Ce brief remplace le n° 4. Il tient compte des deux retours reçus sur celui-ci
-(ChatGPT et Gemini) : le lot solitaire a été traité avant toute nouvelle revue,
-la méthode a été corrigée, et chaque affirmation renvoie à un banc que vous
-pouvez relancer.
+**Ce brief se suffit à lui-même.** Vous n'avez pas accès au dépôt : tout ce
+qu'il faut savoir est ici, annexe comprise. Quand je cite un banc d'essai,
+c'est pour dire qu'une affirmation a été **exécutée** et non lue ; vous ne
+pouvez pas le relancer, vous pouvez en contester la portée.
+
+Il remplace le n° 4 et tient compte des retours reçus sur celui-ci (le lot
+solitaire traité avant toute nouvelle revue, la méthode corrigée), puis d'une
+relecture de sa première version (questions tranchées par le calcul avant
+envoi, fichiers liés regroupés, renvois au dépôt supprimés).
 
 ---
 
@@ -18,7 +25,7 @@ moteur). Le serveur est du Node.js natif, WebSocket écrit à la main (RFC 6455)
 
 | Fichier | Lignes | Octets | Contenu | Déjà relu par un tiers |
 |---|---|---|---|---|
-| `jeux-serveur/serveur.js` | 1 155 | 47 094 | serveur WebSocket + HTTP, 3 jeux arbitrés | 3 vagues + contre-revue |
+| `jeux-serveur/serveur.js` | 1 183 | 48 668 | serveur WebSocket + HTTP, 3 jeux arbitrés | 3 vagues + contre-revue |
 | `site/index.html` | 938 | 41 089 | page d’accueil « La Récré » | vague 2 |
 | `solitaire/index.html` | 2 278 | 85 115 | solitaire, 5 plateaux, 3 modes | vagues 1 et 3 |
 | `morpion/index.html` | 1 861 | 73 466 | morpion 3×3 et 11×11, machine, à distance | vagues 2 et 3 |
@@ -31,13 +38,22 @@ moteur). Le serveur est du Node.js natif, WebSocket écrit à la main (RFC 6455)
 | `memory/index.html` | 698 | 31 341 | memory, 1 à 4 joueurs | **jamais** |
 | `taquin/index.html` | 673 | 26 382 | taquin 3×3, 4×4, 5×5 | **jamais** |
 
-S'y ajoutent, par jeu, `manifest.webmanifest`, `sw.js` et `icon.svg` (courts,
-à joindre au fichier du jeu si vous relisez la partie PWA), et pour le
-déploiement `jeux-serveur/nginx-jeux.conf` et `deploy-jeux.sh`.
+**Petits fichiers liés.** Chaque jeu a un `sw.js` (52 lignes, 1,9 Ko), un
+`manifest.webmanifest` et un `icon.svg`. Les onze `sw.js` sont identiques au
+préfixe de cache près (`const PREFIXE = 'solitaire-'`). Le déploiement tient
+dans `jeux-serveur/nginx-jeux.conf` (26 lignes) et `deploy-jeux.sh` (51 lignes).
 
-Dépôt `madou2801/abacus-monitoring`, branche
-`claude/jeu-solitaire-octogonal-uarhvf`, version : la tête de la branche, qui
-contient ce brief.
+**Quels fichiers coller ensemble :**
+
+| Conversation | À coller, dans cet ordre |
+|---|---|
+| serveur | ce brief, `nginx-jeux.conf`, `deploy-jeux.sh`, `serveur.js` — l'adresse du joueur, l'`Origin` et la relance ne se jugent pas sans la configuration du mandataire |
+| un jeu | ce brief, son `sw.js`, son `manifest.webmanifest`, son `index.html` |
+| bataille navale | ce brief, `bataille/index.html`, et de `serveur.js` le seul module `bataille` (objet `JEUX.bataille`, 90 lignes) : la fuite d'information se cherche des deux côtés à la fois |
+| accueil | ce brief, `site/sw.js`, `site/index.html` |
+
+Version relue : la tête de la branche `claude/jeu-solitaire-octogonal-uarhvf`
+du dépôt `madou2801/abacus-monitoring`. Rien n'est en production.
 
 **Ordre de lecture conseillé**, du plus risqué au moins risqué : `bataille`
 avec la partie `bataille` de `serveur.js` ; `serveur.js` ; `morpion` et
@@ -85,17 +101,19 @@ Et aussi :
 - Pas de note sur dix, pas de remarque de style ou de nommage, pas de
   réécriture générale : l'architecture tient.
 
-**Le registre.** `jeux-qualite/REGISTRE-ANOMALIES.md` tient les 219 constats
-des quatre vagues, un par ligne, avec statut, commit et test. Si vous retrouvez
-un défaut, citez son identifiant. Un lot entier (solitaire J01–J18) avait été
-oublié faute de ce suivi ; le registre existe pour que cela ne se reproduise
-pas. Il liste aussi 32 constats anciens **sans verdict retrouvé** : c'est un
-bon point de départ.
+**Les identifiants.** Les 219 constats des quatre vagues précédentes sont tenus
+dans un registre, un par ligne, avec statut, commit et test. Vous ne l'avez pas
+et n'en avez pas besoin : quand ce brief cite un identifiant (J07, C4-09, M24),
+il dit en clair de quoi il s'agit. L'**annexe A** reproduit les 27 constats
+anciens restés **sans verdict** — ni corrigés, ni contestés, ni mesurés —,
+classés par fichier : c'est un bon point de départ pour le fichier que vous
+relisez. Si vous en confirmez ou en écartez un, citez son identifiant.
 
-**Les bancs.** `node jeux-qualite/tests/tout.js` lance les bancs courants ;
-`jeux-qualite/README.md` dit ce que chacun établit. Ce qu'un banc ne prouve
-pas : il ne pilote que Chromium (ni Firefox ni Safari), le téléphone est émulé,
-et les temps dépendent de la machine d'essai.
+**Les bancs.** Une quarantaine de scripts d'essai pilotent les pages dans Chromium et
+le serveur par de vraies connexions. Ce qu'ils ne prouvent pas : rien sur
+Firefox ni Safari, le téléphone est émulé, les temps dépendent de la machine
+d'essai. Dans ce brief, « mesuré » et « établi » veulent dire exécuté par un
+banc ; « lu » veut dire lu seulement.
 
 ## 4. Ce qui a changé depuis le brief n° 4, fichier par fichier
 
@@ -143,8 +161,22 @@ Bancs : `solitaire/lot-j.js` (24 contrôles), `solitaire/objectifs.js` (13).
   connexions, 120 codes refusés par dix minutes (puis refus de rejoindre, la
   création restant possible), 20 par connexion. Un succès ne remet plus rien à
   zéro. Tous réglables par variable d'environnement. En IPv6, compte par /64.
-- Exception non rattrapée : journal, fermeture 1012 pour tous, arrêt, relance
-  par PM2. Plus d'exécution continuée sur un état incertain.
+- **Erreurs, deux étages.** Premier étage, le confinement : chaque point
+  d'entrée (`data`, `error` et `close` d'une socket, requête HTTP, `upgrade`,
+  les trois balayages périodiques) passe par `garde(nom, f, secours)`, un
+  `try/catch` qui journalise et, pour une trame, ferme **cette** connexion. Une
+  erreur de décodage ne sort donc plus de la connexion fautive. Second étage,
+  pour ce qui échapperait quand même : journal, fermeture 1012 pour tous,
+  arrêt, relance par PM2 avec délai croissant
+  (`--exp-backoff-restart-delay=200`).
+- La première version n'avait que le second étage : `socket.on('data')`
+  appelait le décodeur de trames **sans** `try/catch` (seul le traitement du
+  message JSON était protégé), donc une erreur de décodage aurait redémarré le
+  serveur et effacé tous les salons, à volonté. Aucune entrée qui la provoque
+  n'a été trouvée, mais rien ne l'empêchait. Établi maintenant : une exception
+  injectée dans le décodeur ferme une connexion et laisse les autres salons
+  intacts ; 400 connexions WebSocket et 150 requêtes HTTP d'octets au hasard,
+  aucune erreur levée, le serveur répond toujours.
 - Rétention bornée en durée : message fragmenté ou trame jamais finis (15 s),
   connexion sans salon (15 min), plus de 200 messages en dix secondes.
 - `Origin` vérifiée, méthodes autres que GET et HEAD refusées, longueur de
@@ -152,7 +184,7 @@ Bancs : `solitaire/lot-j.js` (24 contrôles), `solitaire/objectifs.js` (13).
 - Numéro de protocole et numéro de manche dans les messages ; un coup portant
   le numéro d'une autre manche est refusé (`PERIME`).
 
-Bancs : `serveur/lot-c.js` (14 contrôles), `serveur/salons.js` (11).
+Bancs : `serveur/lot-c.js` (16 contrôles), `serveur/salons.js` (11).
 
 À attaquer :
 1. **`ipClient`** : peut-on se faire attribuer l'adresse d'un autre ? Que se
@@ -160,9 +192,12 @@ Bancs : `serveur/lot-c.js` (14 contrôles), `serveur/salons.js` (11).
 2. **Le blocage par réseau est-il lui-même une arme ?** 120 codes faux
    depuis une école empêchent toute l'école de rejoindre pendant dix minutes.
 3. **`cleReseau`** en IPv6 : adresses abrégées, IPv4 enchâssée, zone.
-4. **L'arrêt contrôlé** : un attaquant peut-il provoquer une exception non
-   rattrapée et faire redémarrer le serveur en boucle ? Chaque redémarrage
-   efface tous les salons.
+4. **Le confinement** : reste-t-il un chemin qui lui échappe — un rappel
+   différé (`setTimeout`, `process.nextTick`), un `write` sur une socket déjà
+   détruite, un événement émis hors de ces points d'entrée ? Et une erreur
+   confinée **au milieu** d'un coup laisse-t-elle un salon à moitié modifié,
+   que l'adversaire continue de voir ? Les octets au hasard ne prouvent rien
+   contre une trame construite exprès : cherchez-la.
 5. **Le contrôle d'`Origin`** compare à l'en-tête `Host` : contournable ?
 6. Le compteur de connexions par réseau peut-il se désynchroniser du registre
    (fermetures concurrentes, `menageRegistre` appelé deux fois) ?
@@ -194,8 +229,9 @@ Bancs : `serveur/lot-c.js` (14 contrôles), `serveur/salons.js` (11).
   (274 positions sur 300 au Puissance 4), mais aucune des variantes symétriques
   essayées n'a montré un gain hors du bruit des tournois.
 
-Bancs : `morpion/tout.js`, `puissance4/tout.js` ; détail dans
-`jeux-qualite/tests/RAPPORT-MORPION-P4.md`.
+Bancs : six pour le morpion, cinq pour le Puissance 4 (bornes de la recherche,
+antisymétrie, latence, tournois, partie à distance à deux navigateurs,
+transitions entre modes).
 
 À attaquer :
 1. **La nouvelle connexion** (`intention`, délai d'ouverture de 10 s) : c'est
@@ -205,8 +241,9 @@ Bancs : `morpion/tout.js`, `puissance4/tout.js` ; détail dans
 3. Les tournois sont peu nombreux et les moteurs presque déterministes : les
    écarts entre graines vont de 45 % à 72 % au morpion fort. **Ils excluent
    une forte régression, pas une petite.**
-4. **Accessibilité en partie et à distance** : jamais examinée (constats M24,
-   R2-28, R2-33, R2-36, R2-37 du registre, sans verdict).
+4. **Accessibilité en partie et à distance** : jamais examinée. Cinq constats
+   anciens sans verdict la concernent (M24, R2-28, R2-33, R2-36, R2-37 : voir
+   l'annexe A).
 5. Quitter le mode à distance par le sélecteur en pleine partie n'envoie pas
    `quitter`.
 
@@ -219,21 +256,37 @@ sous un plafond bas la bâtisseuse montait la tête dans la roche et restait
 coincée à vie ; une marche détruite sous ses pieds la laissait finir son
 escalier dans le vide.
 
-Détail et chiffres : `jeux-qualite/tests/taupes/RAPPORT.md`.
+**Niveau 3, tranché par le calcul.** La première version de ce brief disait la
+seule solution connue sans marge (bâtisseuse seule : 10 sauvées pour un quota
+de 10, perdue pour 33 ms d'écart). Une recherche a été faite depuis. En
+retenant la file entre deux bloqueuses pendant que le pont se construit, puis
+en libérant celle de droite à la bombe, on sauve **12 taupes sur 14**, avec des
+fenêtres larges (chiffres en Q3). Le niveau est donc jouable tel qu'il est
+réglé ; ce qui reste ouvert est de savoir si un joueur trouve cette solution.
 
 À attaquer :
 1. **Le plafond arrête maintenant la bâtisseuse** : c'est un changement de
    règle d'un métier. Crée-t-il un cas où elle s'arrête à tort ?
-2. **Niveau 3** : la solution connue atteint le quota sans marge, un décalage
-   de 33 ms la fait perdre. Trouvez une solution robuste, ou dites que le
-   niveau est mal réglé.
+2. **Niveau 3** : la solution à deux bloqueuses consomme tout le stock de
+   bloqueuses. Existe-t-il une solution qui sauve 13 ou 14 taupes, ou un état
+   atteignable sans erreur manifeste d'où le quota n'est plus tenable ?
 3. **Niveau 2** : mineuses et creuseuses en stock sont des pièges mortels.
 4. Pendant les 110 ms du fondu de fermeture, la palette prend encore le focus.
 
 ### Les six jeux neufs
 
-Jamais relus. Ce qui est établi par leurs bancs figure dans
-`jeux-qualite/README.md`. Ce dont je doute :
+Jamais relus. Établi par leurs bancs :
+
+| Jeu | Ce qui a été exécuté |
+|---|---|
+| `bataille` | placement et tirs, machine qui ne lit pas la grille adverse, vue par joueur sans champ en trop, partie entière à deux navigateurs |
+| `dames` | perft 1 à 6 conformes aux nombres publiés, 500 parties (40 422 positions) contre une implémentation de référence, nulles, rafle pas à pas, clavier, damier retourné |
+| `awale` | règles, tournoi des trois niveaux, interface, clavier |
+| `mots`, `memory`, `taquin` | règles, interface, clavier, téléphone émulé |
+| `awale`, `dames`, `mots`, `memory`, `taquin` | sauvegardes hostiles (JSON tronqué, types faux, valeurs hors bornes) |
+| les six | ouverture et jeu hors ligne après une première visite |
+
+Ce dont je doute :
 
 - **`bataille`** : toute **fuite d'information** — un champ de la vue, un
   message d'erreur, un ordre de messages, la reprise après coupure pendant le
@@ -289,8 +342,8 @@ veut **votre recommandation**, pas un panorama.
 
 Répondez au moins à celles qui portent sur le fichier que vous relisez (indiqué
 entre crochets). Répondez aux autres seulement si vous avez un argument ; sinon
-écrivez « sans avis ». Si aucune option ne vous convient, répondez « D » et
-décrivez la vôtre en trois lignes au plus. Les chiffres donnés sont mesurés par
+écrivez « sans avis ». Si aucune option ne vous convient, répondez par la
+lettre suivante et décrivez la vôtre en trois lignes au plus. Les chiffres donnés sont mesurés par
 les bancs du dépôt, sauf mention contraire.
 
 ### Q1 — Longueur des codes de salon [`serveur.js`]
@@ -341,21 +394,44 @@ bâtisseuse à une taupe qui marche vers un fossé de 20 px.
 **B.** Ajouter la banquette (20 px).
 **C.** Réduire le fossé à 10 ou 12 px.
 
-### Q3 — Niveau 3 des Taupes, une solution sans marge [`taupes`]
+### Q3 — Niveau 3 des Taupes : deux solutions, une seule tolérante [`taupes`]
 
-- Quatorze taupes, quota de 10. La seule solution connue (bâtisseuse au pas
-  238, relancée aux pas 282 et 326) en sauve exactement 10.
-- Chaque attribution a été décalée seule de −6, −3, −1, +1, +3 et +6 pas
-  (un pas = 33 ms) : **12 décalages sur 18 font tomber à 9**, y compris ±1 pas
-  sur la première. Le niveau est alors perdu.
-- Aucune solution plus robuste n'a été cherchée : c'est une lacune de l'essai,
-  pas la preuve qu'il n'en existe pas.
+Dernier niveau. Quatorze taupes, quota de 10, une sortie toutes les 1,33 s.
+Elles tombent sur une plateforme, marchent vers un vide au-dessus de l'eau ;
+il faut un pont. Stock : 8 bâtisseuses, 2 bloqueuses, 2 bombes, plus cinq
+autres métiers. Le jeu ne donne aucun indice.
 
-**A.** Ne rien changer tant qu'une recherche de solution robuste n'a pas été
-faite ; la demander.
-**B.** Abaisser le quota à 9 : les 12 décalages qui échouent réussiraient.
-**C.** Garder le quota, ralentir la cadence de sortie ou ajouter une taupe de
-marge.
+- **Solution naïve** — une bâtisseuse, relancée deux fois, pendant que la file
+  continue de marcher et tombe à l'eau : **10 sauvées exactement**. Chaque
+  geste décalé seul de ±1 à ±6 pas (un pas = 33 ms) : 12 décalages sur 18 font
+  tomber à 9, y compris ±1 pas sur le premier. Niveau perdu.
+- **Solution à deux bloqueuses** (trouvée par recherche, mesurée) — la 1re
+  taupe bâtit, la 2e bloque à droite avant le départ du pont, la 3e bloque à
+  gauche ; le pont fini, une bombe libère la droite : **12 sauvées**. Les deux
+  bloqueuses sont perdues, 12 est donc le plafond de cette méthode.
+
+| Geste | Plage qui donne 12 sauvées | Durée |
+|---|---|---|
+| départ du pont, 3 relances | 30 px (toute la plage essayée) | 1,0 s |
+| départ du pont, 2 relances | 12 px | 0,4 s |
+| bloqueuse de droite | 68 px | 2,3 s |
+| bloqueuse de gauche | 24 px | 0,8 s |
+| bombe | n'importe quand après le pont | 13 s au moins |
+
+- Le même plan rejoué à instants fixes, un geste décalé à la fois de −12 à
+  +12 pas (±0,4 s) : 46 essais sur 56 tiennent le quota ; tous tiennent entre
+  −6 et +3 pas.
+- Pour comparaison, le niveau 1 demande un seul geste dans 267 ms (Q2).
+- Non mesuré : la part des joueurs qui pensent à bloquer **des deux côtés**
+  sans qu'on le leur dise. Le niveau 1 n'apprend que le pont, le niveau 2 que
+  la perceuse.
+
+**A.** Ne rien changer : c'est le dernier niveau, la solution naïve échoue de
+peu et pousse à chercher l'autre.
+**B.** Abaisser le quota à 9 : la solution naïve devient tolérante (ses 12
+décalages perdants réussissent), la solution à bloqueuses reste la meilleure.
+**C.** Garder le quota et ajouter une phrase d'indice à l'ouverture du niveau
+(« Retenez la file pendant que le pont se construit »).
 
 ### Q4 — Une taupe qui passe sous la sortie est-elle sauvée ? [`taupes`]
 
@@ -370,17 +446,42 @@ marge.
 
 ### Q5 — Polices externes [les onze pages]
 
-- Chaque page charge deux polices depuis Google Fonts : ce sont ses deux
-  seules requêtes externes. Tout le reste est dans le fichier.
-- Hors ligne, les jeux s'ouvrent et se jouent (vérifié), avec la police du
-  système à la place : l'aspect change, rien ne casse.
-- Les intégrer au fichier ajouterait de l'ordre de 100 à 200 Ko par page
-  (estimation, non mesurée), pour des fichiers de 26 à 85 Ko aujourd'hui.
+- Chaque page charge Archivo et Bricolage Grotesque depuis Google Fonts (une
+  feuille de style, deux fichiers de police) : ce sont ses seules requêtes
+  externes. Tout le reste est dans le fichier.
+- **Côté PWA** : le service worker ne traite que les requêtes de sa propre
+  origine (`if (new URL(req.url).origin !== self.location.origin) return;`).
+  Il ne met donc **jamais** les polices en cache. En ligne, elles viennent de
+  Google (et du cache HTTP du navigateur, sans garantie de durée). Hors ligne,
+  jeu installé ou non, la page s'ouvre avec la police du système : l'aspect
+  change, rien ne casse (vérifié par exécution).
+- Conséquence hors technique : chaque ouverture en ligne transmet l'adresse IP
+  du joueur à Google.
+- Tailles mesurées (woff2), les deux polices ensemble :
+
+| Forme | Taille |
+|---|---|
+| telles que Google les sert (latin, variables) | 113 Ko |
+| réduites aux 121 caractères présents dans les pages, toujours variables | 70 Ko |
+| idem, corps optique de Bricolage figé (léger écart d'aspect des titres) | 44 Ko |
+| six fichiers statiques, un par graisse demandée | 62 Ko |
+
+- Dans le fichier HTML (base64, +37 %) : 60 à 95 Ko **par page**, onze fois,
+  sans partage entre jeux, pour des pages de 26 à 85 Ko aujourd'hui. En
+  fichiers séparés servis par le site : 44 à 70 Ko **une fois pour tous les
+  jeux**, mis en cache par chaque service worker — au prix de deux fichiers
+  de police servis par le site, hors des pages. Les deux polices sont sous
+  licence libre (OFL), la réduction et l'hébergement sont permis.
+- Le texte ajouté à un jeu plus tard doit rester dans les caractères retenus,
+  sinon le caractère manquant s'affiche en police du système.
 
 **A.** Garder Google Fonts.
 **B.** Polices du système seulement : zéro requête externe, identité
 graphique affaiblie.
-**C.** Intégrer les polices dans chaque fichier.
+**C.** Intégrer les polices réduites dans chaque fichier HTML (base64).
+**D.** Les héberger sur le site en fichiers séparés, mis en cache par le
+service worker. (« D » est ici une option ; pour proposer la vôtre, écrivez
+« E ».)
 
 ### Q6 — Force du Puissance 4 après correction [`puissance4`]
 
@@ -431,4 +532,71 @@ position.
 - Aucun déploiement : rien de tout cela n'est en production.
 - Le corpus tactique « coup par coup » demandé pour les machines n'existe pas ;
   seuls des tournois ont été joués.
-- 32 constats des vagues 1 à 3 sans verdict retrouvé (voir le registre).
+- 27 constats des vagues 1 à 3 sans verdict : annexe A.
+- Aucune mesure de la difficulté sur de vrais joueurs, pour aucun jeu.
+
+## Annexe A — Les 27 constats anciens sans verdict
+
+Signalés par une revue précédente, jamais corrigés, contestés ni mesurés
+depuis. Le libellé est celui de la revue d'origine, déduit du code par elle :
+aucun n'a été exécuté. La priorité est celle qu'elle avait donnée, quand elle
+en avait donné une.
+
+**`morpion/index.html`**
+
+| Id | Constat | Priorité |
+|---|---|---|
+| M06 | Recherche : extension implicite d'un demi-coup sur les positions terminales | P2 |
+| M16 | Prénom perdu si `localStorage` est indisponible | P2 |
+| M23 | Cases de 30 px en 11 × 11 sur téléphone | P2 |
+| M24 | Annonces au lecteur d'écran insuffisantes en partie à distance | P2 |
+| M27 | Commandes à distance non verrouillées pendant leur traitement | P2 |
+| R2-23 | Filtre de 700 ms contre le clic synthétique : gêne sur appareils hybrides (tactile + souris) | — |
+| R2-24 | À distance : anciens noms affichés au changement de grille | — |
+| R2-28 | `role="application"` sur la grille ; indication du tour hors région vivante | — |
+| R2-29 | Filtre SVG de craie recalculé à chaque aperçu en 11 × 11 | — |
+| R3-04 | Performance : filtres SVG, évaluation des fenêtres, tri des candidats, reconstruction des marques | P2 à P3 |
+
+**`puissance4/index.html`**
+
+| Id | Constat | Priorité |
+|---|---|---|
+| P11 | Prénom ignoré quand `localStorage` est indisponible | P2 |
+| P16 | Lecteur d'écran : couleur des jetons posés inconnue | P2 |
+| R2-33 | À distance : nouvelle manche non annoncée, colonne de focus non remise | — |
+| R2-35 | Défilement amorcé sur la grille pouvant déclencher un clic | — |
+| R2-36 | Aucun retour vocal quand un jeton est posé | — |
+| R2-37 | Panneau modal sans déplacement ni piège de focus | — |
+| R2-38 | Allocations à chaque nœud dans `orderedCols` | — |
+| R3-03 | Performance de la machine : `orderedCols`, `lineAt`, `wouldWin`, calcul synchrone, `appliquerEtat` | P2 |
+| R3-05 | Colonnes de 37,7 px à 8 colonnes sur un écran de 320 px | — |
+
+**`jeux-serveur/serveur.js`**
+
+| Id | Constat | Priorité |
+|---|---|---|
+| R1-29 | Morpion 11 × 11 : un alignement de 6 ou plus gagne aussi (règle à trancher) | — |
+| R1-31 | Un seul joueur peut lancer `nouvelle`, l'adversaire absent | « pas un bug » selon la revue |
+| R1-34 | Dossier servi réglé sur `/` : 403 systématique | — |
+
+**`solitaire/index.html`**
+
+| Id | Constat | Priorité |
+|---|---|---|
+| R1-42 | Rotation ou redimensionnement pendant un glisser | — |
+| R1-44 | Annonces du lecteur d'écran qui se coupent (focus et région vivante) | — |
+
+**`taupes/index.html`**
+
+| Id | Constat | Priorité |
+|---|---|---|
+| R2-04 | Appui sur un bouton de palette avec léger glissement : jeu laissé gelé | — |
+| R2-11 | Palette mal placée après rotation ou redimensionnement | — |
+
+**`site/index.html`**
+
+| Id | Constat | Priorité |
+|---|---|---|
+| R2-19 | DOM de l'étagère entièrement reconstruit à chaque filtre | — |
+
+Les six jeux neufs n'ont aucun constat ancien : ils n'ont jamais été relus.
