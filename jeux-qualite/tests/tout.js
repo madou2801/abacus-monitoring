@@ -16,8 +16,10 @@ const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
 const PORT = 3894;
 
 const COURANTS = [
-  'serveur/lot-c.js', 'serveur/salons.js',
-  'pwa/hors-ligne.js', 'site/accueil.js',
+  'deploiement/deploy.js',
+  'serveur/lot-c.js', 'serveur/salons.js', 'serveur/mise-en-ligne.js', 'serveur/bataille-depart.js',
+  'serveur/reseau-partage.js', 'serveur/redemarrage.js',
+  'pwa/hors-ligne.js', 'site/accueil.js', 'site/hors-ligne.js',
   'solitaire/lot-j.js', 'solitaire/objectifs.js',
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js',
   'dames/regles.js', 'dames/interface.js',
