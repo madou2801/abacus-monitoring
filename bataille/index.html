@@ -210,6 +210,8 @@
   .marque-rate { fill: none; stroke: var(--rate); stroke-width: 3.4; stroke-linecap: round; opacity: .9; }
   .marque-touche { fill: none; stroke: var(--touche-vif); stroke-width: 5; stroke-linecap: round; }
   .halo { fill: var(--touche); opacity: .22; }
+  /* La case visée au doigt, en attente de confirmation. */
+  .visee { fill: rgba(240,206,114,.2); stroke: #F0CE72; stroke-width: 6; pointer-events: none; }
 
   .anim-tir { animation: tombe .3s ease-out both; }
   @keyframes tombe { from { opacity: 0; transform: scale(1.7); } to { opacity: 1; transform: scale(1); } }
@@ -422,6 +424,7 @@
           <div class="cadre-titre"><span>Mer adverse</span><b id="titreCible">&mdash;</b></div>
           <svg class="grille" id="grilleCible" role="application"
                aria-label="Mer adverse. Fl&egrave;ches pour d&eacute;placer la vis&eacute;e, Entr&eacute;e pour tirer."></svg>
+          <button class="btn fort" id="btnTirer" type="button" hidden>Tirer</button>
         </div>
         <div class="cadre" id="cadreMoi">
           <div class="cadre-titre"><span>Ma flotte</span><b id="titreMoi">&mdash;</b></div>
@@ -494,6 +497,7 @@
       <ul>
         <li><strong>Placement&nbsp;:</strong> choisissez un navire dans la liste, puis touchez la case o&ugrave; il commence. Le bouton <em>Horizontal</em> le fait pivoter. Les navires ne se touchent pas&nbsp;: ils peuvent &ecirc;tre c&ocirc;te &agrave; c&ocirc;te, mais jamais se chevaucher ni sortir de la mer.</li>
         <li><strong>Au hasard</strong> place toute la flotte d'un coup, <strong>Tout retirer</strong> la vide.</li>
+        <li><strong>Au doigt</strong>, le tir se fait en deux temps&nbsp;: un premier toucher vise la case, un second sur la m&ecirc;me case &mdash; ou le bouton <em>Tirer</em> &mdash; confirme. Toucher une autre case d&eacute;place la vis&eacute;e.</li>
         <li><strong>On tire &agrave; tour de r&ocirc;le</strong>, m&ecirc;me apr&egrave;s un coup au but&nbsp;: toucher ne donne pas de second tir.</li>
         <li><strong>Mousse</strong> tire au hasard. <strong>Officier</strong> ach&egrave;ve ce qu'il a touch&eacute;. <strong>Amiral</strong> cherche en damier et ne vise que les cases o&ugrave; un navire entier peut encore tenir&nbsp;: il met environ deux fois moins de coups que le hasard.</li>
         <li><strong>&Agrave; deux sur le m&ecirc;me &eacute;cran&nbsp;:</strong> les flottes sont secr&egrave;tes, l'appareil se passe entre chaque tir et un &eacute;cran de transition cache la mer entre-temps.</li>
@@ -557,6 +561,7 @@
   var orientation = 'h';
   var navireRetenu = null;
   var viseur = 0, curseurMoi = 0;
+  var visee = -1;                           /* au doigt : la case visée, en attente de confirmation */
   var occupe = false;                       /* un tir est en cours d'animation */
   var generation = 0;
   var nomsLigne = { 1: 'Joueur 1', 2: 'Joueur 2' };
@@ -1010,6 +1015,17 @@
     }
     svg.appendChild(marques);
 
+    /* Au doigt : la case visée sur la mer adverse, tant que le tir n'est pas confirmé. */
+    if (!jeMeVois && interactive && visee >= 0) {
+      var cible = document.createElementNS(SVGNS, 'rect');
+      cible.setAttribute('x', col(visee) * CASE + 7); cible.setAttribute('y', lig(visee) * CASE + 7);
+      cible.setAttribute('width', CASE - 14); cible.setAttribute('height', CASE - 14);
+      cible.setAttribute('rx', 16);
+      cible.setAttribute('class', 'visee');
+      cible.setAttribute('data-visee', visee);
+      svg.appendChild(cible);
+    }
+
     /* Les cases sensibles. */
     var sensibles = document.createElementNS(SVGNS, 'g');
     for (var k = 0; k < N * N; k++) {
@@ -1159,6 +1175,11 @@
     $('titreCible').textContent = nom(adv);
     $('cadreCible').setAttribute('data-actif', (!fini && trait === p) ? 'true' : 'false');
 
+    /* La visée ne tient que tant que le tir reste possible sur cette case. */
+    if (visee >= 0 && !(peutTirer() && !enPassage && tirs[p] && tirs[p][visee] === RIEN)) visee = -1;
+    $('btnTirer').hidden = visee < 0;
+    if (visee >= 0) $('btnTirer').textContent = 'Tirer en ' + nomCase(visee);
+
     if (enPassage) {
       /* Pendant le passage de l'appareil, joueurLocal désigne déjà le joueur
          suivant : dessiner ici mettrait sa flotte (coques et libellés de cases)
@@ -1190,7 +1211,7 @@
     fini = 0;
     occupe = false;
     navireRetenu = modele.length ? modele[0].cle : null;
-    curseurMoi = 0; viseur = 0;
+    curseurMoi = 0; viseur = 0; visee = -1;
     trait = ouvreurSuivant;
     joueurLocal = 1;
     enPassage = false;
@@ -1255,11 +1276,39 @@
     annoncer(titre);
   }
 
+  function nomCase(i) { return LETTRES.charAt(col(i)) + (lig(i) + 1); }
+
+  function peutTirer() {
+    return phase === 'bataille' && !fini && !occupe && trait === moi() && (mode !== 'ligne' || !!salon);
+  }
+
+  function effacerVisee() {
+    visee = -1;
+    $('btnTirer').hidden = true;
+    var marque = $('grilleCible').querySelector('.visee');
+    if (marque && marque.parentNode) marque.parentNode.removeChild(marque);
+  }
+
+  /* Au doigt, sur des cases de 29 à 36 px, un tir parti ne se rattrape pas :
+     le premier toucher vise (case marquée, annonce), le second sur la même
+     case — ou le bouton « Tirer » — confirme. Toucher une autre case déplace
+     la visée. Souris et clavier tirent toujours d'un seul geste. */
+  function viserOuTirer(i) {
+    if (!peutTirer()) return;
+    if (tirs[moi()][i] !== RIEN) { annoncer('Cette case a déjà été tirée.'); return; }
+    if (visee === i) { tirerIci(i); return; }
+    visee = i; viseur = i;
+    majInterface();
+    vibrer(6);
+    annoncer('Visée en ' + nomCase(i) + '. Touchez de nouveau la case, ou le bouton Tirer, pour confirmer.');
+  }
+
   function tirerIci(i) {
     if (fini || occupe) return;
     if (phase !== 'bataille') return;
     var p = moi();
     if (trait !== p) return;
+    effacerVisee();
 
     if (mode === 'ligne') {
       if (!salon) return;
@@ -2070,7 +2119,7 @@
       if (i < 0) return;
       /* Un geste commencé dans une autre manche ou un autre tour ne vaut plus. */
       if (gen !== generation || auTrait !== trait) return;
-      surValidation(i);
+      surValidation(i, e.pointerType);
     });
 
     svg.addEventListener('pointercancel', function (e) {
@@ -2113,7 +2162,14 @@
       if (phase !== 'bataille' || trait !== moi()) return;
       viseur = i;
     },
-    function (i) { tirerIci(i); });
+    function (i, type) {
+      if (type === 'touch') viserOuTirer(i);
+      else tirerIci(i);
+    });
+
+  $('btnTirer').addEventListener('click', function () {
+    if (visee >= 0) tirerIci(visee);
+  });
 
   /* Clavier : mêmes gestes, sans souris ni doigt. */
   function brancherClavier(svg, lire, ecrire, valider) {

@@ -191,3 +191,16 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Décision** : le dernier point (score) dépasse la lettre du constat ; il vient du même défaut (des données du
   salon qui survivent à sa sortie). Le score local d'avant l'entrée en ligne n'est pas restauré : comme avant, tout
   changement de mode par le sélecteur le remet à zéro.
+
+## B6 — tir en deux temps sur écran tactile
+
+- **Avant (exécuté)** : écran 390 × 844 tactile, cases de 34 px : `ECHEC B6b premier toucher en C2 : TIR en 12`.
+- **Changement** : `brancherGrille` passe le `pointerType` à la validation. Sur la mer adverse, un toucher
+  (`touch`) appelle `viserOuTirer` : première fois, la case est marquée (`.visee`, cadre doré), annoncée
+  (« Visée en C2… ») et le bouton `#btnTirer` (« Tirer en C2 ») apparaît sous la mer adverse ; toucher une autre case
+  déplace la visée ; toucher la même case ou le bouton tire. La visée tombe dès que le tir n'est plus possible
+  (changement de trait, nouvelle manche, case tirée). Souris, stylet et clavier appellent `tirerIci` comme avant.
+  Une ligne de la règle du jeu l'explique.
+- **Après** : B6a à B6l passent (hors ligne et en ligne : un seul `coup` envoyé, à la confirmation).
+- **Reste** : le placement des navires au doigt reste en un temps (il est réversible : « Tout retirer », ou reposer
+  le navire). Un stylet (`pen`) tire en un geste, comme la souris.
