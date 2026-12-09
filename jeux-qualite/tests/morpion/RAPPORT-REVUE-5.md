@@ -242,3 +242,38 @@ ok    L5-i page ouverte en file: : panneau « En attente de votre adversaire »,
 - l'invité arrive sans prénom s'il n'en a jamais saisi (le serveur l'appelle « Joueur 2 ») ;
 - un joueur qui tient déjà une place dans un AUTRE salon et suit une invitation perd sa place mémorisée ; l'ancien
   salon garde son siège jusqu'à expiration (pas de `quitter` possible sans s'y reconnecter). Non traité.
+
+## E1 — débordement horizontal sur petit téléphone — reproduit [E], corrigé
+
+**Avant** (contexte « téléphone » de Playwright : tactile, `isMobile`) :
+
+```
+ECHEC E1 largeur 320 px, 9 situations (modes, grilles, panneaux) : 7 debordent, page la plus large 397 px — a deux, grille 3 : page 343 px, innerWidth 343 px, bord droit 343.2 px (div.board-col) | machine + chrono, grille 3 : page 343 px … | a deux, grille 11 : page 343 px … | machine + chrono, grille 11 : page 343 px …
+ECHEC E1 largeur 360 px, 9 situations (modes, grilles, panneaux) : 3 debordent, page la plus large 396 px — en ligne, grille 3 : page 396 px, innerWidth 396 px, bord droit 395.6 px (div.board-col) | en ligne, grille 11 : page 396 px … | en ligne, connexion perdue : page 396 px …
+```
+
+Deux causes, mesurées séparément :
+1. **le score** (`dl.score`, cause donnée par les relecteurs) : en ligne, des prénoms longs (18 signes, le maximum du
+   serveur) élargissaient la colonne jusqu'à 396 px, **y compris à 360 px** ;
+2. **les trois boutons** (`.controls`), non signalés : en jeu local, « Annuler », « Nouvelle manche » et « Remettre à
+   zéro » demandent 333 px à eux trois (marges et pictogrammes compris), pour 300 px disponibles à 320. C'est la
+   cause des 343 px mesurés à 320 px hors ligne ; la seule correction du score ne suffisait pas (banc relancé entre
+   les deux : 320 px restait à 343).
+
+**Piège du banc** : le critère d'acceptation « `scrollWidth === innerWidth` » est vrai même quand la page déborde, car
+en émulation de téléphone `innerWidth` grandit avec la page (343 = 343). Le banc compare donc à la largeur demandée
+(320, 340, 360) et vérifie aussi le bord droit de chaque élément.
+
+**Changement** (CSS seulement) :
+- `.score { grid-template-columns: repeat(3, minmax(0, 1fr)) }`, `min-width: 0` sur ses cellules et sur `.board-col`
+  (la correction demandée) ;
+- `min-width: 0` sur `.rail` ;
+- sous 360 px (`@media (max-width: 359px)`), les trois boutons ont des marges intérieures, un écart et un corps plus
+  petits (.8rem au lieu de .88rem) : 283 px à eux trois.
+
+**Après** : 320, 340 et 360 px, aucun débordement dans 9 situations (morpion) ou 12 (Puissance 4) : chaque grille à
+deux et contre la machine avec chrono, accueil et attente du jeu à distance, chaque grille en ligne avec des prénoms
+de 18 signes, connexion perdue.
+
+**Reste** : les largeurs sont mesurées avec les polices que Chromium charge ici ; marge de 17 px à 320 px si une
+police de repli est plus large. La hauteur des boutons au doigt (46 px) n'est pas touchée.

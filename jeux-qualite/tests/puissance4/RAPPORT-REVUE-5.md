@@ -100,3 +100,13 @@ apres  ok    L5-c, L5-d, L5-e
 apres  ok    L5-f … « Inviter » avec navigator.share : appele avec url=http://127.0.0.1:38671/puissance4/?salon=ABCD, title="Puissance 4", text="Rejoignez ma partie de Puissance 4 (code ABCD)."
 apres  ok    L5-g « Lien copié. … » ; L5-h lien en clair ; L5-i
 ```
+
+## E1 — reproduit, corrigé
+
+```
+avant  ECHEC E1 largeur 320 px, 12 situations (modes, grilles, panneaux) : 10 debordent, page la plus large 397 px — a deux, grille 7x6 : page 343 px, innerWidth 343 px, bord droit 343.2 px (div.board-col) | …
+avant  ECHEC E1 largeur 360 px, 12 situations (modes, grilles, panneaux) : 4 debordent, page la plus large 396 px — en ligne, grille 7x6 : page 396 px, innerWidth 396 px, bord droit 395.6 px (div.board-col) | …
+apres  ok    E1 largeur 320 px, 12 situations (modes, grilles, panneaux) : aucun debordement (page = 320 px partout)
+apres  ok    E1 largeur 340 px, 12 situations : aucun debordement (page = 340 px partout)
+apres  ok    E1 largeur 360 px, 12 situations : aucun debordement (page = 360 px partout)
+```

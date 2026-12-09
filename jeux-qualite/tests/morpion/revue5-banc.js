@@ -184,12 +184,15 @@ function executer(jeu) {
        fausse    fausses sockets actives des le chargement
        horloge   horloge de Playwright, figee (elle n'avance que par runFor)
        vue       { width, height }
+       telephone ecran tactile (pointer: coarse), comme un telephone
        requete   suite de l'adresse (« ?salon=ABCD »)
        init      [fonction, argument] : script supplementaire d'avant chargement */
   async function ouvrir(options) {
     options = options || {};
     var erreurs = [];
-    var ctx = await nav.newContext({ viewport: options.vue || { width: 1100, height: 800 } });
+    var reglagesCtx = { viewport: options.vue || { width: 1100, height: 800 } };
+    if (options.telephone) { reglagesCtx.isMobile = true; reglagesCtx.hasTouch = true; reglagesCtx.deviceScaleFactor = 2; }
+    var ctx = await nav.newContext(reglagesCtx);
     var page = await ctx.newPage();
     page.on('pageerror', function (e) { erreurs.push(String(e.message).split('\n')[0]); });
     await page.addInitScript(fausseWs, !!options.fausse);
@@ -878,6 +881,84 @@ function executer(jeu) {
     await ctx.close();
     r.push({ ok: /attente/.test(vus.titre) && vus.boutons.indexOf('Inviter') < 0 && vus.boutons.indexOf('Quitter le salon') >= 0,
       texte: 'L5-i page ouverte en file: : panneau « ' + vus.titre + ' », boutons ' + JSON.stringify(vus.boutons) + ' (attendu sans « Inviter »)' });
+    return r;
+  };
+
+  /* ---------------- Ecrans ---------------- */
+
+  var GRILLES = jeu === 'morpion'
+    ? [{ cle: '3', l: 3, h: 3, align: 3 }, { cle: '11', l: 11, h: 11, align: 5 }]
+    : [{ cle: '7x6', l: 7, h: 6, align: 4 }, { cle: '6x5', l: 6, h: 5, align: 4 }, { cle: '8x7', l: 8, h: 7, align: 4 }];
+  function etatGrille(g, opts) {
+    var cases = []; for (var i = 0; i < g.l * g.h; i++) cases.push(0);
+    return etatFaux(o.fusion({ partie: { largeur: g.l, hauteur: g.h, align: g.align, cases: cases } }, opts));
+  }
+  /* Largeur de la page et element le plus a droite (hors interieur des SVG). */
+  function largeurs(p) {
+    return p.page.evaluate(function () {
+      var pire = 0, qui = '';
+      Array.prototype.forEach.call(document.querySelectorAll('.shell, .shell *'), function (el) {
+        if (el.ownerSVGElement) return;
+        var r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        if (r.right > pire + 0.5) { pire = r.right; qui = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.split(' ')[0] : ''); }
+      });
+      return { page: document.documentElement.scrollWidth, vue: window.innerWidth, droite: Math.round(pire * 10) / 10, qui: qui };
+    });
+  }
+  /* Met la page dans chacune des situations a mesurer, et appelle « mesurer(nom) » a chaque fois. */
+  async function situations(vue, mesurer) {
+    var p, i, g;
+    /* jeu local : chaque grille, a deux sans chrono puis contre la machine avec chrono */
+    p = await ouvrir({ vue: vue, telephone: true, fausse: true });
+    for (i = 0; i < GRILLES.length; i++) {
+      g = GRILLES[i];
+      await p.page.selectOption('#modeSel', 'duo');
+      await p.page.selectOption('#paceSel', 'libre');
+      await p.page.selectOption('#boardSel', g.cle);
+      await mesurer(p, 'a deux, grille ' + g.cle);
+      await p.page.selectOption('#modeSel', 'ia');
+      await p.page.selectOption('#paceSel', 'pro');
+      await mesurer(p, 'machine + chrono, grille ' + g.cle);
+    }
+    await p.fermer();
+    /* en ligne : accueil, attente, puis partie sur chaque grille */
+    p = await ouvrir({ vue: vue, telephone: true, fausse: true });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await mesurer(p, 'en ligne, accueil');
+    await F.ouvrir(p, 0);
+    await p.page.getByRole('button', { name: 'Créer un salon' }).click();
+    await F.recevoir(p, 0, MSG_SALON);
+    await F.recevoir(p, 0, etatGrille(GRILLES[0], { seul: true }));
+    await mesurer(p, 'en ligne, attente');
+    for (i = 0; i < GRILLES.length; i++) {
+      g = GRILLES[i];
+      await F.recevoir(p, 0, etatGrille(g, { joueurs: [{ place: 1, nom: 'Maximilienne-Aurore', present: true }, { place: 2, nom: 'Jean-Christophe-Emm', present: true }], score: { 1: 12, 2: 9, nulles: 3 } }));
+      await mesurer(p, 'en ligne, grille ' + g.cle);
+    }
+    await F.couper(p, 0, 1006);
+    await mesurer(p, 'en ligne, connexion perdue');
+    await p.fermer();
+  }
+
+  /* E1 — pas de debordement horizontal a 320 et 360 px. */
+  CONSTATS.E1 = async function () {
+    var r = [], vues = [{ width: 320, height: 640 }, { width: 340, height: 700 }, { width: 360, height: 740 }];
+    for (var k = 0; k < vues.length; k++) {
+      var fautes = [], nb = 0, pire = 0, largeur = vues[k].width;
+      await situations(vues[k], async function (p, nom) {
+        var m = await largeurs(p);
+        nb++;
+        if (m.page > pire) pire = m.page;
+        /* On compare a la largeur DEMANDEE : en emulation de telephone, une page trop
+           large fait grandir window.innerWidth avec elle, et l'egalite
+           scrollWidth === innerWidth serait vraie meme en debordant. */
+        if (m.page !== largeur || m.vue !== largeur || m.droite > largeur + 0.5) fautes.push(nom + ' : page ' + m.page + ' px, innerWidth ' + m.vue + ' px, bord droit ' + m.droite + ' px (' + m.qui + ')');
+      });
+      r.push({ ok: fautes.length === 0 && nb >= 8,
+        texte: 'E1 largeur ' + vues[k].width + ' px, ' + nb + ' situations (modes, grilles, panneaux) : ' +
+          (fautes.length ? fautes.length + ' debordent, page la plus large ' + pire + ' px — ' + fautes.slice(0, 4).join(' | ') : 'aucun debordement (page = ' + pire + ' px partout)') });
+    }
     return r;
   };
 

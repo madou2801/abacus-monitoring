@@ -197,7 +197,9 @@
     .play { grid-template-columns: minmax(0, 1fr) 244px; align-items: center; }
   }
 
-  .board-col { display: grid; gap: .5rem; justify-items: center; width: 100%; }
+  /* min-width: 0 : sans cela la colonne ne retrecit pas sous son contenu le plus
+     large, et la page deborde sur un telephone de 320 px. */
+  .board-col { display: grid; gap: .5rem; justify-items: center; width: 100%; min-width: 0; }
 
   .pace { display: flex; align-items: center; gap: .55rem; width: 100%; max-width: var(--board-w); }
   .pace[hidden] { display: none; }
@@ -294,7 +296,7 @@
   }
 
   /* ---------- Tableau de bord ---------- */
-  .rail { display: flex; flex-direction: column; gap: calc(var(--step) * .9); }
+  .rail { display: flex; flex-direction: column; gap: calc(var(--step) * .9); min-width: 0; }
 
   .turn {
     display: flex; align-items: center; gap: .6rem;
@@ -317,14 +319,15 @@
   .turn-text span { font-size: .74rem; color: var(--ink-faint); }
 
   .score {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px;
+    /* minmax(0, 1fr) : « 1fr » seul ne descend pas sous le nom le plus long. */
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
     background: var(--panel-edge);
     border: 1px solid var(--panel-edge);
     border-radius: var(--radius);
     overflow: hidden;
     box-shadow: var(--shadow);
   }
-  .score div { background: var(--panel); padding: .58rem .6rem .64rem; text-align: center; }
+  .score div { background: var(--panel); padding: .58rem .6rem .64rem; text-align: center; min-width: 0; }
   .score dt {
     font-size: .64rem; font-weight: 600; letter-spacing: .08em;
     text-transform: uppercase; color: var(--ink-faint); margin: 0 0 .1rem;
@@ -359,6 +362,12 @@
 
   .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
   @media (min-width: 880px) { .controls { grid-template-columns: 1fr; } }
+  /* Sous 360 px, les trois boutons cote a cote ne tenaient plus : leurs marges
+     interieures et leurs pictogrammes depassaient a eux seuls la largeur. */
+  @media (max-width: 359px) {
+    .controls { gap: .35rem; }
+    .controls .btn { padding-left: .4rem; padding-right: .4rem; gap: .3rem; font-size: .8rem; }
+  }
 
   .btn {
     appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
