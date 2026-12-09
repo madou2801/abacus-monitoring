@@ -424,13 +424,22 @@
       joueurs: '1 joueur',
       duree: '3 à 10 min',
       etiquettes: ['solo', 'court']
+    },
+    {
+      cle: 'bataille',
+      nom: 'Bataille navale',
+      accroche: 'Chacun cache sa flotte, puis on tire case par case. Contre un amiral qui cherche en damier, à deux en se passant l’appareil, ou à distance sans que le serveur ne livre jamais votre flotte.',
+      dossier: 'bataille',
+      publie: 'https://claude.ai/artifact/7JFV8mSYWDheEKTs94vLSU',
+      joueurs: '1 ou 2 joueurs',
+      duree: '5 à 15 min',
+      etiquettes: ['solo', 'duo', 'ligne']
     }
   ];
 
   var AVENIR = [
     { nom: 'Dames', note: 'le damier à 100 cases' },
     { nom: 'Awalé', note: 'les douze cases et les graines' },
-    { nom: 'Bataille navale', note: 'à deux, chacun sa grille' },
     { nom: 'Memory', note: 'les paires retournées' },
     { nom: 'Mots mêlés', note: 'grilles en français' },
     { nom: 'Taquin', note: 'le carré de quinze' }
@@ -564,11 +573,33 @@
       '</svg>';
   }
 
+  function vignetteBataille() {
+    var lignes = '';
+    for (var k = 1; k < 8; k++) {
+      lignes += '<path d="M' + (k * 50) + ' 0V300M0 ' + (k * 50 - 25) + 'H400" stroke="#DEEEF6" stroke-opacity=".15" stroke-width="2"/>';
+    }
+    function rate(x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="8" fill="none" stroke="#DEE8EE" stroke-width="3"/>'; }
+    function touche(x, y) {
+      return '<circle cx="' + x + '" cy="' + y + '" r="17" fill="#CE4438" opacity=".25"/>' +
+        '<path d="M' + (x - 10) + ' ' + (y - 10) + 'l20 20M' + (x - 10) + ' ' + (y + 10) + 'l20 -20" stroke="#E8837A" stroke-width="5" stroke-linecap="round"/>';
+    }
+    return '<svg class="vitrine" viewBox="0 0 400 300" role="img" aria-label="Une mer quadrillée, deux navires dont un touché, et des tirs à l’eau">' +
+      '<defs><linearGradient id="merB" x1="0" y1="0" x2=".3" y2="1">' +
+      '<stop offset="0%" stop-color="#1D5570"/><stop offset="55%" stop-color="#143A4E"/><stop offset="100%" stop-color="#0D2838"/></linearGradient></defs>' +
+      '<rect width="400" height="300" fill="url(#merB)"/>' + lignes +
+      '<rect x="56" y="81" width="188" height="38" rx="14" fill="#566B74" stroke="#7B9099" stroke-width="3"/>' +
+      '<rect x="256" y="181" width="38" height="88" rx="14" fill="#8A2820" stroke="#CE4438" stroke-width="3"/>' +
+      touche(275, 200) + touche(275, 250) + touche(125, 100) +
+      rate(75, 200) + rate(175, 250) + rate(325, 50) + rate(375, 150) + rate(175, 150) +
+      '</svg>';
+  }
+
   var VIGNETTES = {
     solitaire: vignetteSolitaire,
     puissance4: vignettePuissance4,
     morpion: vignetteMorpion,
-    taupes: vignetteTaupes
+    taupes: vignetteTaupes,
+    bataille: vignetteBataille
   };
 
   var NOMS_ETIQUETTES = { solo: 'Seul', duo: 'À deux', ligne: 'En ligne' };

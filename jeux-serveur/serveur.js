@@ -20,7 +20,7 @@ const PORT = Number(process.env.JEUX_PORT || 3860);
 const RACINE = path.resolve(process.env.JEUX_RACINE || path.join(__dirname, '..'));
 
 /* Dossiers servis en statique. Tout le reste du dépôt reste invisible. */
-const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes'];
+const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille'];
 
 const MAX_MESSAGE = 64 * 1024;
 const SALON_INACTIF_MS = 2 * 60 * 60 * 1000;   /* deux heures sans un mot : le salon s'efface */
@@ -271,6 +271,73 @@ const P4_GRILLES = {
   '7x6': { l: 7, h: 6 }, '6x5': { l: 6, h: 5 }, '8x7': { l: 8, h: 7 }
 };
 
+/* ====================================================================== */
+/* Bataille navale : le seul jeu à information cachée de la maison.        */
+/* Le serveur garde les deux flottes et n'en envoie jamais une à l'autre.  */
+/* ====================================================================== */
+
+const BATAILLE_MERS = {
+  '10': {
+    n: 10,
+    flotte: [
+      { cle: 'porte-avions', nom: 'Porte-avions', taille: 5 },
+      { cle: 'croiseur', nom: 'Croiseur', taille: 4 },
+      { cle: 'contre-torpilleur', nom: 'Contre-torpilleur', taille: 3 },
+      { cle: 'sous-marin', nom: 'Sous-marin', taille: 3 },
+      { cle: 'torpilleur', nom: 'Torpilleur', taille: 2 }
+    ]
+  },
+  '8': {
+    n: 8,
+    flotte: [
+      { cle: 'croiseur', nom: 'Croiseur', taille: 4 },
+      { cle: 'contre-torpilleur', nom: 'Contre-torpilleur', taille: 3 },
+      { cle: 'sous-marin', nom: 'Sous-marin', taille: 3 },
+      { cle: 'torpilleur', nom: 'Torpilleur', taille: 2 }
+    ]
+  }
+};
+
+/* Une flotte proposée par un client n'est jamais crue sur parole : on vérifie
+   le compte exact de navires, l'absence de doublon, chaque taille, le maintien
+   dans la mer et l'absence de chevauchement. Sans cela un client modifié
+   pourrait n'annoncer qu'une case à couler. */
+function flotteValidee(mer, propose) {
+  if (!Array.isArray(propose) || propose.length !== mer.flotte.length) return null;
+  const vus = Object.create(null);
+  const occupe = Object.create(null);
+  const out = [];
+
+  for (const d of propose) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    if (typeof d.cle !== 'string') return null;
+    if (vus[d.cle]) return null;
+    const mod = mer.flotte.find((x) => x.cle === d.cle);
+    if (!mod) return null;
+    vus[d.cle] = true;
+
+    const depart = d.depart;
+    if (typeof depart !== 'number' || !Number.isInteger(depart) ||
+        depart < 0 || depart >= mer.n * mer.n) return null;
+    if (d.sens !== 'h' && d.sens !== 'v') return null;
+
+    const l = Math.floor(depart / mer.n), c = depart % mer.n, cases = [];
+    if (d.sens === 'h') {
+      if (c + mod.taille > mer.n) return null;
+      for (let q = 0; q < mod.taille; q++) cases.push(l * mer.n + c + q);
+    } else {
+      if (l + mod.taille > mer.n) return null;
+      for (let q = 0; q < mod.taille; q++) cases.push((l + q) * mer.n + c);
+    }
+    for (const i of cases) {
+      if (occupe[i]) return null;
+      occupe[i] = true;
+    }
+    out.push({ cle: mod.cle, nom: mod.nom, taille: mod.taille, cases: cases, sens: d.sens, touches: 0 });
+  }
+  return out;
+}
+
 const JEUX = {
   morpion: {
     nom: 'Morpion',
@@ -349,6 +416,97 @@ const JEUX = {
       etat.trait = 3 - joueur;
       return null;
     }
+  },
+
+  bataille: {
+    nom: 'Bataille navale',
+    joueurs: 2,
+
+    normaliser(options) {
+      const mer = propre(BATAILLE_MERS, options && options.mer) ? String(options.mer) : '10';
+      return { mer: mer };
+    },
+
+    creer(options, ouvreur) {
+      const m = propre(BATAILLE_MERS, options.mer);
+      return {
+        largeur: m.n, hauteur: m.n, mer: options.mer,
+        flottes: { 1: null, 2: null },
+        tirs: { 1: new Array(m.n * m.n).fill(0), 2: new Array(m.n * m.n).fill(0) },
+        coules: { 1: [], 2: [] },      /* coules[p] : navires adverses coulés par p */
+        trait: ouvreur, coups: [], fini: 0
+      };
+    },
+
+    /* Deux formes de coup : un objet { flotte: [...] } pendant le placement,
+       un numéro de case pendant la bataille. */
+    jouer(etat, joueur, coup) {
+      const m = propre(BATAILLE_MERS, etat.mer);
+      if (!m) return 'Mer inconnue.';
+
+      if (coup && typeof coup === 'object' && !Array.isArray(coup)) {
+        if (etat.flottes[joueur]) return 'Votre flotte est déjà en place.';
+        const flotte = flotteValidee(m, coup.flotte);
+        if (!flotte) return 'Flotte refusée : placement invalide.';
+        etat.flottes[joueur] = flotte;
+        return null;
+      }
+
+      if (!etat.flottes[1] || !etat.flottes[2]) return 'Les deux flottes ne sont pas encore en place.';
+      if (etat.fini) return 'La manche est terminée.';
+      if (etat.trait !== joueur) return "Ce n'est pas votre tour.";
+
+      const i = coup;
+      if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= m.n * m.n) return 'Case inconnue.';
+      if (etat.tirs[joueur][i] !== 0) return 'Vous avez déjà tiré là.';
+
+      const vise = 3 - joueur;
+      const navire = etat.flottes[vise].find((n) => n.cases.indexOf(i) !== -1);
+
+      if (!navire) {
+        etat.tirs[joueur][i] = 1;
+        etat.coups.push(i);
+        etat.trait = vise;
+        return null;
+      }
+
+      etat.tirs[joueur][i] = 2;
+      etat.coups.push(i);
+      navire.touches++;
+      if (navire.touches >= navire.taille) {
+        /* Le tireur a touché toutes les cases de ce navire : lui dire lesquelles
+           ne lui apprend rien qu'il ne sache déjà. */
+        etat.coules[joueur].push({
+          cle: navire.cle, nom: navire.nom, taille: navire.taille, cases: navire.cases.slice()
+        });
+      }
+      if (etat.flottes[vise].every((n) => n.touches >= n.taille)) { etat.fini = joueur; return null; }
+      etat.trait = vise;
+      return null;
+    },
+
+    /* La vue d'un joueur ne contient JAMAIS la flotte de l'autre : seulement sa
+       propre flotte, ses tirs, ceux qu'il a reçus, et les navires qu'il a
+       coulés. C'est exactement ce que la règle du jeu lui révèle. */
+    vue(etat, pour) {
+      const adverse = 3 - pour;
+      const mienne = etat.flottes[pour];
+      return {
+        largeur: etat.largeur,
+        hauteur: etat.hauteur,
+        phase: (etat.flottes[1] && etat.flottes[2]) ? 'bataille' : 'placement',
+        pret: { 1: !!etat.flottes[1], 2: !!etat.flottes[2] },
+        maFlotte: mienne ? mienne.map((n) => ({
+          cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases, sens: n.sens, touches: n.touches
+        })) : null,
+        mesTirs: etat.tirs[pour],
+        tirsRecus: etat.tirs[adverse],
+        coulesChezLui: etat.coules[pour],
+        trait: etat.trait,
+        fini: etat.fini,
+        coups: etat.coups.length
+      };
+    }
   }
 };
 
@@ -421,7 +579,9 @@ function vueSalon(salon, pour) {
       const j = joueurDe(salon, p);
       return { place: p, nom: j ? j.nom : null, present: !!(j && j.conn && j.conn.ouverte) };
     }),
-    partie: {
+    /* Un jeu à information cachée fournit sa propre vue par joueur : envoyer
+       l'état complet à tout le monde livrerait la flotte de l'adversaire. */
+    partie: regles.vue ? regles.vue(salon.etat, pour) : {
       largeur: salon.etat.largeur,
       hauteur: salon.etat.hauteur,
       align: salon.etat.align,
