@@ -4,7 +4,8 @@
  * toujours, et une correction ne lui parviendrait jamais. Le cache ne sert
  * qu'en secours, quand le réseau ne répond pas.
  */
-const CACHE = 'bataille-v1';
+const PREFIXE = 'bataille-';
+const CACHE = PREFIXE + 'v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -14,7 +15,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      /* Tous les jeux partagent la même origine, donc la même liste de caches :
+         on n'efface que les anciennes versions du sien, jamais celui d'un voisin. */
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.indexOf(PREFIXE) === 0).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
