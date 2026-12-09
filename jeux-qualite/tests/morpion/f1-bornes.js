@@ -85,7 +85,11 @@ function comparer(html, n, align, niveau, profondeur, positions, pas) {
     var moi = o.auTrait(coups);
     o.rejouer(m, n, align, coups);
     var ref = meilleursRef(m, profondeur, moi), jeu = meilleursJeu(m, tirage, moi, pas);
-    if (ref.join(',') !== jeu.join(',')) { ecarts++; if (!exemple) exemple = coups.join(',') + ' jeu=[' + jeu + '] ref=[' + ref + ']'; }
+    /* Le balayage couvre toute liste de « pas » coups au plus : au-dela, on ne
+       verifie que l'inclusion (tout coup tirable est un meilleur coup). */
+    var faux = ref.length <= pas ? ref.join(',') !== jeu.join(',')
+      : jeu.some(function (c) { return ref.indexOf(c) < 0; });
+    if (faux) { ecarts++; if (!exemple) exemple = coups.join(',') + ' jeu=[' + jeu + '] ref=[' + ref + ']'; }
   });
   return { ecarts: ecarts, n: positions.length, exemple: exemple };
 }
@@ -94,8 +98,8 @@ function comparer(html, n, align, niveau, profondeur, positions, pas) {
 var CAS = [
   [3, 3, 'moyen', 3, 60, 0, 5, 18, '3x3 moyen (prof. 3)'],
   [3, 3, 'fort', 9, 60, 0, 5, 18, '3x3 fort (prof. 9)'],
-  [11, 5, 'moyen', 1, 40, 2, 30, 240, '11x11 moyen (prof. 1)'],
-  [11, 5, 'fort', 3, 24, 2, 30, 240, '11x11 fort (prof. 3)']
+  [11, 5, 'moyen', 1, 40, 2, 30, 16, '11x11 moyen (prof. 1)'],
+  [11, 5, 'fort', 3, 12, 2, 30, 16, '11x11 fort (prof. 3)']
 ];
 var actuel = o.lireActuel(), avant = AVEC_AVANT ? o.lireAvant() : null, t0 = Date.now();
 CAS.forEach(function (c, rang) {

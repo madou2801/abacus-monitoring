@@ -11,6 +11,7 @@
 |---|---|---|
 | `cf76dd5` | B — solitaire | J01 à J16 reproduits par exécution sur la version précédente (19 lignes en échec du banc), puis corrigés ; J17 contesté ; J18 en arbitrage ; R3-01 (objectifs) prouvé. Défaut supplémentaire trouvé par le banc : « Recommencer » pendant un glisser jouait un coup fantôme (corrigé, contrôle J10). |
 | `c17c15d` | C — serveur | C4-09, C4-11, C4-12, C4-13, C4-15, C4-17 traités ; sous-points ouverts de S03, S04, S07, S08, S12, S13 fermés ; R1-15, R1-19 et R1-28 fermés. Reste à arbitrer : codes de salon à six caractères. |
+| `LOT_D` | D — Taupes | C4-01 à C4-04, C4-07, C4-08 traités par onze bancs (162 contrôles). Cinq défauts trouvés à côté des corrections attaquées, tous corrigés. Constat nouveau, non corrigé : la solution connue du niveau 3 n'a aucune marge (un décalage de 33 ms sur la première attribution fait perdre). Détail : `tests/taupes/RAPPORT.md`. |
 
 ## Vocabulaire des statuts
 
@@ -592,14 +593,14 @@ Retours de ChatGPT et Gemini sur le brief, non numérotés ; identifiants C4-xx 
 
 | Identifiant | Description courte | Priorité d'origine | Statut | Commit | Test associé |
 |---|---|---|---|---|---|
-| C4-01 | Taupes : généralité du correctif de la perceuse (parois de 1, 5, 46, 100 px, deux parois, bord du niveau, vers la gauche) ; constantes 9 et 14 | P1 | non vérifié | — | — |
-| C4-02 | Taupes : tunnel de la mineuse praticable par cinq taupes suiveuses, dans les deux sens | — | non vérifié | — | — |
-| C4-03 | Taupes : la bâtisseuse peut-elle tomber dans un cas légitime ; moment du contrôle d'appui | — | non vérifié | — | — |
-| C4-04 | Taupes : fenêtre de 5 px du niveau 1 ; cartographier toutes les positions de lancement | — | non vérifié | — | — |
+| C4-01 | Taupes : généralité du correctif de la perceuse (parois de 1, 5, 46, 100 px, deux parois, bord du niveau, vers la gauche) ; constantes 9 et 14 | P1 | confirmé [E] : la correction tient (parois de 1, 5, 46, 100 px, deux sens) ; un défaut voisin trouvé et corrigé (forage du vide à moins de 15 px du bord). Constantes : 9 se déduit de la géométrie, 14 est un réglage | LOT_D | jeux-qualite/tests/taupes/d1-perceuse.js (38), d1-perceuse-constantes.js (5) |
+| C4-02 | Taupes : tunnel de la mineuse praticable par cinq taupes suiveuses, dans les deux sens | — | confirmé [E] : la correction tient ; une mineuse et six suiveuses, 7 sur 7 vivantes dans les deux sens | LOT_D | jeux-qualite/tests/taupes/d2-mineuse.js (28) |
+| C4-03 | Taupes : la bâtisseuse peut-elle tomber dans un cas légitime ; moment du contrôle d'appui | — | confirmé, corrigé [E] : la construction au-dessus du vide tient ; deux défauts trouvés et corrigés (appui contrôlé au mauvais instant, chantier sous un plafond qui coinçait la taupe à vie) | LOT_D | jeux-qualite/tests/taupes/d3-batisseuse.js (29), d3b-bloqueuse.js (5) |
+| C4-04 | Taupes : fenêtre de 5 px du niveau 1 ; cartographier toutes les positions de lancement | — | confirmé [E], arbitrage produit : fenêtre réelle de 8 px (192 à 199, 267 ms) et non 5 ; la bâtisseuse seule sauve 9 taupes ; trois ajustements chiffrés portent la fenêtre à 16–20 px | — | jeux-qualite/tests/taupes/d4-niveau1.js |
 | C4-05 | Morpion et P4 : inventaire de toutes les écritures de `opener` ; invariant « l'ouvreur ne change pas pendant une manche » | — | non vérifié | — | — |
 | C4-06 | Morpion et P4 : cycle de vie de la file `enAttente` (socket jamais ouvert, clics répétés, action destinée à un ancien salon) | P1 | non vérifié | — | — |
-| C4-07 | Taupes : gel permanent possible au clavier ; seize combinaisons des quatre causes de suspension | — | non vérifié | — | — |
-| C4-08 | Taupes : transition de visibilité de la palette (0,11 s), fermeture puis réouverture, animations réduites | — | non vérifié | — | — |
+| C4-07 | Taupes : gel permanent possible au clavier ; seize combinaisons des quatre causes de suspension | — | contesté [E] : les 16 combinaisons sont conformes, aucun gel résiduel ; deux défauts périphériques corrigés (annonce fausse sous pause, attribut résiduel de la palette) | LOT_D | jeux-qualite/tests/taupes/d6-gel.js (31) |
+| C4-08 | Taupes : transition de visibilité de la palette (0,11 s), fermeture puis réouverture, animations réduites | — | confirmé, corrigé (partiel) [E] : la palette au repos est inerte et l’animation ne décide pas de l’attribution ; préférence de mouvement réduit désormais respectée ; reste 110 ms de fondu où elle prend le focus sans effet sur le jeu | LOT_D | jeux-qualite/tests/taupes/d7-palette.js (16) |
 | C4-09 | Serveur : limite d'essais de code insuffisante (reconnexion, connexions parallèles, remise à zéro) ; code à 6 caractères ; limitation par adresse avec expiration | P0 avant exposition publique | confirmé, corrigé (partiel : code à 6 caractères = arbitrage produit) | c17c15d | jeux-qualite/tests/serveur/lot-c.js |
 | C4-10 | IA : ne pas laisser P02, M04/P18 et M05 en l'état | — | non vérifié | — | — |
 | C4-11 | Serveur : `uncaughtException` qui laisse tourner un processus à l'état incertain | — | confirmé, corrigé [E] | c17c15d | jeux-qualite/tests/serveur/lot-c.js (exception hors de tout try → 1012, arrêt, code 1) |
