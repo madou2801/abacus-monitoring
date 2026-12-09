@@ -200,3 +200,45 @@ ECHEC L6 champ du code : autocapitalize=null, autocorrect=null, spellcheck=null,
 
 **Reste** : le banc lit les attributs ; l'effet sur un vrai clavier de téléphone (capitales, touche « Aller ») n'est
 pas exécuté ici. Le champ du prénom n'est pas touché (non demandé).
+
+## L5 — lien d'invitation — fonction absente, constatée par le banc [E], ajoutée
+
+**Avant** :
+
+```
+ECHEC L5-a J2 ouvre /morpion/?salon=LHK9 (vrai serveur) : mode duo, salon aucun, panneau de J1 encore ouvert, adresse apres entree « ?salon=LHK9 » (attendu vide) ; joueurs cote serveur 1 -> 1 ; …
+ECHEC L5-b « ?x=1&salon=abcd&y=2 » : 0 connexion(s), messages [], adresse ensuite « ?x=1&salon=abcd&y=2 » (attendu « ?x=1&y=2 »), mode duo
+ECHEC L5-c, L5-d, L5-e (le parametre est ignore et reste dans l'adresse)
+ECHEC L5-f panneau d'attente, boutons ["Quitter le salon"] ; « Inviter » avec navigator.share : PAS appele
+ECHEC L5-g, L5-h (pas de bouton)
+ok    L5-i page ouverte en file: : panneau « En attente de votre adversaire », boutons ["Quitter le salon"] (attendu sans « Inviter »)
+```
+
+**Changement** :
+- au démarrage, `codeInvitation()` lit `salon` dans l'adresse, le retire par `window.history.replaceState` (les
+  autres paramètres et l'ancre sont gardés), le met en capitales et ne l'accepte que s'il a la forme d'un code
+  (lettres et chiffres, 4 à 8 signes). Code valide : mode `ligne`, `entrerEnLigne(code)` affiche l'accueil du jeu à
+  distance et envoie `rejoindre` ;
+- le rechargement suivant passe par L2 (place mémorisée → `reprendre`) : pas de seconde entrée (L5-a : 2 joueurs
+  avant et après, même place) ;
+- panneau d'attente : bouton « Inviter », seulement si `location.protocol` est `http:` ou `https:`.
+  `navigator.share({ title, text, url })` s'il existe ; sinon `navigator.clipboard.writeText`, puis la copie par
+  sélection (`execCommand`), et en dernier recours le lien affiché en clair. Message « Lien copié. Collez-le dans un
+  message à votre adversaire. » Le lien est `location.origin + location.pathname + '?salon=' + code`.
+
+**Décidé seul** :
+- le lien de son propre salon (place mémorisée de même code) fait `reprendre`, pas `rejoindre` (L5-e) : sinon le
+  créateur qui ouvre son lien se voyait refuser l'entrée (« complet ») ou s'asseyait en face de lui-même ;
+- `history` est, dans ces pages, la liste des coups : c'est `window.history.replaceState` qui est appelé ;
+- un code de 4 à 8 signes est admis dans l'adresse (le serveur tranche) ; le champ de saisie reste à 4 ;
+- une feuille de partage refermée sans choisir (`AbortError`) ne déclenche pas la copie ;
+- « pas dans l'aperçu claude.ai » : l'aperçu est servi en https, donc le test du protocole ne l'écarte pas ; mais le
+  bouton n'existe que dans le panneau d'attente, qu'on n'atteint qu'avec un salon créé, donc avec le serveur de jeu :
+  l'aperçu, qui ne peut pas joindre le serveur, n'y arrive jamais [L, non exécuté dans l'aperçu].
+
+**Reste** :
+- le partage et le presse-papiers sont remplacés par des doublures dans le banc : ni la vraie feuille de partage
+  d'un téléphone ni le vrai presse-papiers ne sont exécutés ;
+- l'invité arrive sans prénom s'il n'en a jamais saisi (le serveur l'appelle « Joueur 2 ») ;
+- un joueur qui tient déjà une place dans un AUTRE salon et suit une invitation perd sa place mémorisée ; l'ancien
+  salon garde son siège jusqu'à expiration (pas de `quitter` possible sans s'y reconnecter). Non traité.

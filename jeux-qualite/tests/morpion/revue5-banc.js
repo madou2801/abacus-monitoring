@@ -758,6 +758,129 @@ function executer(jeu) {
         ' (attendu characters, off, false, go) ; Entree envoie ' + env.length + ' « rejoindre »' + (env.length ? ' avec le code ' + env[0].code : '') }];
   };
 
+  /* L5 — lien d'invitation : /<jeu>/?salon=CODE rejoint le salon ; bouton « Inviter ». */
+  var INIT_PARTAGE = function (moyen) {
+    return [function (m) {
+      window.__partages = []; window.__copies = [];
+      var n = window.navigator;
+      Object.defineProperty(n, 'share', { configurable: true, value: m === 'partage' ? function (d) { window.__partages.push(d); return Promise.resolve(); } : undefined });
+      Object.defineProperty(n, 'clipboard', { configurable: true, value: m === 'presse-papiers' ? { writeText: function (t) { window.__copies.push(t); return Promise.resolve(); } } : undefined });
+      if (m === 'rien') document.execCommand = function () { return false; };
+    }, moyen];
+  };
+  var adresse = function (p) { return p.page.evaluate(function () { return { search: location.search, origine: location.origin, chemin: location.pathname }; }); };
+
+  CONSTATS.L5 = async function () {
+    var r = [], p, s, pan, env, a, nb;
+
+    /* a) vrai serveur : J2 arrive par le lien et rejoint le salon de J1 ; un rechargement ne rejoint pas deux fois */
+    var A = await enLigneVraie();
+    var code = await creerVrai(A);
+    var avant = await sante(PORT);
+    var B = await ouvrir({ requete: '?salon=' + code });
+    s = await jusqua(async function () { var x = await sonde(B); return x.dansSalon ? x : null; }, 4000) || await sonde(B);
+    await jusqua(async function () { return !(await panneau(A)).visible; }, 2000);
+    var panA = await panneau(A), panB = await panneau(B);
+    a = await adresse(B);
+    var joint = await sante(PORT);
+    var placeAvant = s.salon ? s.salon.place : null;
+    await B.page.reload();
+    await jusqua(function () { return B.page.evaluate(function () { return typeof window.__r5 === 'function'; }); }, 5000);
+    var s2 = await jusqua(async function () { var x = await sonde(B); return x.dansSalon ? x : null; }, 4000) || await sonde(B);
+    var recharge = await sante(PORT);
+    r.push({ ok: s.mode === 'ligne' && !!s.salon && s.salon.code === code && !panA.visible && !panB.visible && a.search === '' && joint.joueurs === avant.joueurs + 1 &&
+        recharge.joueurs === joint.joueurs && recharge.salons === joint.salons && !!s2.salon && s2.salon.code === code && s2.salon.place === placeAvant && B.erreurs.length === 0,
+      texte: 'L5-a J2 ouvre /' + G.dossier + '/?salon=' + code + ' (vrai serveur) : mode ' + s.mode + ', salon ' + (s.salon ? s.salon.code : 'aucun') + ', panneau de J1 ' + (panA.visible ? 'encore ouvert' : 'ferme') +
+        ', adresse apres entree « ' + a.search + ' » (attendu vide) ; joueurs cote serveur ' + avant.joueurs + ' -> ' + joint.joueurs + ' ; apres rechargement de J2 : ' + recharge.joueurs +
+        ' joueur(s), salon ' + (s2.salon ? s2.salon.code + ' place ' + s2.salon.place : 'aucun') + ' (place ' + placeAvant + ' avant) ; erreurs de script ' + JSON.stringify(B.erreurs) });
+    await A.fermer(); await B.fermer();
+
+    /* b) fausse socket : une seule demande « rejoindre », code mis en capitales, parametre retire */
+    p = await ouvrir({ fausse: true, requete: '?x=1&salon=abcd&y=2' });
+    nb = await F.nb(p);
+    await F.ouvrir(p, 0);
+    env = (await F.envois(p, 0)) || [];
+    a = await adresse(p); s = await sonde(p);
+    r.push({ ok: nb === 1 && env.length === 1 && env[0].type === 'rejoindre' && env[0].code === 'ABCD' && env[0].jeu === G.dossier && a.search === '?x=1&y=2' && s.mode === 'ligne',
+      texte: 'L5-b « ?x=1&salon=abcd&y=2 » : ' + nb + ' connexion(s), messages ' + JSON.stringify(env.map(function (m) { return m.type + ' ' + (m.code || ''); })) + ', adresse ensuite « ' + a.search + ' » (attendu « ?x=1&y=2 »), mode ' + s.mode });
+    /* le salon est complet : le refus se lit, on reste sur l'accueil du jeu a distance */
+    await F.recevoir(p, 0, { type: 'erreur', code: 'SALON_COMPLET', message: 'Ce salon est complet.' });
+    pan = await panneau(p);
+    r.push({ ok: pan.visible && pan.titre === 'Jouer à distance' && /complet/.test(pan.texte),
+      texte: 'L5-c invitation refusee (salon complet) : panneau « ' + pan.titre + ' » — « ' + pan.texte + ' »' });
+    await p.fermer();
+
+    /* d) code invalide : ignore, le jeu local s'ouvre, le parametre est retire quand meme */
+    p = await ouvrir({ fausse: true, requete: '?salon=%3Cb%3E' });
+    nb = await F.nb(p); s = await sonde(p); a = await adresse(p);
+    r.push({ ok: nb === 0 && s.mode === 'duo' && a.search === '' && p.erreurs.length === 0,
+      texte: 'L5-d « ?salon=<b> » : ' + nb + ' connexion(s) (attendu 0), mode ' + s.mode + ', adresse ensuite « ' + a.search + ' » ; erreurs de script ' + JSON.stringify(p.erreurs) });
+    await p.fermer();
+
+    /* e) le lien de SON PROPRE salon (place memorisee, meme code) reprend la place au lieu de rejoindre */
+    var st = {}; st[G.cleSalon] = { code: 'ABCD', place: 1, jeton: 'jeton-a' };
+    p = await ouvrir({ fausse: true, stockage: st, requete: '?salon=ABCD' });
+    await F.ouvrir(p, 0);
+    env = (await F.envois(p, 0)) || [];
+    var propre = env.map(function (m) { return m.type + ' ' + (m.code || ''); }).join(',');
+    await p.fermer();
+    /* ... et un autre code que la place memorisee est une vraie invitation */
+    p = await ouvrir({ fausse: true, stockage: st, requete: '?salon=WXYZ' });
+    await F.ouvrir(p, 0);
+    env = (await F.envois(p, 0)) || [];
+    var autre = env.map(function (m) { return m.type + ' ' + (m.code || ''); }).join(',');
+    r.push({ ok: propre === 'reprendre ABCD' && autre === 'rejoindre WXYZ',
+      texte: 'L5-e place memorisee ABCD : « ?salon=ABCD » envoie « ' + propre + ' » (attendu reprendre ABCD), « ?salon=WXYZ » envoie « ' + autre + ' » (attendu rejoindre WXYZ)' });
+    await p.fermer();
+
+    /* f) bouton « Inviter » du panneau d'attente : navigator.share s'il existe */
+    p = await dansUnSalonFaux({ init: INIT_PARTAGE('partage') }, { seul: true });
+    pan = await panneau(p); a = await adresse(p);
+    var lien = a.origine + a.chemin + '?salon=ABCD';
+    var clic = await p.page.getByRole('button', { name: 'Inviter' }).click({ timeout: 1500 }).then(function () { return true; }, function () { return false; });
+    var part = await p.page.evaluate(function () { return window.__partages; });
+    r.push({ ok: clic && pan.boutons.indexOf('Quitter le salon') >= 0 && part.length === 1 && part[0].url === lien && !!part[0].title && !!part[0].text,
+      texte: 'L5-f panneau d\'attente, boutons ' + JSON.stringify(pan.boutons) + ' ; « Inviter » avec navigator.share : ' + (part.length ? 'appele avec url=' + part[0].url + ', title=' + JSON.stringify(part[0].title) + ', text=' + JSON.stringify(part[0].text) : 'PAS appele') + ' (attendu ' + lien + ')' });
+    await p.fermer();
+
+    /* g) sans navigator.share : copie dans le presse-papiers et « Lien copié » */
+    p = await dansUnSalonFaux({ init: INIT_PARTAGE('presse-papiers') }, { seul: true });
+    clic = await p.page.getByRole('button', { name: 'Inviter' }).click({ timeout: 1500 }).then(function () { return true; }, function () { return false; });
+    await pause(100);
+    var copies = await p.page.evaluate(function () { return window.__copies; });
+    var dit = await messageVisible(p);
+    r.push({ ok: clic && copies.length === 1 && copies[0] === lien && /Lien copié/.test(dit),
+      texte: 'L5-g sans navigator.share : presse-papiers ' + (copies.length ? 'recoit ' + copies[0] : 'NON ecrit') + ' ; a l\'ecran : « ' + dit + ' »' });
+    await p.fermer();
+
+    /* h) ni partage ni presse-papiers : le lien est montre, a copier a la main */
+    p = await dansUnSalonFaux({ init: INIT_PARTAGE('rien') }, { seul: true });
+    clic = await p.page.getByRole('button', { name: 'Inviter' }).click({ timeout: 1500 }).then(function () { return true; }, function () { return false; });
+    await pause(100);
+    dit = await messageVisible(p);
+    r.push({ ok: clic && dit.indexOf(lien) >= 0 && p.erreurs.length === 0,
+      texte: 'L5-h ni partage ni presse-papiers : a l\'ecran « ' + dit + ' » (attendu le lien en clair) ; erreurs de script ' + JSON.stringify(p.erreurs) });
+    await p.fermer();
+
+    /* i) page ouverte en file: : pas de bouton « Inviter » (le lien ne menerait nulle part) */
+    var ctx = await nav.newContext();
+    var page = await ctx.newPage();
+    await page.addInitScript(fausseWs, true);
+    await page.goto('file://' + path.resolve(o.RACINE, G.dossier, 'index.html'));
+    await page.selectOption('#modeSel', 'ligne');
+    await page.evaluate(function () { window.__ws.ouvrir(0); });
+    await page.getByRole('button', { name: 'Créer un salon' }).click();
+    await page.evaluate(function (m) { window.__ws.recevoir(0, m[0]); window.__ws.recevoir(0, m[1]); }, [MSG_SALON, etatFaux({ seul: true })]);
+    var vus = await page.evaluate(function () {
+      var b = []; Array.prototype.forEach.call(document.querySelectorAll('#panneau button'), function (x) { if (!x.hidden) b.push(x.textContent); });
+      return { titre: document.getElementById('panTitre').textContent, boutons: b };
+    });
+    await ctx.close();
+    r.push({ ok: /attente/.test(vus.titre) && vus.boutons.indexOf('Inviter') < 0 && vus.boutons.indexOf('Quitter le salon') >= 0,
+      texte: 'L5-i page ouverte en file: : panneau « ' + vus.titre + ' », boutons ' + JSON.stringify(vus.boutons) + ' (attendu sans « Inviter »)' });
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

@@ -205,7 +205,7 @@
     font-size: clamp(1.05rem, .9rem + .7vw, 1.4rem);
     font-weight: 700; letter-spacing: -.018em; margin: 0; text-wrap: balance;
   }
-  .panneau-carte > p { margin: 0; font-size: .88rem; color: var(--ink-soft); max-width: 46ch; }
+  .panneau-carte > p { margin: 0; font-size: .88rem; color: var(--ink-soft); max-width: 46ch; overflow-wrap: anywhere; }
   .panneau-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
 
   .code-salon {
@@ -1578,14 +1578,75 @@
     refresh();
   }
 
+  /* Lien d'invitation : l'adresse de cette page suivie de « ?salon=CODE ». Qui
+     l'ouvre rejoint le salon sans rien saisir (voir le demarrage). */
+  function lienInvitation(code) {
+    return location.origin + location.pathname + '?salon=' + code;
+  }
+
+  /* Hors http(s) (fichier ouvert du disque, apercu enferme), le lien ne menerait
+     nulle part : pas de bouton. */
+  function invitationPossible() {
+    return !!salon && /^https?:$/.test(location.protocol);
+  }
+
+  function inviter() {
+    if (!salon) return;
+    var url = lienInvitation(salon.code);
+    var dire = function (texte) {
+      $('panTexte').textContent = texte;
+      $('panTexte').hidden = false;
+      announce(texte);
+    };
+    var copie = function () { dire('Lien copié. Collez-le dans un message à votre adversaire.'); };
+    /* Dernier recours, sans presse-papiers : la copie par selection, puis le
+       lien en clair, a recopier. */
+    var aLaMain = function () {
+      var ok = false;
+      try {
+        var zone = document.createElement('textarea');
+        zone.value = url;
+        zone.setAttribute('readonly', '');
+        zone.style.position = 'fixed';
+        zone.style.opacity = '0';
+        document.body.appendChild(zone);
+        zone.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(zone);
+      } catch (e) { ok = false; }
+      if (ok) copie(); else dire('Envoyez ce lien à votre adversaire : ' + url);
+    };
+    var copier = function () {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(copie, aLaMain);
+          return;
+        }
+      } catch (e) {}
+      aLaMain();
+    };
+    try {
+      if (navigator.share) {
+        navigator.share({ title: 'Morpion', text: 'Rejoignez ma partie de morpion (code ' + salon.code + ').', url: url })
+          /* Feuille de partage refermee sans choisir : ce n'est pas une panne. */
+          .then(null, function (e) { if (!e || e.name !== 'AbortError') copier(); });
+        return;
+      }
+    } catch (e) {}
+    copier();
+  }
+
   function attendreAdversaire() {
     var code = document.createElement('div');
     code.className = 'code-salon';
     code.textContent = salon ? salon.code : '····';
+    var lien = invitationPossible();
     ouvrirPanneau('En attente de votre adversaire',
-      'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.',
+      'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.' +
+        (lien ? ' Ou envoyez-lui le lien d’invitation : il arrivera directement ici.' : ''),
       code,
-      'Quitter le salon', quitterSalon);
+      'Quitter le salon', quitterSalon,
+      lien ? 'Inviter' : null, inviter);
   }
 
   function accueilLigne(message) {
@@ -1684,7 +1745,7 @@
     accueilLigne();
   }
 
-  function entrerEnLigne() {
+  function entrerEnLigne(invitation) {
     /* Une animation locale en cours gardait son rappel differe : il pouvait
        encore designer un vainqueur et toucher au score pendant la partie a
        distance. On change de generation pour l'invalider. */
@@ -1701,7 +1762,12 @@
     stopCountdown();
     hideVerdict();
     var garde = salonMemorise();
-    if (garde && garde.code && garde.jeton) {
+    if (invitation) {
+      /* Arrivee par un lien d'invitation : la demande part toute seule. Un
+         refus (salon complet, code inconnu) se lira sur cet accueil. */
+      accueilLigne();
+      demander({ type: 'rejoindre', jeu: JEU, code: invitation, nom: monNom() });
+    } else if (garde && garde.code && garde.jeton) {
       ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
         'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
       reprendre();
@@ -1996,14 +2062,40 @@
      dechargee par le telephone : on y retourne au lieu de rouvrir, sans un
      mot, un jeu local. Les reglages locaux charges ci-dessus sont mis de cote
      par entrerEnLigne() et reviennent si le salon a disparu. */
+  /* Lien d'invitation : « ?salon=CODE » dans l'adresse. Le parametre est retire
+     aussitot lu, pour qu'un rechargement reprenne la place obtenue (ci-dessous)
+     au lieu de rejoindre une seconde fois. « history » designe ici la liste des
+     coups : l'historique du navigateur est window.history. */
+  function codeInvitation() {
+    var brut = null, reste = [], morceaux = String(location.search || '').replace(/^\?/, '').split('&');
+    for (var i = 0; i < morceaux.length; i++) {
+      if (!morceaux[i]) continue;
+      var egal = morceaux[i].indexOf('=');
+      if ((egal < 0 ? morceaux[i] : morceaux[i].slice(0, egal)) !== 'salon') { reste.push(morceaux[i]); continue; }
+      if (brut === null) brut = egal < 0 ? '' : morceaux[i].slice(egal + 1);
+    }
+    if (brut === null) return null;
+    try {
+      window.history.replaceState(null, '', location.pathname + (reste.length ? '?' + reste.join('&') : '') + location.hash);
+    } catch (e) {}
+    try { brut = decodeURIComponent(brut); } catch (e) { return null; }
+    brut = brut.replace(/^\s+|\s+$/g, '').toUpperCase();
+    return /^[A-Z0-9]{4,8}$/.test(brut) ? brut : null;
+  }
+
   (function () {
+    var invitation = codeInvitation();
     var garde = salonMemorise();
-    if (!garde || !garde.code || !garde.jeton) return;
+    var tenue = !!(garde && garde.code && garde.jeton);
+    if (!invitation && !tenue) return;
     var modeCharge = mode;
     mode = 'ligne';
     $('modeSel').value = mode;
     $('levelField').hidden = true;
     syncLigne();
+    /* Le lien de son propre salon ne fait pas « rejoindre » : on y tient deja
+       une place, on la reprend. */
+    if (invitation && !(tenue && garde.code === invitation)) { entrerEnLigne(invitation); return; }
     entrerEnLigne();
     repriseDemarrage = modeCharge;
   })();

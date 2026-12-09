@@ -88,3 +88,15 @@ apres  ok    L7-c
 avant  ECHEC L6 champ du code : autocapitalize=null, autocorrect=null, spellcheck=null, enterkeyhint=null (attendu characters, off, false, go) ; Entree envoie 1 « rejoindre » avec le code ABCD
 apres  ok    L6 champ du code : autocapitalize=characters, autocorrect=off, spellcheck=false, enterkeyhint=go ; Entree envoie 1 « rejoindre » avec le code ABCD
 ```
+
+## L5 — fonction absente, ajoutée
+
+```
+avant  ECHEC L5-a J2 ouvre /puissance4/?salon=BSFV (vrai serveur) : mode duo, salon aucun, panneau de J1 encore ouvert, adresse apres entree « ?salon=BSFV » (attendu vide) ; joueurs cote serveur 1 -> 1 ; …
+avant  ECHEC L5-b à L5-h ; ok L5-i
+apres  ok    L5-a J2 ouvre /puissance4/?salon=AAJD (vrai serveur) : mode ligne, salon AAJD, panneau de J1 ferme, adresse apres entree «  » ; joueurs cote serveur 1 -> 2 ; apres rechargement de J2 : 2 joueur(s), salon AAJD place 2 (place 2 avant)
+apres  ok    L5-b « ?x=1&salon=abcd&y=2 » : 1 connexion(s), messages ["rejoindre ABCD"], adresse ensuite « ?x=1&y=2 »
+apres  ok    L5-c, L5-d, L5-e
+apres  ok    L5-f … « Inviter » avec navigator.share : appele avec url=http://127.0.0.1:38671/puissance4/?salon=ABCD, title="Puissance 4", text="Rejoignez ma partie de Puissance 4 (code ABCD)."
+apres  ok    L5-g « Lien copié. … » ; L5-h lien en clair ; L5-i
+```
