@@ -569,6 +569,9 @@
   var DELAI_OUVERTURE = 10000;
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
   var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
+  /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
+     retrouver si le serveur la refuse. Nul des que le joueur a la main. */
+  var repriseDemarrage = null;
   var JEU = 'morpion';         /* les codes de salon sont communs a tous les jeux */
   var salon = null;          /* { code, place, jeton } */
   var nomsLigne = { 1: 'Croix', 2: 'Rond' };
@@ -1349,7 +1352,9 @@
 
   function panneauInjoignable() {
     var retour = function () { revenirAuLocal('duo', false, false); };
-    if (dejaJoint) {
+    /* Une place memorisee prouve que cette adresse a deja joint le serveur :
+       apres un rechargement, c'est le serveur qui manque, pas le bac a sable. */
+    if (dejaJoint || salonMemorise()) {
       ouvrirPanneau('Le serveur de jeu ne répond pas',
         'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
         (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
@@ -1379,6 +1384,15 @@
       if (perdu) {
         salon = null; dansSalon = false;
         memoriserSalon();
+        /* Reprise tentee d'office au demarrage : le joueur n'a rien demande,
+           il retrouve son jeu local, et on lui dit pourquoi. */
+        if (repriseDemarrage) {
+          var vers = repriseDemarrage;
+          revenirAuLocal(vers, true, false);
+          show('Partie à distance terminée', m.message + ' Vous revoici en jeu sur cet écran.');
+          announce(m.message + ' Retour au jeu sur cet écran.');
+          return;
+        }
         accueilLigne(m.message);
         return;
       }
@@ -1391,6 +1405,7 @@
     if (m.type === 'salon') {
       salon = { code: m.code, place: m.place, jeton: m.jeton };
       dansSalon = true; demandeEnCours = false;
+      repriseDemarrage = null;
       memoriserSalon();
       return;
     }
@@ -1474,6 +1489,7 @@
   }
 
   function accueilLigne(message) {
+    repriseDemarrage = null;
     var bloc = document.createElement('div');
     bloc.className = 'panneau-actions';
 
@@ -1585,6 +1601,7 @@
        aZero   : changement de mode par le selecteur, qui remet le score a zero
                  comme tout changement de mode ; sinon le score local revient. */
   function revenirAuLocal(versMode, oublier, aZero) {
+    repriseDemarrage = null;
     fermerConnexion();
     salon = null; mancheSalon = 0;
     if (oublier) memoriserSalon();
@@ -1855,6 +1872,22 @@
   $('levelField').hidden = mode !== 'ia';
   syncLigne();
   newRound();
+
+  /* Une partie a distance etait en cours quand la page a ete rechargee, ou
+     dechargee par le telephone : on y retourne au lieu de rouvrir, sans un
+     mot, un jeu local. Les reglages locaux charges ci-dessus sont mis de cote
+     par entrerEnLigne() et reviennent si le salon a disparu. */
+  (function () {
+    var garde = salonMemorise();
+    if (!garde || !garde.code || !garde.jeton) return;
+    var modeCharge = mode;
+    mode = 'ligne';
+    $('modeSel').value = mode;
+    $('levelField').hidden = true;
+    syncLigne();
+    entrerEnLigne();
+    repriseDemarrage = modeCharge;
+  })();
 
   window.addEventListener('beforeunload', save);
   document.addEventListener('visibilitychange', function () {

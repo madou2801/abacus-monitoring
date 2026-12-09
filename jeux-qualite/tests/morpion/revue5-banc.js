@@ -314,6 +314,89 @@ function executer(jeu) {
     return r;
   };
 
+  /* Ce que la page DIT au joueur, hors zone d'annonce invisible : le panneau
+     s'il est ouvert, la carte de verdict si elle est affichee. */
+  function messageVisible(p) {
+    return p.page.evaluate(function () {
+      var t = [], pn = document.getElementById('panneau'), v = document.getElementById('verdict');
+      if (!pn.hidden) t.push(document.getElementById('panTitre').textContent + ' — ' + document.getElementById('panTexte').textContent);
+      if (v.getAttribute('data-show') === 'true') t.push(document.getElementById('verdictTitle').textContent + ' — ' + document.getElementById('verdictBody').textContent);
+      return t.join(' | ');
+    });
+  }
+  var memoire = function (p, cle) { return p.page.evaluate(function (c) { try { return window.localStorage.getItem(c); } catch (e) { return 'INACCESSIBLE'; } }, cle); };
+
+  /* L2 — la partie en ligne est reprise apres un rechargement. */
+  CONSTATS.L2 = async function () {
+    var r = [];
+    /* a) vrai serveur : salon complet, un coup joue, rechargement de J1 */
+    var A = await enLigneVraie();
+    var code = await creerVrai(A);
+    var B = await joueurBrut(PORT);
+    B.envoyer({ type: 'rejoindre', jeu: G.dossier, code: code, nom: 'Bruno' });
+    await jusqua(async function () { var p = await panneau(A); return !p.visible; }, 3000);
+    await A.page.click(caseJeu(0));
+    await B.attendre(function (m) { return m.type === 'etat' && m.partie.coups === 1; }, 2500);
+    var avant = await sante(PORT);
+    await A.page.reload();
+    await jusqua(function () { return A.page.evaluate(function () { return typeof window.__r5 === 'function'; }); }, 5000);
+    var s = await jusqua(async function () { var x = await sonde(A); return x.dansSalon ? x : null; }, 3000) || await sonde(A);
+    var pan = await panneau(A);
+    var apres = await sante(PORT);
+    r.push({ ok: s.mode === 'ligne' && !!s.salon && s.salon.code === code && s.dansSalon && s.pions === 1 && !pan.visible && apres.joueurs === avant.joueurs && apres.salons === avant.salons && A.erreurs.length === 0,
+      texte: 'L2-a rechargement en pleine partie a distance (vrai serveur) : la page rouvre en mode « ' + s.mode + ' », salon ' + (s.salon ? s.salon.code : 'aucun') +
+        ' (attendu ' + code + '), ' + s.pions + ' pion(s) sur le plateau (attendu 1), panneau ' + (pan.visible ? 'ouvert (« ' + pan.titre + ' »)' : 'ferme') +
+        ' ; cote serveur ' + avant.joueurs + ' joueur(s) et ' + avant.salons + ' salon(s) avant, ' + apres.joueurs + ' et ' + apres.salons + ' apres ; erreurs de script ' + JSON.stringify(A.erreurs) });
+    B.fin(); await A.fermer();
+
+    /* b) vrai serveur : le salon memorise n'existe plus -> retour au jeu local, dit a l'ecran */
+    var st = {};
+    st[G.cleSalon] = { code: 'ZZZZ', place: 1, jeton: 'jeton-perime' };
+    st[G.cle] = { mode: 'ia', boardKey: G.grilleLocale, level: 'moyen', pace: 'libre', score: { 1: 2, 2: 1, d: 0 }, opener: 1 };
+    A = await ouvrir({ stockage: st });
+    s = await jusqua(async function () { var x = await sonde(A); return (x.mode === 'ia' && (await memoire(A, G.cleSalon)) === null) ? x : null; }, 4000) || await sonde(A);
+    var dit = await messageVisible(A), garde = await memoire(A, G.cleSalon);
+    pan = await panneau(A);
+    var choix = await A.page.evaluate(function () { return document.getElementById('modeSel').value; });
+    r.push({ ok: s.mode === 'ia' && choix === 'ia' && garde === null && /n’existe plus/.test(dit) && !pan.visible && s.score[1] === 2 && s.score[2] === 1 && A.erreurs.length === 0,
+      texte: 'L2-b salon memorise disparu (vrai serveur) : mode « ' + s.mode + ' » (attendu le mode local enregistre, ia), place memorisee ' + (garde === null ? 'oubliee' : 'gardee') +
+        ', message a l\'ecran : ' + (dit ? '« ' + dit + ' »' : 'AUCUN') + ', score local ' + s.score[1] + '-' + s.score[2] + ' (attendu 2-1) ; erreurs de script ' + JSON.stringify(A.erreurs) });
+    await A.fermer();
+
+    /* c) fausse socket : une seule demande « reprendre », avec le code et le jeton memorises */
+    st = {}; st[G.cleSalon] = { code: 'ABCD', place: 1, jeton: 'jeton-a' };
+    A = await ouvrir({ stockage: st, fausse: true });
+    var nb = await F.nb(A);
+    await F.ouvrir(A, 0);
+    var env = (await F.envois(A, 0)) || [];
+    await F.recevoir(A, 0, MSG_SALON);
+    await F.recevoir(A, 0, etatFaux({}));
+    s = await sonde(A); pan = await panneau(A);
+    var rep = types(env, 'reprendre');
+    r.push({ ok: nb === 1 && env.length === 1 && rep.length === 1 && rep[0].code === 'ABCD' && rep[0].jeton === 'jeton-a' && s.mode === 'ligne' && s.dansSalon && !pan.visible,
+      texte: 'L2-c demarrage avec un salon memorise (fausse socket) : ' + nb + ' connexion(s) ouverte(s) au chargement (attendu 1), messages partis : ' +
+        JSON.stringify(env.map(function (m) { return m.type + (m.code ? ' ' + m.code : ''); })) + ' ; apres la reponse du serveur : mode ' + s.mode + ', panneau ' + (pan.visible ? 'ouvert' : 'ferme') });
+    await A.fermer();
+
+    /* d) sans salon memorise : rien ne change au demarrage */
+    A = await ouvrir({ fausse: true });
+    nb = await F.nb(A); s = await sonde(A); pan = await panneau(A);
+    r.push({ ok: nb === 0 && s.mode === 'duo' && !pan.visible,
+      texte: 'L2-d demarrage sans salon memorise : mode ' + s.mode + ', ' + nb + ' connexion(s) ouverte(s) (attendu 0), panneau ' + (pan.visible ? 'ouvert' : 'ferme') });
+    await A.fermer();
+
+    /* e) le serveur ne repond pas au demarrage : on le dit, la place reste gardee */
+    st = {}; st[G.cleSalon] = { code: 'ABCD', place: 1, jeton: 'jeton-a' };
+    A = await ouvrir({ stockage: st, fausse: true });
+    await F.couper(A, 0, 1006);
+    pan = await panneau(A); garde = await memoire(A, G.cleSalon);
+    r.push({ ok: pan.visible && /ne répond pas/.test(pan.titre) && /place/.test(pan.texte) && !!garde && garde !== 'INACCESSIBLE' && pan.boutons.indexOf('Réessayer') >= 0,
+      texte: 'L2-e serveur injoignable au demarrage : panneau ' + (pan.visible ? '« ' + pan.titre + ' », boutons ' + JSON.stringify(pan.boutons) : 'absent') +
+        ', place memorisee ' + (garde ? 'gardee' : 'perdue') });
+    await A.fermer();
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {
@@ -343,4 +426,4 @@ function executer(jeu) {
     });
 }
 
-module.exports = { executer: executer };
+module.exports = { executer: executer, fausseWs: fausseWs };
