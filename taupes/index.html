@@ -1406,6 +1406,18 @@
     fermerVisee(null);
   });
   window.addEventListener('blur', function () { if (visee) fermerVisee(null); });
+  /* La palette et la loupe sont posees en coordonnees d'ecran, une fois, a
+     l'ouverture. Si l'ecran tourne ou si la fenetre change de taille, elles ne
+     sont plus au bon endroit (parfois hors de l'ecran) et le temps resterait
+     gele derriere elles : on ferme la visee, sans donner de metier, et le jeu
+     reprend. Une pause voulue par le joueur est gardee, comme ci-dessus. */
+  function fermerViseeSiEcranChange() {
+    if (!visee) return;
+    if (idVisee !== null) relacherDoigt(idVisee);
+    fermerVisee(null);
+  }
+  window.addEventListener('resize', fermerViseeSiEcranChange);
+  window.addEventListener('orientationchange', fermerViseeSiEcranChange);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && visee) { e.preventDefault(); fermerVisee(null); }
   });
