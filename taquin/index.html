@@ -627,6 +627,10 @@
     var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
     if (ou === 'input' || ou === 'textarea' || ou === 'select') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annuler(); return; }
+    /* Sur une commande (bouton, résumé de la règle, lien), les flèches ne
+       jouent pas : le joueur n'est pas sur le plateau. Les tuiles sont des
+       boutons elles aussi, mais dans le bac : elles gardent leurs flèches. */
+    if ((ou === 'button' || ou === 'summary' || ou === 'a') && !bac.contains(e.target)) return;
     var v = vide(), cible = -1;
     if (e.key === 'ArrowLeft' && col(v) < N - 1) cible = v + 1;
     else if (e.key === 'ArrowRight' && col(v) > 0) cible = v - 1;

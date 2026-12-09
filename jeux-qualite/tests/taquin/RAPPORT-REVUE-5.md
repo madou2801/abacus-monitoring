@@ -22,3 +22,23 @@ partie 4 ; avant correction elles échouaient autrement : le temps de la premiè
 
 **Reste.** Une sauvegarde écrite par l'ancienne version avec `temps: 0` est désormais lue comme un record de 0 s : c'est
 ce qu'elle voulait dire (l'ancienne version n'écrivait 0 que pour une résolution en moins d'une seconde).
+
+## J3 — les flèches jouaient un coup depuis une commande
+
+Banc : `j3-fleches-focus.js` (14 contrôles).
+
+**Avant (8f64860 + J2), exécuté.** Focus sur « Mélanger », sur « Annuler » ou sur le résumé « Règle du jeu », puis une
+flèche : une tuile glissait et le chronomètre partait (9 échecs), par exemple
+
+    ECHEC 1 focus sur le bouton « Mélanger », ArrowLeft : aucune tuile ne bouge (coups=1, cases=1,2,3,4,5,0,7,8,6)
+    ECHEC 1 focus sur le résumé « Règle du jeu », ArrowDown : aucune tuile ne bouge (coups=1, cases=1,0,3,4,2,5,7,8,6)
+
+**Changé.** Dans l'écouteur `keydown`, les flèches sont ignorées quand la cible est un `button`, un `summary` ou un `a`
+**hors du bac**. `input`, `textarea` et `select` étaient déjà écartés.
+
+**Écart voulu par rapport à la correction demandée.** Le constat disait « ignorer si la cible est `button` ». Les tuiles
+sont elles-mêmes des `button` : appliquée telle quelle, la consigne aurait coupé les flèches dès qu'on a cliqué une tuile
+(le focus y reste). Le banc vérifie donc aussi que les flèches jouent sans focus, focus sur une tuile, et après un clic
+sur une tuile. Ctrl+Z reste actif partout sauf dans un champ, comme avant.
+
+**Après, exécuté.** 14/14.
