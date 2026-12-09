@@ -47,3 +47,13 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Après** : B4a à B4d passent.
 - **Reste (non traité, hors constat)** : après R, la grille est redessinée et la case perd le focus clavier ; le R
   suivant passe alors par le gestionnaire du document.
+
+## B5 — duo : la flotte du joueur suivant est dans le DOM pendant le passage
+
+- **Avant (exécuté)** : `ECHEC B5d « Passez l’appareil à Joueur 1 » : 5 coque(s), 17 libellé(s) de navire`, et de même
+  après chaque tir (B5f). Les plateaux étaient masqués, mais leur contenu était celui du joueur suivant.
+- **Changement** : drapeau `enPassage`, levé par `passerAppareil` et baissé au clic sur « Je suis prêt » (et par
+  `nouvelleManche`). Tant qu'il est levé, `majInterface` vide les deux grilles au lieu de les peindre ; `pivoter` ne
+  redessine pas non plus.
+- **Après** : B5a à B5i passent : aucune coque ni libellé de navire pendant les trois écrans de passage, flotte
+  retrouvée après le clic, et la mer se redessine si l'on change de mode pendant un passage.

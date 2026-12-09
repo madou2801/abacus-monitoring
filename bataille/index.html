@@ -551,6 +551,7 @@
   var phase = 'placement';                  /* placement | transition | bataille | fin */
   var score = { 1: 0, 2: 0 };
   var joueurLocal = 1;                      /* en duo, qui tient l'appareil */
+  var enPassage = false;                    /* en duo, l'écran « Passez l'appareil » est affiché */
   var orientation = 'h';
   var navireRetenu = null;
   var viseur = 0, curseurMoi = 0;
@@ -1135,9 +1136,18 @@
     $('titreCible').textContent = nom(adv);
     $('cadreCible').setAttribute('data-actif', (!fini && trait === p) ? 'true' : 'false');
 
-    peindreGrille($('grilleMoi'), p, p, enPlacement, -1);
-    if (!$('cadreCible').hidden) {
-      peindreGrille($('grilleCible'), adv, p, enBataille && trait === p && !occupe, -1);
+    if (enPassage) {
+      /* Pendant le passage de l'appareil, joueurLocal désigne déjà le joueur
+         suivant : dessiner ici mettrait sa flotte (coques et libellés de cases)
+         dans le DOM sous les yeux de celui qui rend l'appareil. Les mers ne
+         sont peintes qu'au clic sur « Je suis prêt ». */
+      $('grilleMoi').textContent = '';
+      $('grilleCible').textContent = '';
+    } else {
+      peindreGrille($('grilleMoi'), p, p, enPlacement, -1);
+      if (!$('cadreCible').hidden) {
+        peindreGrille($('grilleCible'), adv, p, enBataille && trait === p && !occupe, -1);
+      }
     }
     sauver();
   }
@@ -1160,6 +1170,7 @@
     curseurMoi = 0; viseur = 0;
     trait = ouvreurSuivant;
     joueurLocal = 1;
+    enPassage = false;
     phase = 'placement';
     cacherVerdict();
     fermerPanneau();
@@ -1211,7 +1222,9 @@
   /* Écran de transition : la mer est cachée le temps de changer de main. */
   function passerAppareil(titre, texte, apres) {
     phase = phase === 'placement' ? 'placement' : 'transition';
+    enPassage = true;
     ouvrirPanneau(titre, texte, null, 'Je suis prêt', function () {
+      enPassage = false;
       if (phase === 'transition') phase = 'bataille';
       apres();
     });
@@ -1821,7 +1834,7 @@
     orientation = orientation === 'h' ? 'v' : 'h';
     $('libPivot').textContent = orientation === 'h' ? 'Horizontal' : 'Vertical';
     annoncer(orientation === 'h' ? 'Placement horizontal.' : 'Placement vertical.');
-    if (phase === 'placement') peindreGrille($('grilleMoi'), moi(), moi(), true, -1);
+    if (phase === 'placement' && !enPassage) peindreGrille($('grilleMoi'), moi(), moi(), true, -1);
   }
 
   $('btnPivot').addEventListener('click', pivoter);
