@@ -93,3 +93,17 @@ des seize mots d'une grille 12 × 12 est entièrement visible à côté de la gr
 Le banc a été corrigé au passage : il comptait comme « dépassant à droite » un texte placé dans une boîte d'un pixel
 qui le rogne (le sous-titre masqué) ; il ignore maintenant tout élément dont un ancêtre est une telle boîte.
 Banc : `mise-en-page.js mots e2`, 5 écrans × 18 configurations (3 tailles × 6 thèmes), vert avec Archivo et en repli.
+
+### awale — reproduit, corrigé
+
+Avant : bas du plateau à 407 px à 740 × 360 (405 à 568 × 320). Après : 204 px ; plateau de 444 × 168 px avec ses deux
+bandeaux de camp, à gauche, en `position: sticky`. Le plateau est large (1240 sur 470, ou 924 sur 470 sans ses
+greniers quand l'écran fait moins de 620 px de large : ce recadrage existait) : sa largeur est bornée par 60 % de
+l'écran, et par la hauteur avec la forme la plus haute des deux. La colonne de droite garde au moins 13,5 rem ;
+dans ses cellules étroites le nom d'un camp passe sur deux lignes (« La / machine ») au lieu d'être coupé par des
+points de suspension, et sous 840 px de large les trois commandes perdent leur icône.
+**Écart assumé.** Un plateau aussi large serait plus grand en pleine largeur (708 × 268 px à 740 × 360), mais le trait
+et les commandes passeraient alors sous le pli : j'ai suivi la consigne (plateau à gauche, 60 % de la largeur).
+Le banc a gagné un contrôle au passage : un libellé centré qui sort de son bouton (il déborde des deux côtés sans
+changer `scrollWidth`) est maintenant compté comme texte rogné ; rejoué sur les jeux déjà traités, rien de plus.
+Banc : `mise-en-page.js awale e2`, 5 écrans × 2 modes, vert avec Archivo et en repli.

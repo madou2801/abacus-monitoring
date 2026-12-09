@@ -163,6 +163,14 @@ const mesurer = (page, jeu) => page.evaluate(({ sel, cartes }) => {
     if (!visible(e) || !e.clientWidth || masque(e)) return;
     if (e.scrollWidth > e.clientWidth + 1) rognes.push(nomDe(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
   });
+  /* les libellés qui sortent de leur bouton (contenu centré : il déborde des deux côtés sans changer scrollWidth) */
+  [].forEach.call(document.querySelectorAll('button'), (e) => {
+    if (!visible(e) || masque(e) || !e.textContent.trim()) return;
+    const boite = e.getBoundingClientRect(), plage = document.createRange();
+    plage.selectNodeContents(e);
+    const c = plage.getBoundingClientRect();
+    if (c.width && (c.left < boite.left - 1 || c.right > boite.right + 1)) rognes.push(nomDe(e) + ' (libellé de ' + Math.round(c.width) + ' px dans ' + Math.round(boite.width) + ')');
+  });
   let basCartes = null, nbCartes = 0;
   if (cartes) {
     [].forEach.call(document.querySelectorAll(cartes), (c) => { const b = c.getBoundingClientRect(); nbCartes++; if (basCartes === null || b.bottom > basCartes) basCartes = b.bottom; });

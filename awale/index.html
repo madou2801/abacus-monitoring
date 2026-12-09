@@ -245,6 +245,49 @@
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .champ::after { bottom: 1.12rem; }
   }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le plateau et ses deux camps passent
+     à gauche, les réglages et le tableau de bord à droite. Le titre et son
+     sous-titre fixe ne sont plus affichés (ils restent lus par les lecteurs
+     d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --haut: calc(100vh - 2 * var(--marge));
+      --haut: calc(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      /* Le plateau fait 1240 sur 470, ou 924 sur 470 sans ses greniers sur un
+         écran de moins de 620 px de large : on borne sa largeur avec la forme
+         la plus haute des deux. Ses deux bandeaux de camp prennent 3,4 rem.
+         La colonne de droite garde au moins 13,5 rem pour ses commandes. */
+      --large: min(60vw, (var(--haut) - 3.4rem) * 924 / 470);
+      display: grid;
+      grid-template-columns: minmax(0, var(--large)) minmax(13.5rem, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      grid-template-areas: "zone entete" "zone rail" "zone verdict" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* le plateau reste à l'écran si la colonne de droite est plus haute que lui */
+    .plateau-zone { grid-area: zone; position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    .rail { grid-area: rail; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    /* trois cellules étroites : le nom d'un camp passe sur deux lignes plutôt que d'être coupé */
+    .score { margin: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .score div { display: flex; flex-direction: column; justify-content: space-between; padding-inline: .25rem; }
+    .score dt { white-space: normal; }
+    .commandes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .verdict { grid-area: verdict; }
+    details.regle { grid-area: regle; }
+  }
+  /* colonne de droite étroite : les commandes gardent leur libellé seul et passent à la ligne au besoin */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 840px) {
+    .commandes { display: flex; flex-wrap: wrap; }
+    .commandes .btn { flex: 1 1 auto; }
+    .commandes .btn svg { display: none; }
+  }
 </style>
 
 <div class="coque">
