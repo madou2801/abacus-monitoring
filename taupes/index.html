@@ -868,6 +868,12 @@
       }
 
       case BATIT: {
+        /* L'appui se controle AVANT de poser, et a chaque pas. Le controle fait
+           apres la pose ne voit jamais rien : la marche qu'elle vient de poser
+           la porte toujours. Si une explosion emportait la marche precedente
+           entre deux coups de truelle, elle finissait donc son escalier dans le
+           vide, en laissant un demi-pont suspendu. */
+        if (!solide(t.x, t.y)) { t.etat = CHUTE; t.chute = 0; return; }
         t.compteur++;
         if (t.compteur % 4 !== 0) return;
         if (t.briques <= 0) { t.etat = MARCHE; t.dir = -t.dir; return; }
@@ -876,11 +882,16 @@
         t.briques--;
         t.y -= 1;
         t.x += t.dir * 2;
-        /* Normalement elle se tient sur la marche qu'elle vient de poser ; si une
-           autre taupe la lui retire dans le meme pas, elle tombe au lieu de
-           continuer a batir dans le vide. */
+        /* Ne sert qu'en haut du terrain, ou la marche est posee hors de la
+           toile et n'existe donc pas. */
         if (!solide(t.x, t.y)) { t.etat = CHUTE; t.chute = 0; return; }
-        if (solide(t.x + t.dir, t.y - 3) || t.x <= 1 || t.x >= LARGEUR - 2) {
+        /* Le plafond arrete le chantier comme un mur. Sans ce controle, elle
+           montait jusqu'a avoir la tete sept rangees dans la roche ; redevenue
+           marcheuse, elle prenait ce plafond pour une paroi des deux cotes et
+           faisait demi-tour a chaque pas, coincee pour le reste de la partie
+           (dans un tunnel de perceuse, son escalier le bouchait aux autres). */
+        if (solide(t.x + t.dir, t.y - 3) || solide(t.x, t.y - HAUTEUR_TAUPE) ||
+            t.x <= 1 || t.x >= LARGEUR - 2) {
           t.dir = -t.dir;
           t.etat = MARCHE;
         }
@@ -904,9 +915,15 @@
            celles qu'on a vidées, si bien que la perceuse concluait au premier
            coup de foret qu'il n'y avait plus rien et abandonnait son metier
            apres 1 px, sans jamais traverser une paroi. */
+        /* La sonde s'arrete au bord du terrain : solide() y rend « vrai », si
+           bien qu'a moins de 15 px du bord la perceuse croyait toujours avoir de
+           la roche devant elle et forait le vide jusqu'au mur du niveau. */
         var reste = false;
         for (var yy = t.y - HAUTEUR_TAUPE; yy < t.y; yy++) {
-          for (var xx = 9; xx <= 14; xx++) if (solide(t.x + t.dir * xx, yy)) { reste = true; break; }
+          for (var xx = 9; xx <= 14; xx++) {
+            var sx = t.x + t.dir * xx;
+            if (sx >= 0 && sx < LARGEUR && solide(sx, yy)) { reste = true; break; }
+          }
           if (reste) break;
         }
         if (!reste) t.etat = MARCHE;
@@ -1838,6 +1855,33 @@
       return visee ? { x: Math.round(visee.x), y: Math.round(visee.y), aCible: !!visee.cible, gele: geleParVisee } : null;
     },
     rayonDoigt: rayonDoigt,
+    /* Acces ajoutes pour les bancs de jeux-qualite/tests/taupes : poser une
+       situation (terrain, taupe), designer une taupe par son rang de naissance
+       plutot que par sa place parmi les vivantes, lire les causes de gel. */
+    creuser: creuserRect,
+    creuserCercle: creuserCercle,
+    poser: poserRect,
+    fermerTerrier: function () { apparues = niveau.nombre; },
+    placer: function (o) {
+      taupes.push({
+        x: o.x, y: o.y, dir: o.dir || 1, etat: o.etat || MARCHE, chute: 0, compteur: 0,
+        grimpeuse: !!o.grimpeuse, parachutiste: !!o.parachutiste,
+        minuterie: o.minuterie || -1, briques: o.briques || 0, vivante: true, sauvee: false
+      });
+      dehors++;
+      return taupes.length - 1;
+    },
+    toutes: function () {
+      return taupes.map(function (t, n) {
+        return { n: n, x: t.x, y: t.y, dir: t.dir, etat: t.etat, briques: t.briques | 0,
+                 vivante: t.vivante, sauvee: t.sauvee, minuterie: t.minuterie | 0 };
+      });
+    },
+    donner: function (n, cle) { return appliquerMetier(taupes[n], cle); },
+    gel: function () {
+      return { pause: enPause, visee: geleParVisee, clavier: geleParClavier, finie: finie,
+               boucle: boucle !== null };
+    },
     ETATS: { MARCHE: MARCHE, CHUTE: CHUTE, GRIMPE: GRIMPE, BATIT: BATIT, PERCE: PERCE,
              MINE: MINE, CREUSE: CREUSE, BLOQUE: BLOQUE, TOMBE_PARA: TOMBE_PARA, MORTE: MORTE }
   };

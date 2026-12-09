@@ -779,6 +779,44 @@
     return best;
   }
 
+  /* Derniere recherche menee : profondeur de la derniere passe achevee. Ne sert
+     qu'aux bancs d'essai, pour savoir ce que le budget de temps a permis. */
+  var derniereRecherche = null;
+
+  /* Recherche a la racine. Le tirage au hasard « parmi les meilleurs » ne doit
+     porter que sur des coups dont la note est ETABLIE. Or une colonne examinee
+     avec une fenetre resserree ne rend qu'une borne superieure : l'ancienne
+     racine prenait cette borne pour une note exacte, et des qu'un gain force
+     etait trouve, toutes les autres colonnes revenaient « a egalite » avec lui,
+     coups perdants compris (mesure : jusqu'a 76 % des positions d'un corpus).
+     Chaque colonne est donc cherchee avec un plancher place SOUS la zone de
+     tirage : tout ce qui depasse le plancher est exact, tout ce qui reste en
+     dessous est certainement hors du tirage. Rend null si le budget de temps
+     a interrompu la passe. */
+  function racine(me, cols, depth, marge) {
+    var notes = [], alpha = -Infinity;
+    for (var k = 0; k < cols.length; k++) {
+      var plancher = alpha - marge - 1;
+      drop(cols[k], me);
+      var v = -negamax(depth - 1, -Infinity, -plancher, 3 - me);
+      undrop(cols[k]);
+      if (aborted) return null;
+      notes.push({ c: cols[k], v: v, exacte: v > plancher });
+      if (v > alpha) alpha = v;
+    }
+    return notes;
+  }
+
+  /* Colonnes a note exacte situees a « marge » au plus de la meilleure. */
+  function meilleurs(notes, marge) {
+    var top = -Infinity, k, bons = [];
+    for (k = 0; k < notes.length; k++) if (notes[k].exacte && notes[k].v > top) top = notes[k].v;
+    for (k = 0; k < notes.length; k++) {
+      if (notes[k].exacte && notes[k].v >= top - marge) bons.push(notes[k].c);
+    }
+    return bons;
+  }
+
   function chooseMove(me) {
     var cfg = LEVELS[level];
     var cols = orderedCols();
@@ -792,40 +830,30 @@
     if (block >= 0 && (level !== 'facile' || Math.random() > 0.35)) return block;
     if (level === 'facile') return cols[(Math.random() * cols.length) | 0];
 
-    function searchAt(depth) {
-      var scored = [];
-      var alpha = -Infinity;
-      for (var k = 0; k < cols.length; k++) {
-        drop(cols[k], me);
-        var v = -negamax(depth - 1, -Infinity, -alpha, 3 - me);
-        undrop(cols[k]);
-        /* Budget epuise : la passe en cours sera jetee de toute facon, inutile
-           de parcourir les colonnes restantes. */
-        if (aborted) break;
-        scored.push({ c: cols[k], v: v });
-        if (v > alpha) alpha = v;
-      }
-      return scored;
-    }
-
-    var scored;
+    var notes;
     if (cfg.budget) {
-      stopAt = Date.now() + cfg.budget;
-      aborted = false;
-      scored = searchAt(4);
+      /* La premiere passe va toujours a son terme : il faut un coup a jouer,
+         meme sur un appareil trop lent pour le budget. */
+      var echeance = Date.now() + cfg.budget;
+      stopAt = 0; aborted = false;
+      notes = racine(me, cols, 4, cfg.noise);
+      derniereRecherche = { profondeur: 4, interrompue: false };
+      stopAt = echeance;
       for (var d = 5; d <= 14 && !aborted && Date.now() < stopAt; d++) {
-        var next = searchAt(d);
-        if (!aborted) scored = next;
+        var suite = racine(me, cols, d, cfg.noise);
+        /* Seule une passe ACHEVEE remplace la precedente. */
+        if (suite) { notes = suite; derniereRecherche.profondeur = d; }
+        else derniereRecherche.interrompue = true;
       }
-      stopAt = 0;
+      stopAt = 0; aborted = false;
     } else {
       stopAt = 0; aborted = false;
-      scored = searchAt(cfg.depth);
+      notes = racine(me, cols, cfg.depth, cfg.noise);
+      derniereRecherche = { profondeur: cfg.depth, interrompue: false };
     }
 
-    var top = Math.max.apply(null, scored.map(function (s) { return s.v; }));
-    var good = scored.filter(function (s) { return s.v >= top - cfg.noise; });
-    return good[(Math.random() * good.length) | 0].c;
+    var bons = meilleurs(notes, cfg.noise);
+    return bons[(Math.random() * bons.length) | 0];
   }
 
   /* ---------------- Rendu ---------------- */

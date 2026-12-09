@@ -1,0 +1,62 @@
+/*
+ * Lance les bancs d'essai l'un après l'autre et dit lesquels passent.
+ *
+ *   node jeux-qualite/tests/tout.js            les bancs courants (quelques minutes)
+ *   node jeux-qualite/tests/tout.js --long     avec les tournois des machines (bien plus long)
+ *   node jeux-qualite/tests/tout.js dames      seulement les bancs dont le chemin contient « dames »
+ *
+ * Le lanceur démarre sa propre instance du serveur de jeu sur le port 3894 et
+ * l'arrête à la fin ; il ne touche à aucune instance existante. Seule
+ * dépendance : Playwright et son Chromium, pour piloter les pages. Aucun de
+ * ces fichiers n'est servi ni déployé avec les jeux.
+ */
+const path = require('path');
+const { spawn } = require('child_process');
+const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
+const PORT = 3894;
+
+const COURANTS = [
+  'serveur/lot-c.js', 'serveur/salons.js',
+  'pwa/hors-ligne.js', 'site/accueil.js',
+  'solitaire/lot-j.js', 'solitaire/objectifs.js',
+  'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js',
+  'dames/regles.js', 'dames/interface.js',
+  'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js',
+  'taupes/d1-perceuse.js', 'taupes/d2-mineuse.js', 'taupes/d3-batisseuse.js'
+];
+const LONGS = ['awale/regles-et-machine.js', 'dames/tournoi.js'];
+
+const filtre = process.argv.slice(2).filter(a => a.indexOf('--') !== 0);
+let liste = COURANTS.concat(process.argv.includes('--long') ? LONGS : []);
+if (filtre.length) liste = COURANTS.concat(LONGS).filter(f => filtre.some(x => f.indexOf(x) >= 0));
+liste = liste.filter(f => require('fs').existsSync(path.join(ICI, f)));
+
+function lancer(fichier) {
+  return new Promise((res) => {
+    const t0 = Date.now();
+    const p = spawn(process.execPath, [path.join(ICI, fichier)], { cwd: RACINE, env: Object.assign({}, process.env, { JEUX_ESSAI_PORT: String(PORT) }) });
+    let sortie = '';
+    p.stdout.on('data', d => { sortie += d; }); p.stderr.on('data', d => { sortie += d; });
+    p.on('exit', (code) => {
+      const lignes = sortie.split('\n');
+      const echecs = lignes.filter(l => /^ECHEC|^\s*✗|BANC EN ÉCHEC/.test(l));
+      res({ fichier, ok: code === 0 && echecs.length === 0, code, echecs, controles: lignes.filter(l => /^ok /.test(l)).length, s: Math.round((Date.now() - t0) / 1000) });
+    });
+  });
+}
+
+(async () => {
+  const srv = spawn(process.execPath, [path.join(RACINE, 'jeux-serveur/serveur.js')], { env: Object.assign({}, process.env, { JEUX_PORT: String(PORT) }), stdio: ['ignore', 'pipe', 'pipe'] });
+  let journal = ''; srv.stdout.on('data', d => { journal += d; });
+  await new Promise((res) => { const t = setInterval(() => { if (/l'écoute/.test(journal)) { clearInterval(t); res(); } }, 30); });
+  let rates = 0;
+  for (const f of liste) {
+    const r = await lancer(f);
+    console.log((r.ok ? 'ok    ' : 'ECHEC ') + f + ' — ' + r.controles + ' contrôles, ' + r.s + ' s' + (r.ok ? '' : ' (code ' + r.code + ')'));
+    r.echecs.slice(0, 6).forEach(l => console.log('        ' + l.slice(0, 220)));
+    if (!r.ok) rates++;
+  }
+  srv.kill('SIGTERM');
+  console.log(rates ? rates + ' banc(s) en échec sur ' + liste.length : 'les ' + liste.length + ' bancs passent');
+  process.exit(rates ? 1 : 0);
+})();
