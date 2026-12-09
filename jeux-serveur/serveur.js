@@ -25,6 +25,7 @@
 const http = require('http');
 const net = require('net');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const fs = require('fs');
 const path = require('path');
 
@@ -1078,11 +1079,28 @@ function servirFichier(req, res) {
       /* Banc d'essai seulement : une exception dans ce rappel. Inerte sans JEUX_ESSAI=1. */
       if (panneEssai) throw new Error('panne de lecture provoquée par le banc d’essai');
       if (err) { res.writeHead(404).end('Introuvable'); return; }
-      res.writeHead(200, {
-        'Content-Type': TYPES[path.extname(reel).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': 'no-cache'
-      });
-      res.end(contenu);
+      /* « no-cache » oblige le navigateur à redemander chaque page — c'est
+         voulu, une correction doit arriver tout de suite — mais sans ETag il
+         la retéléchargeait entière à chaque visite. Avec l'empreinte, une
+         page inchangée coûte une réponse 304 sans corps. */
+      const type = TYPES[path.extname(reel).toLowerCase()] || 'application/octet-stream';
+      const empreinte = crypto.createHash('sha1').update(contenu).digest('hex').slice(0, 20);
+      const veutGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+      const compresse = veutGzip && contenu.length >= 1024 && /^(text\/|application\/(json|manifest\+json)|image\/svg)/.test(type);
+      const entetes = {
+        'Content-Type': type,
+        'Cache-Control': 'no-cache',
+        'ETag': '"' + empreinte + (compresse ? '-gz' : '') + '"',
+        'Vary': 'Accept-Encoding'
+      };
+      const connues = String(req.headers['if-none-match'] || '').split(',').map((e) => e.trim().replace(/^W\//, ''));
+      if (connues.indexOf(entetes.ETag) >= 0) { res.writeHead(304, entetes).end(); return; }
+      if (!compresse) { res.writeHead(200, entetes).end(contenu); return; }
+      zlib.gzip(contenu, garde('http-fichier', (errGzip, serre) => {
+        if (errGzip) { res.writeHead(200, entetes).end(contenu); return; }
+        entetes['Content-Encoding'] = 'gzip';
+        res.writeHead(200, entetes).end(serre);
+      }, secours));
     }, secours));
   }, secours));
 }
