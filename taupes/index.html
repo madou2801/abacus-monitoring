@@ -239,10 +239,13 @@
     /* visibility, et pas seulement opacity : une opacite nulle laisse
        l'element dans le test de collision et dans le parcours clavier, si bien
        que huit boutons invisibles interceptaient les clics destines a ce qui
-       se trouve dessous et s'inseraient dans la tabulation. Le delai de 0,11 s
-       laisse la disparition s'animer avant de le retirer. */
+       se trouve dessous et s'inseraient dans la tabulation. A la fermeture,
+       visibility bascule tout de suite, sans delai : avec les 0,11 s de delai
+       qui laissaient la disparition s'animer, la palette presque invisible
+       prenait encore le focus et arretait la tabulation pendant ce fondu. Elle
+       disparait donc d'un coup ; seule l'ouverture reste animee. */
     visibility: hidden;
-    transition: opacity .11s ease, transform .11s ease, visibility 0s linear .11s;
+    transition: opacity .11s ease, transform .11s ease, visibility 0s;
     pointer-events: none;
   }
   .palette[data-actif="true"] {
