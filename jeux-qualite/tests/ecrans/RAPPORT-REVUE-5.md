@@ -107,3 +107,17 @@ et les commandes passeraient alors sous le pli : j'ai suivi la consigne (plateau
 Le banc a gagné un contrôle au passage : un libellé centré qui sort de son bouton (il déborde des deux côtés sans
 changer `scrollWidth`) est maintenant compté comme texte rogné ; rejoué sur les jeux déjà traités, rien de plus.
 Banc : `mise-en-page.js awale e2`, 5 écrans × 2 modes, vert avec Archivo et en repli.
+
+### taupes — reproduit, corrigé
+
+Avant : bas du terrain à 404 px à 740 × 360 (452 à 844 × 390, 491 à 932 × 430) ; la boîte à outils et les commandes
+étaient sous le pli. Après : terrain de 533 × 222 px, bas à 231 px, et **tout le jeu tient dans l'écran sans défiler** à
+740 × 360 : bandeau, cinq commandes sous le terrain, choix du niveau et huit métiers à droite.
+**Écart assumé par rapport à la consigne.** Le terrain est large (480 sur 200) : « 60 % de la largeur » le laissait
+à 444 × 185 px avec les métiers sous le pli (essayé : trois colonnes de métiers, terrain de 461 px, 289 px seulement
+à 568 × 320). J'ai borné le terrain par la hauteur (`(hauteur utile − bandeau − commandes) × 2,4`) et rangé les métiers
+sur deux colonnes de 10 rem : le terrain fait 72 % de la largeur à 740 × 360, 64 % à 568 × 320.
+Les boutons « Cadence » gardent leur icône (moins, plus : c'est elle qui les distingue), les trois autres la perdent.
+Sous 340 px de haut, l'étiquette « Niveau » n'est plus affichée et les icônes des métiers passent à 16 px.
+Ni la géométrie des niveaux, ni le dessin, ni les quotas ne sont touchés : seule la taille affichée du canevas change.
+Banc : `mise-en-page.js taupes e2`, 5 écrans × 3 niveaux, vert avec Archivo et en repli ; `taupes/tout.js` : 14 bancs verts.
