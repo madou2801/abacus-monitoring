@@ -259,6 +259,44 @@
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .champ::after { bottom: 1.12rem; }
   }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le damier passe à gauche, sur toute
+     la hauteur utile ; les réglages, les deux camps (nom et nombre de pièces)
+     et le tableau de bord passent à droite. Le titre et son sous-titre fixe ne
+     sont plus affichés (ils restent lus par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto auto 1fr auto;
+      grid-template-areas: "damier entete" "damier haut" "damier rail" "damier bas" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .table, .plateau-zone { display: contents; }
+    /* le damier reste à l'écran si la colonne de droite est plus haute que lui */
+    .cadre { grid-area: damier; width: var(--cote); position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    #campHaut { grid-area: haut; }
+    #campBas { grid-area: bas; }
+    .camp { padding-inline: .15rem; }
+    .rail { grid-area: rail; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .rail .commandes, .rail .verdict { grid-column: auto; }
+    .score { margin: 0; }
+    .commandes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    details.regle { grid-area: regle; }
+  }
+  /* colonne de droite étroite : les trois commandes gardent leur libellé seul */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+    .commandes .btn { padding-inline: .3rem; }
+    .commandes .btn svg { display: none; }
+  }
 </style>
 
 <div class="coque">

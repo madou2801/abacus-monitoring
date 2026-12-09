@@ -72,3 +72,14 @@ n'est pas changé. Le tapis est en `position: sticky` : à quatre joueurs sur un
 plus haute que l'écran, la page défile et le tapis reste visible. Plus petite carte mesurée : 44 × 52 px (30 cartes à
 568 × 320).
 Banc : `mise-en-page.js memory e2`, 5 écrans × 16 configurations, vert avec Archivo et en repli.
+
+### dames — reproduit, corrigé
+
+Avant : bas du damier à 432 px à 740 × 360. Après : 344 px, damier de 344 px de côté (cases de 33 px, contre 31 px
+debout à 360 px de large). Les deux bandeaux de camp (« Noirs · 20 pièces / La machine ») quittent le dessus et le
+dessous du damier pour la colonne de droite, sinon ils coûtaient 52 px de hauteur au damier (cases de 24 px à
+568 × 320). Le sous-titre fixe « 100 cases · 20 pions par camp » n'est plus affiché, comme le titre. Sous 700 px de
+large, les trois commandes perdent leur icône (sinon « Zéro » sortait de l'écran à 568 × 320 : vu au banc).
+La colonne de droite reste plus haute que l'écran sur les plus petits téléphones (443 px de page à 740 × 360) : la
+page défile de 83 px et le damier, en `position: sticky`, reste entier à l'écran.
+Banc : `mise-en-page.js dames e2`, 5 écrans × 2 modes, vert avec Archivo et en repli.
