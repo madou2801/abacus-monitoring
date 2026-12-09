@@ -75,3 +75,18 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Relevé au passage (serveur, hors de ma part, non touché)** : `jeux-serveur/serveur.js` n'écoute pas l'événement
   `end` des sockets. Une connexion fermée par un simple FIN, sans trame de fermeture WebSocket, reste « présente »
   jusqu'au passage de la sonde de vie (25 à 50 s). Observé avec le relais du banc avant qu'il ne coupe par RST.
+
+## L2 — la partie en ligne n'est pas reprise après rechargement
+
+- **Avant (exécuté, constat seulement « lu »)** : `ECHEC L2a après rechargement, la page est en ligne et en bataille :
+  mode ia, phase placement` ; salon disparu : `ECHEC L2f et la page le dit : aucun panneau`, `ECHEC L2g la place
+  périmée est oubliée : ZZZ9`.
+- **Changement** : au démarrage, si la place mémorisée rend code et jeton, `mode = 'ligne'` et la reprise part
+  (`repriseAuDepart`). Si le serveur la refuse (salon expiré, jeton invalide…), `retourAuLocalAnnonce` oublie la place,
+  revient au mode local enregistré (`modeLocal`, machine ou duo, avec son score) et ouvre un panneau « La partie à
+  distance n'a pas pu être reprise » avec un bouton « Continuer ». Le panneau « injoignable » parle de serveur qui ne
+  répond pas (avec « Réessayer ») dès qu'une place est mémorisée, même si cette page n'a encore rien joint.
+- **Après** : L2a à L2k passent (reprise en pleine bataille, flotte, tirs et trait retrouvés ; refus dit à l'écran ;
+  sans place mémorisée, aucun changement ni aucune connexion).
+- **Reste** : deux onglets du même navigateur partagent la place mémorisée : le second reprend la place et le premier
+  affiche « Connexion perdue ». Le brouillon de placement non validé ne survit pas au rechargement.

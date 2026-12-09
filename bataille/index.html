@@ -573,6 +573,11 @@
   var dejaJoint = false;        /* une connexion a déjà abouti depuis cette page */
   var gardeOuverture = null;    /* minuterie du délai maximal d'ouverture */
   var DELAI_OUVERTURE = 10000;
+  /* Reprise lancée d'elle-même au chargement de la page (place mémorisée) :
+     si le serveur la refuse, on revient au jeu local au lieu de laisser le
+     joueur sur un accueil « à distance » qu'il n'a pas demandé. */
+  var repriseAuDepart = false;
+  var modeLocal = 'ia';         /* le mode local enregistré, pour y revenir */
 
   var $ = function (id) { return document.getElementById(id); };
   var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1441,7 +1446,9 @@
 
   function panneauInjoignable() {
     var retour = function () { revenirAuLocal(false); };
-    if (dejaJoint) {
+    /* Une place mémorisée prouve que cette page a déjà parlé au serveur de
+       jeu : c'est lui qui ne répond pas, pas la page qui est hors de portée. */
+    if (dejaJoint || salonMemorise()) {
       ouvrirPanneau('Le serveur de jeu ne répond pas',
         'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
         (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
@@ -1459,6 +1466,7 @@
      intention avec elle) et l'on revient à la machine.
        oublier : la place mémorisée dans le salon est abandonnée. */
   function revenirAuLocal(oublier) {
+    repriseAuDepart = false;
     if (oublier) libererPlace();
     fermerConnexion();
     salon = null;
@@ -1466,6 +1474,22 @@
     mode = 'ia'; $('selMode').value = 'ia';
     fermerPanneau();
     nouvelleManche();
+  }
+
+  /* La reprise automatique du chargement a été refusée : le salon n'existe
+     plus. On revient au jeu local enregistré, et on le dit à l'écran (la zone
+     d'annonce ne se voit pas). */
+  function retourAuLocalAnnonce(message) {
+    repriseAuDepart = false;
+    fermerConnexion();
+    salon = null;
+    mode = modeLocal; $('selMode').value = mode;
+    nouvelleManche();
+    ouvrirPanneau('La partie à distance n’a pas pu être reprise',
+      (message || 'Ce salon n’existe plus.') + ' Vous revenez au jeu ' +
+      (mode === 'duo' ? 'à deux sur le même écran.' : 'contre la machine.'),
+      null, 'Continuer', function () { fermerPanneau(); majInterface(); });
+    annoncer('La partie à distance n’a pas pu être reprise.');
   }
 
   function entrerEnLigne() {
@@ -1546,7 +1570,13 @@
       annoncer(m.message);
       var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
-      if (perdu) { salon = null; dansSalon = false; memoriserSalon(); accueilLigne(m.message); return; }
+      if (perdu) {
+        salon = null; dansSalon = false; memoriserSalon();
+        if (repriseAuDepart) { retourAuLocalAnnonce(m.message); return; }
+        accueilLigne(m.message);
+        return;
+      }
+      repriseAuDepart = false;
       /* Tant qu'on n'est dans aucun salon, tout refus se lit à l'écran : salon
          complet, trop de codes essayés, serveur plein. La place mémorisée,
          elle, n'est pas oubliée pour autant. */
@@ -1556,6 +1586,7 @@
     if (m.type === 'salon') {
       salon = { code: m.code, place: m.place, jeton: m.jeton };
       dansSalon = true; demandeEnCours = false;
+      repriseAuDepart = false;
       memoriserSalon();
       return;
     }
@@ -1897,6 +1928,7 @@
     var avant = mode;
     mode = this.value;
     if (avant === 'ligne' && mode !== 'ligne') {
+      repriseAuDepart = false;
       libererPlace();
       fermerConnexion();
       salon = null; memoriserSalon();
@@ -1951,6 +1983,14 @@
   /* ---------------- Démarrage ---------------- */
 
   charger();
+  modeLocal = mode;
+  /* Un onglet déchargé par le téléphone rouvrait en jeu local, sans un mot,
+     alors que la place dans le salon était toujours gardée : s'il y en a une
+     de mémorisée, la page repart en ligne et demande la reprise. */
+  (function () {
+    var garde = salonMemorise();
+    if (garde && garde.code && garde.jeton) { mode = 'ligne'; repriseAuDepart = true; }
+  })();
   $('selMode').value = mode;
   $('selNiveau').value = niveau;
   $('selMer').value = cleMer;
