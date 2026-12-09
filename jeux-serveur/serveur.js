@@ -977,11 +977,24 @@ function servirFichier(req, res) {
     res.writeHead(405, { Allow: 'GET, HEAD' }).end('Méthode non permise');
     return;
   }
-  let chemin;
-  try { chemin = decodeURIComponent(new URL(req.url, 'http://local').pathname); }
-  catch (e) { res.writeHead(400).end('Requête illisible'); return; }
+  let chemin, suite = '';
+  try {
+    const adresse = new URL(req.url, 'http://local');
+    chemin = decodeURIComponent(adresse.pathname);
+    suite = adresse.search;
+  } catch (e) { res.writeHead(400).end('Requête illisible'); return; }
 
-  if (chemin === '/') chemin = '/site/index.html';
+  /* La page d'accueil et chaque jeu chargent leur manifeste, leur icône et
+     leur service worker par des chemins relatifs : ils doivent être servis
+     depuis leur dossier, barre finale comprise. Servir l'accueil à « / »
+     envoyait ces trois requêtes à la racine, où rien ne répond ; et
+     « /morpion » sans barre répondait 404. On renvoie donc vers l'adresse
+     complète, paramètres conservés (un lien d'invitation en porte). */
+  if (chemin === '/') { res.writeHead(302, { Location: '/site/' + suite }).end(); return; }
+  if (/^\/[a-z0-9]+$/.test(chemin) && DOSSIERS_PUBLICS.includes(chemin.slice(1))) {
+    res.writeHead(302, { Location: chemin + '/' + suite }).end();
+    return;
+  }
 
   if (chemin === '/sante') {
     res.writeHead(200, { 'Content-Type': TYPES['.json'] });
