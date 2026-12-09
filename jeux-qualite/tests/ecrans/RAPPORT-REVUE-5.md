@@ -61,3 +61,14 @@ Avant : le plateau tenait mais ne faisait que 178 px de côté à 740 × 360 (16
 Après : 344 px de côté (bac de 315 px), bas à 352 px. Les chiffres des tuiles suivent le plateau : leur taille, écrite
 en JS sur `min(1vw, 0.66dvh)`, lit maintenant `var(--unite, …)`, et `--unite` n'est définie que dans ce bloc.
 Banc : `mise-en-page.js taquin e2`, 5 écrans × 3 tailles, vert avec Archivo et en repli.
+
+### memory — reproduit, corrigé
+
+Avant : bas du tapis à 564 px à 740 × 360 (589 à 568 × 320). Après : 344 px ; toutes les cartes à l'écran pour les
+quatre tailles et de un à quatre joueurs. La largeur de la grille est calculée pour que ses rangées tiennent dans la
+hauteur (carte de 5 sur 6), bornée à 60 % de la largeur. Le script pose pour cela une variable de plus, `--rangees`,
+à côté de `--colonnes` (`poserGrille()`, appelée à la construction et au redimensionnement) ; le nombre de colonnes
+n'est pas changé. Le tapis est en `position: sticky` : à quatre joueurs sur un petit écran la colonne de droite est
+plus haute que l'écran, la page défile et le tapis reste visible. Plus petite carte mesurée : 44 × 52 px (30 cartes à
+568 × 320).
+Banc : `mise-en-page.js memory e2`, 5 écrans × 16 configurations, vert avec Archivo et en repli.
