@@ -88,6 +88,19 @@ function joignable(port, hote) {
   r = await get(3895, '/taquin/');
   dire(!r.h['content-encoding'], 'S5 — sans Accept-Encoding, la page arrive en clair');
 
+  /* --- S3 : une erreur dans la lecture d'un fichier reste confinée ------ */
+  const essai = await demarrer(3896, { JEUX_ESSAI: '1' });
+  let mort = false; essai.on('exit', () => { mort = true; });
+  const avant = JSON.parse((await get(3896, '/sante')).corps.toString());
+  r = await get(3896, '/taquin/?essai-panne-fichier');
+  await new Promise((res) => setTimeout(res, 500));
+  const apres = await get(3896, '/sante');
+  dire(!mort && apres.code === 200, 'S3 — une exception dans le rappel de lecture ne fait pas tomber le serveur (requête fautive : ' + (r.code || r.erreur) + ')');
+  dire(r.code === 500, 'S3 — la requête fautive reçoit une réponse 500, pas un silence (reçu ' + (r.code || r.erreur) + ')');
+  dire((await get(3896, '/taquin/')).code === 200, 'S3 — la requête suivante est servie');
+  dire(avant.statut === 'ok', 'S3 — (témoin) le serveur d’essai répondait avant');
+  if (!mort) essai.kill('SIGTERM');
+
   srv.kill('SIGTERM');
   console.log(rates ? 'BANC EN ÉCHEC (' + rates + ')' : 'tout passe');
   process.exit(rates ? 1 : 0);

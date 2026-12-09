@@ -1066,18 +1066,25 @@ function servirFichier(req, res) {
 
   /* Un lien symbolique déposé dans un dossier public sortirait de la
      frontière : on vérifie le chemin réel avant de servir. */
-  fs.realpath(cible, (errReel, reel) => {
+  /* Les deux rappels ci-dessous s'exécutent plus tard, hors de la garde qui
+     entoure servirFichier : sans la leur, une exception y remontait jusqu'à
+     l'arrêt contrôlé et emportait tous les salons pour un fichier mal lu. */
+  const panneEssai = process.env.JEUX_ESSAI === '1' && suite === '?essai-panne-fichier';
+  const secours = () => { try { if (!res.headersSent) res.writeHead(500); res.end(); } catch (e) {} };
+  fs.realpath(cible, garde('http-fichier', (errReel, reel) => {
     if (errReel) { res.writeHead(404).end('Introuvable'); return; }
     if (reel !== base && !reel.startsWith(base + path.sep)) { res.writeHead(403).end('Interdit'); return; }
-    fs.readFile(reel, (err, contenu) => {
+    fs.readFile(reel, garde('http-fichier', (err, contenu) => {
+      /* Banc d'essai seulement : une exception dans ce rappel. Inerte sans JEUX_ESSAI=1. */
+      if (panneEssai) throw new Error('panne de lecture provoquée par le banc d’essai');
       if (err) { res.writeHead(404).end('Introuvable'); return; }
       res.writeHead(200, {
         'Content-Type': TYPES[path.extname(reel).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': 'no-cache'
       });
       res.end(contenu);
-    });
-  });
+    }, secours));
+  }, secours));
 }
 
 /* ====================================================================== */
