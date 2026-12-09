@@ -41,3 +41,23 @@ ce sont les trois boutons de commande (icône + libellé, 358 px au minimum) qui
 memory 16, dames 2, mots 18, awale 2). Rien n'a été changé.
 
 Après correction, `node mise-en-page.js tous e1` et `… e1 --repli` : 14 lignes sur 14.
+
+## E2 — téléphone couché
+
+Le banc mesure 740 × 360 (l'écran du constat) et quatre autres téléphones couchés (568 × 320, 667 × 375, 844 × 390,
+932 × 430), pour que la règle ne soit pas ajustée à une seule taille. Avant correction : 33 lignes en échec sur 35
+(les deux qui passaient : taupes à 667 × 375, mots à 932 × 430).
+
+Même principe dans chaque jeu, en CSS seulement, sous `@media (orientation: landscape) and (max-height: 500px)` :
+la coque devient une grille à deux colonnes ; le plateau prend la colonne de gauche, dimensionné sur
+`min(100dvh − marges − zones sûres, 60vw)` ; les réglages (en-tête) et le tableau de bord passent à droite ; le conteneur
+intermédiaire est mis en `display: contents` pour que plateau et rail soient placés par la même grille ; le `h1` est
+masqué aux yeux mais reste dans le document (lecteurs d'écran) ; la règle du jeu reste dessous, sur toute la largeur.
+Au-dessus de 500 px de haut, ou debout, rien ne change.
+
+### taquin — reproduit, corrigé
+
+Avant : le plateau tenait mais ne faisait que 178 px de côté à 740 × 360 (166 à 568 × 320) : tuiles de 33 px en 5 × 5.
+Après : 344 px de côté (bac de 315 px), bas à 352 px. Les chiffres des tuiles suivent le plateau : leur taille, écrite
+en JS sur `min(1vw, 0.66dvh)`, lit maintenant `var(--unite, …)`, et `--unite` n'est définie que dans ce bloc.
+Banc : `mise-en-page.js taquin e2`, 5 écrans × 3 tailles, vert avec Archivo et en repli.

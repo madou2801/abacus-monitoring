@@ -10,9 +10,10 @@
  *
  *   E1  téléphone debout, 320 × 568 et 360 × 640 : pas de défilement horizontal
  *       (scrollWidth === innerWidth) et rien ne dépasse du bord droit.
- *   E2  téléphone couché, 740 × 360 : le bas du plateau tient dans la fenêtre,
- *       sans défilement horizontal, le plateau garde une taille jouable et
- *       aucune commande ne le recouvre.
+ *   E2  téléphone couché, 740 × 360 (et 568 × 320, 667 × 375, 844 × 390,
+ *       932 × 430) : le bas du plateau tient dans la fenêtre, sans défilement
+ *       horizontal, le plateau garde une taille jouable et aucune commande ne
+ *       le recouvre.
  *   E3  tablette couchée, 1024 × 768 : la page en partie ne défile pas
  *       (scrollHeight <= innerHeight). Portable, 1366 × 650 : le plateau entier
  *       est au-dessus du pli.
@@ -152,6 +153,7 @@ const mesurer = (page, jeu) => page.evaluate(({ sel, cartes }) => {
   const rognes = [];
   [].forEach.call(document.querySelectorAll('button, select, dt, dd, h1, h2, summary, label'), (e) => {
     if (!visible(e) || e.closest('.sr') || !e.clientWidth) return;
+    if (e.clientWidth <= 2 && e.clientHeight <= 2) return;      /* masqué aux yeux exprès (titre du téléphone couché) */
     if (e.scrollWidth > e.clientWidth + 1) rognes.push(nomDe(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
   });
   let basCartes = null, nbCartes = 0;
@@ -173,8 +175,15 @@ const SERIES = {
     { nom: '320 × 568 au doigt', w: 320, h: 568, doigt: true },
     { nom: '360 × 640 au doigt', w: 360, h: 640, doigt: true }
   ],
+  /* 740 × 360 est l'écran du constat ; les autres sont les téléphones couchés
+     courants, du plus petit au plus grand, pour que la règle ne soit pas
+     ajustée à une seule taille */
   e2: [
-    { nom: '740 × 360 au doigt', w: 740, h: 360, doigt: true }
+    { nom: '740 × 360 au doigt', w: 740, h: 360, doigt: true },
+    { nom: '568 × 320 au doigt', w: 568, h: 320, doigt: true },
+    { nom: '667 × 375 au doigt', w: 667, h: 375, doigt: true },
+    { nom: '844 × 390 au doigt', w: 844, h: 390, doigt: true },
+    { nom: '932 × 430 au doigt', w: 932, h: 430, doigt: true }
   ],
   e3: [
     { nom: '1024 × 768 au doigt', w: 1024, h: 768, doigt: true, regle: 'page' },
