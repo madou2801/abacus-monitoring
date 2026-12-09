@@ -9,6 +9,9 @@
  *   JEUX_RACINE  dossier servi en statique (le dépôt par défaut)
  *   JEUX_HOTE    adresse d'écoute (défaut 127.0.0.1 : seul le mandataire local
  *                atteint le serveur)
+ *   JEUX_SAUVEGARDE fichier où écrire les salons à l'arrêt demandé, pour les
+ *                retrouver au démarrage suivant (aucun par défaut : sans
+ *                cette variable, un redémarrage efface les parties)
  *   JEUX_PROXYS  adresses des mandataires de confiance, séparées par des
  *                virgules (« 127.0.0.1,::1 » par défaut). L'adresse du joueur
  *                n'est lue dans X-Real-IP que si la connexion vient de l'un
@@ -663,6 +666,77 @@ function creerSalon(jeu, options, ip) {
   return salon;
 }
 
+/* ---- Les salons survivent à un redémarrage demandé ---------------------- */
+
+/* Un déploiement redémarre le serveur ; sans cela chaque mise à jour effaçait
+   toutes les parties en cours. À l'arrêt demandé (SIGTERM, SIGINT) les salons
+   sont écrits dans JEUX_SAUVEGARDE ; au démarrage ils sont relus, puis le
+   fichier est supprimé pour ne jamais resservir. Après une exception non
+   rattrapée, rien n'est écrit : cet état-là n'est plus fiable. */
+const SAUVEGARDE = process.env.JEUX_SAUVEGARDE || '';
+/* À augmenter dès que la forme d'un état de jeu change : une sauvegarde
+   d'une autre version est ignorée plutôt que relue de travers. */
+const VERSION_SAUVEGARDE = 1;
+
+function ecrireSalons() {
+  if (!SAUVEGARDE) return;
+  const liste = [];
+  for (const s of salons.values()) {
+    liste.push({
+      code: s.code, ip: s.ip, ouvertLe: s.ouvertLe, complete: s.complete, jeu: s.jeu, options: s.options,
+      joueurs: s.joueurs.map((j) => ({ place: j.place, nom: j.nom, jeton: j.jeton })),
+      ouvreur: s.ouvreur, score: s.score, etat: s.etat, manche: s.manche
+    });
+  }
+  const provisoire = SAUVEGARDE + '.tmp';
+  /* le fichier porte les jetons des joueurs : lisible par son seul propriétaire */
+  fs.writeFileSync(provisoire, JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: PROTOCOLE, ecritLe: Date.now(), salons: liste }), { mode: 0o600 });
+  fs.renameSync(provisoire, SAUVEGARDE);
+  console.log(liste.length + ' salon(s) écrit(s) dans ' + SAUVEGARDE);
+}
+
+function relireSalons() {
+  if (!SAUVEGARDE) return;
+  let texte;
+  try { texte = fs.readFileSync(SAUVEGARDE, 'utf8'); } catch (e) { return; }      /* pas de fichier : rien à reprendre */
+  try { fs.unlinkSync(SAUVEGARDE); } catch (e) {}
+  let lu;
+  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible, ignorée.'); return; }
+  if (!lu || lu.version !== VERSION_SAUVEGARDE || lu.protocole !== PROTOCOLE || !Array.isArray(lu.salons)) {
+    console.error('Sauvegarde des salons d’une autre version, ignorée.');
+    return;
+  }
+  /* Une sauvegarde trop ancienne ne vaut plus rien : les joueurs sont partis. */
+  if (typeof lu.ecritLe !== 'number' || Date.now() - lu.ecritLe > SALON_INACTIF_MS) return;
+  const maintenant = Date.now();
+  let repris = 0;
+  for (const s of lu.salons) {
+    /* Chaque salon est vérifié seul : un salon abîmé n'empêche pas les autres. */
+    try {
+      if (!s || typeof s.code !== 'string' || !/^[A-Z0-9]{4,8}$/.test(s.code) || salons.has(s.code)) continue;
+      const regles = propre(JEUX, s.jeu);
+      if (!regles || salons.size >= MAX_SALONS) continue;
+      if (!s.etat || typeof s.etat !== 'object' || !Array.isArray(s.etat.coups)) continue;
+      if (!Array.isArray(s.joueurs) || !s.joueurs.length || s.joueurs.length > regles.joueurs) continue;
+      const joueurs = s.joueurs.map((j) => ({ place: j.place, nom: nomPropre(j.nom, 'Joueur ' + j.place), jeton: j.jeton, conn: null }));
+      if (joueurs.some((j) => (j.place !== 1 && j.place !== 2) || typeof j.jeton !== 'string' || j.jeton.length < 16)) continue;
+      if (joueurs.length === 2 && joueurs[0].place === joueurs[1].place) continue;
+      const score = s.score || {};
+      salons.set(s.code, {
+        code: s.code, ip: String(s.ip || '?'), ouvertLe: Number(s.ouvertLe) || maintenant, complete: !!s.complete,
+        jeu: s.jeu, options: regles.normaliser(s.options), joueurs: joueurs,
+        ouvreur: s.ouvreur === 2 ? 2 : 1,
+        score: { 1: Number(score[1]) || 0, 2: Number(score[2]) || 0, nulles: Number(score.nulles) || 0 },
+        etat: s.etat, manche: Number(s.manche) || 1,
+        /* compté comme touché à l'instant : les joueurs ont le délai habituel pour revenir */
+        touche: maintenant
+      });
+      repris++;
+    } catch (e) { console.error('Salon de la sauvegarde écarté : ' + (e && e.message)); }
+  }
+  console.log(repris + ' salon(s) repris après redémarrage');
+}
+
 function joueurDe(salon, place) {
   return salon.joueurs.find((j) => j.place === place) || null;
 }
@@ -1236,6 +1310,8 @@ function arretControle(raison, e, code) {
   if (arretEnCours) return;
   arretEnCours = true;
   try { serveur.close(); } catch (x) {}
+  /* arrêt demandé seulement (code 0) : après une panne, on ne garde rien */
+  if (code === 0) { try { ecrireSalons(); } catch (x) { console.error('Salons non écrits : ' + (x && x.message)); } }
   for (const conn of connexions) { try { conn.fermer(1012); } catch (x) {} }
   setTimeout(() => process.exit(code), 300);
 }
@@ -1249,6 +1325,7 @@ process.on('SIGINT', () => arretControle('Arrêt demandé (SIGINT)', null, 0));
    joignable en clair, en contournant le mandataire. JEUX_HOTE rouvre l'écoute
    pour qui sert sans mandataire (0.0.0.0, ou :: pour IPv4 et IPv6). */
 const HOTE = process.env.JEUX_HOTE || '127.0.0.1';
+try { relireSalons(); } catch (e) { console.error('Sauvegarde des salons non relue : ' + (e && e.message)); }
 serveur.listen(PORT, HOTE, () => {
   console.log('Serveur de jeu à l\'écoute sur le port ' + PORT + ' (' + HOTE + ')');
   console.log('Dossier servi : ' + RACINE);

@@ -23,7 +23,7 @@ function jouer(existe, siteRepond) {
   /* … et sans les variables de celui qui déploie : un vrai ssh ne les transmet pas */
   ecrire('ssh', 'shift; exec env -u JEUX_PORT -u JEUX_RACINE -u JEUX_DISTANT -u JEUX_VPS bash -c "$*"');
   ecrire('scp', 'exit 0');
-  ecrire('pm2', 'echo "pm2 $* | port=${JEUX_PORT:-} racine=${JEUX_RACINE:-} hote=${JEUX_HOTE:-}" >> ' + journal + '\n'
+  ecrire('pm2', 'echo "pm2 $* | port=${JEUX_PORT:-} racine=${JEUX_RACINE:-} sauvegarde=${JEUX_SAUVEGARDE:-}" >> ' + journal + '\n'
     + 'if [ "$1" = describe ]; then exit ' + (existe ? 0 : 1) + '; fi\nexit 0');
   ecrire('curl', 'echo "curl $*" >> ' + journal + '\ncase "$*" in *"/site/"*) ' + (siteRepond ? 'echo "<html>"; exit 0' : 'exit 22') + ';; esac\necho \'{"statut":"ok"}\'; exit 0');
   const r = spawnSync('bash', [path.join(RACINE, 'jeux-serveur/deploy-jeux.sh')], {
@@ -45,6 +45,7 @@ r = jouer(true, true);
 l = r.lignes.find((x) => /^pm2 restart /.test(x)) || '';
 dire(/port=3999 /.test(l) && l.indexOf('racine=' + r.distant) > 0, 'redéploiement : « pm2 restart » reçoit le port et le dossier servi — ' + (l || 'aucun pm2 restart'));
 dire(!r.lignes.some((x) => /^pm2 start /.test(x)), 'redéploiement : pas de « pm2 start » en double');
+dire(l.indexOf('sauvegarde=' + r.distant + '/salons.json') > 0, 'redéploiement : le serveur sait où écrire ses salons avant de redémarrer (S4)');
 dire(r.lignes.some((x) => /^curl .*\/site\//.test(x)), 'le script demande la page d’accueil, pas seulement /sante');
 
 r = jouer(true, false);
