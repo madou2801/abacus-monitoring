@@ -74,3 +74,39 @@ aligner par qui tient `outils/`.**
 **Reste** : tant que le serveur reste injoignable et que la place est mémorisée, chaque ouverture de la page montre
 le panneau « ne répond pas » avant le jeu local (un clic sur « Revenir au jeu à deux »). La place mémorisée ne porte
 pas de date : non traité.
+
+## L3 — aucune reconnexion automatique — reproduit [E], corrigé
+
+**Avant** (fausse socket, horloge figée, `visibilitychange` et `online` provoqués par le banc) :
+
+```
+ECHEC L3-a connexion perdue puis page de nouveau visible : 1 connexion(s) a 0,9 s, 1 a 1,1 s (attendu 1 puis 2) ; messages de la reprise : [] ; ensuite panneau ouvert (« Connexion perdue »), 1 connexion(s) 30 s plus tard (attendu 2)
+ECHEC L3-b retour du reseau, serveur injoignable : connexions ouvertes … = 1,1,1,1,1,1,1 (attendu 1,2,2,3,3,4,4) ; apres le troisieme echec : panneau « Connexion perdue », boutons ["Reprendre"]
+ECHEC L3-c essai reste sans ouverture : connexions … = 1,1,1 (attendu 2,2,3)
+ok    L3-d rien a reprendre : sur l'accueil sans salon, 1 connexion(s) 15 s apres les evenements (attendu 1) ; salon et connexion ouverte, 1 connexion(s) 5 s apres (attendu 1)
+ECHEC L3-e reseau revenu page cachee : 1 connexion(s) apres 15 s cachee (attendu 1), 1 une seconde apres le retour de la page (attendu 2)
+ECHEC L3-f « Revenir au jeu à deux » pendant la serie : bouton ABSENT, mode ligne, 1 connexion(s) 30 s plus tard (attendu 2)
+ECHEC L3-g reprise automatique refusee (salon disparu) : panneau « Connexion perdue » — …, 1 connexion(s) 30 s plus tard (attendu 2)
+```
+
+**Changement** : `lancerReprise()`, appelée sur `visibilitychange` (page visible) et sur `online`. Conditions : mode
+`ligne`, page visible, une place tenue (`salon` avec code et jeton), socket fermée, pas de série déjà en cours.
+`programmerReprise()` attend 1 s, 3 s puis 8 s avant chacun des trois appels à `reprendre()`. Un essai manqué
+(fermeture avant la place confirmée, ou délai d'ouverture de 10 s) mène au suivant ; après le troisième, le panneau
+habituel (« Le serveur de jeu ne répond pas », « Réessayer ») revient et la suite est un geste du joueur. La série
+s'arrête dès que le serveur répond (place confirmée ou refus), sur une fermeture 1008, et sur toute sortie voulue
+(« Quitter le salon », retour au jeu local). Pendant la série, le panneau dit « Reconnexion automatique, essai n sur
+3… » avec « Revenir au jeu à deux ».
+
+**Décidé seul** :
+- lecture de « trois essais (1 s, 3 s, 8 s) » : chaque délai précède son essai (pas d'essai immédiat) ;
+- la condition porte sur la place tenue en mémoire vive (`salon`), pas sur `localStorage` : sur l'accueil du jeu à
+  distance (aucune place tenue, y compris après une fermeture 1008) rien ne se rouvre tout seul, et la reprise
+  fonctionne aussi sans `localStorage` ;
+- `online` reçu page cachée : rien ne part, c'est le retour de la page qui déclenche (L3-e) ;
+- une fermeture subie (1006, 1012) n'ouvre PAS de série d'elle-même : le panneau « Connexion perdue / Reprendre »
+  s'affiche comme avant. Les déclencheurs sont ceux du constat (retour de la page, retour du réseau), plus la socket
+  morte de L4. Les bancs existants (R3, R4 : « aucune boucle » après redémarrage du serveur) restent donc valables.
+
+**Reste** : exécuté sur fausse socket et événements synthétiques uniquement ; pas d'essai sur un vrai téléphone ni
+avec une vraie coupure réseau.

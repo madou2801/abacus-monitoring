@@ -206,7 +206,9 @@ function executer(jeu) {
     await jusqua(function () { return page.evaluate(function () { return typeof window.__r5 === 'function'; }); }, 5000);
     if (options.horloge) {
       var t = await page.evaluate(function () { return Date.now(); });
-      await page.clock.pauseAt(t + 20);
+      /* Marge large : entre la lecture de l'heure et l'ordre, l'horloge coule encore,
+         et « pauseAt » refuse une heure deja passee. */
+      await page.clock.pauseAt(t + 1000);
     }
     return { ctx: ctx, page: page, erreurs: erreurs, fermer: function () { return ctx.close(); } };
   }
@@ -340,7 +342,7 @@ function executer(jeu) {
     var avant = await sante(PORT);
     await A.page.reload();
     await jusqua(function () { return A.page.evaluate(function () { return typeof window.__r5 === 'function'; }); }, 5000);
-    var s = await jusqua(async function () { var x = await sonde(A); return x.dansSalon ? x : null; }, 3000) || await sonde(A);
+    var s = await jusqua(async function () { var x = await sonde(A); return x.dansSalon && x.pions ? x : null; }, 3000) || await sonde(A);
     var pan = await panneau(A);
     var apres = await sante(PORT);
     r.push({ ok: s.mode === 'ligne' && !!s.salon && s.salon.code === code && s.dansSalon && s.pions === 1 && !pan.visible && apres.joueurs === avant.joueurs && apres.salons === avant.salons && A.erreurs.length === 0,
@@ -394,6 +396,138 @@ function executer(jeu) {
       texte: 'L2-e serveur injoignable au demarrage : panneau ' + (pan.visible ? '« ' + pan.titre + ' », boutons ' + JSON.stringify(pan.boutons) : 'absent') +
         ', place memorisee ' + (garde ? 'gardee' : 'perdue') });
     await A.fermer();
+    return r;
+  };
+
+  /* Evenements du navigateur, provoques par le banc. « cachee » remplace document.hidden. */
+  var evenement = {
+    visible: function (p) { return p.page.evaluate(function () { window.__cachee = false; document.dispatchEvent(new Event('visibilitychange')); }); },
+    cachee: function (p) { return p.page.evaluate(function () { window.__cachee = true; document.dispatchEvent(new Event('visibilitychange')); }); },
+    reseau: function (p) { return p.page.evaluate(function () { window.dispatchEvent(new Event('online')); }); }
+  };
+  var INIT_CACHEE = [function () {
+    window.__cachee = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return window.__cachee; } });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return window.__cachee ? 'hidden' : 'visible'; } });
+  }];
+  var avancer = function (p, ms) { return p.page.clock.runFor(ms); };
+  var pongAuto = function (p) { return p.page.evaluate(function () { window.__ws.pongAuto = true; }); };
+  /* Salon a fausse socket, horloge figee, document.hidden pilote par le banc. */
+  async function salonHorloge(etatOpts) {
+    var p = await dansUnSalonFaux({ horloge: true, init: INIT_CACHEE }, etatOpts);
+    return p;
+  }
+
+  /* L3 — reconnexion automatique au retour de la page ou du reseau. */
+  CONSTATS.L3 = async function () {
+    var r = [], p, nb, env, pan, s, suite;
+
+    /* a) connexion perdue, la page redevient visible : reprise au bout d'une seconde */
+    p = await salonHorloge({});
+    await pongAuto(p);
+    await F.couper(p, 0, 1006);
+    pan = await panneau(p);
+    await evenement.visible(p);
+    await avancer(p, 900); var tot = await F.nb(p);
+    await avancer(p, 200); nb = await F.nb(p);
+    await F.ouvrir(p, 1);
+    env = (await F.envois(p, 1)) || [];
+    await F.recevoir(p, 1, MSG_SALON);
+    await F.recevoir(p, 1, etatFaux({}));
+    s = await sonde(p); var pan2 = await panneau(p);
+    await avancer(p, 30000); var fin = await F.nb(p);
+    var rep = types(env, 'reprendre');
+    r.push({ ok: /perdue/i.test(pan.titre) && tot === 1 && nb === 2 && env.length === 1 && rep.length === 1 && rep[0].code === 'ABCD' && rep[0].jeton === 'jeton-a' && s.dansSalon && !pan2.visible && fin === 2,
+      texte: 'L3-a connexion perdue puis page de nouveau visible : ' + tot + ' connexion(s) a 0,9 s, ' + nb + ' a 1,1 s (attendu 1 puis 2) ; messages de la reprise : ' +
+        JSON.stringify(env.map(function (m) { return m.type; })) + ' ; ensuite panneau ' + (pan2.visible ? 'ouvert (« ' + pan2.titre + ' »)' : 'ferme') + ', ' + fin + ' connexion(s) 30 s plus tard (attendu 2)' });
+    await p.fermer();
+
+    /* b) retour du reseau, serveur toujours injoignable : trois essais (1 s, 3 s, 8 s) puis le panneau */
+    p = await salonHorloge({});
+    await F.couper(p, 0, 1006);
+    await evenement.reseau(p);
+    suite = [];
+    await avancer(p, 900); suite.push(await F.nb(p));
+    await avancer(p, 200); suite.push(await F.nb(p));       /* essai 1 */
+    await F.couper(p, 1, 1006);
+    await avancer(p, 2900); suite.push(await F.nb(p));
+    await avancer(p, 200); suite.push(await F.nb(p));       /* essai 2 */
+    await F.couper(p, 2, 1006);
+    await avancer(p, 7900); suite.push(await F.nb(p));
+    await avancer(p, 200); suite.push(await F.nb(p));       /* essai 3 */
+    var pendant = await panneau(p);
+    await F.couper(p, 3, 1006);
+    pan = await panneau(p);
+    await avancer(p, 60000); suite.push(await F.nb(p));
+    r.push({ ok: suite.join(',') === '1,2,2,3,3,4,4' && pendant.visible && pan.visible && /ne répond pas|perdue/i.test(pan.titre) && pan.boutons.indexOf('Réessayer') + pan.boutons.indexOf('Reprendre') > -2,
+      texte: 'L3-b retour du reseau, serveur injoignable : connexions ouvertes a 0,9 s / 1,1 s / +2,9 s / +3,1 s / +7,9 s / +8,1 s / une minute apres = ' + suite.join(',') +
+        ' (attendu 1,2,2,3,3,4,4) ; apres le troisieme echec : panneau « ' + pan.titre + ' », boutons ' + JSON.stringify(pan.boutons) });
+    await p.fermer();
+
+    /* c) un essai qui ne s'ouvre ni ne se ferme : le delai d'ouverture (10 s) compte comme un echec */
+    p = await salonHorloge({});
+    await F.couper(p, 0, 1006);
+    await evenement.visible(p);
+    await avancer(p, 1100); suite = [await F.nb(p)];
+    /* l'essai est ne a 1,0 s : son delai tombe a 11,0 s, l'essai suivant a 14,0 s */
+    await avancer(p, 12700); suite.push(await F.nb(p));       /* 13,8 s */
+    await avancer(p, 400); suite.push(await F.nb(p));         /* 14,2 s */
+    r.push({ ok: suite.join(',') === '2,2,3',
+      texte: 'L3-c essai reste sans ouverture : connexions a 1,1 s / 13,8 s / 14,2 s = ' + suite.join(',') + ' (attendu 2,2,3)' });
+    await p.fermer();
+
+    /* d) rien a reprendre : accueil sans salon, ou connexion bien ouverte */
+    p = await ouvrir({ fausse: true, horloge: true, init: INIT_CACHEE });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await F.ouvrir(p, 0);
+    await F.couper(p, 0, 1001);
+    await evenement.visible(p); await evenement.reseau(p);
+    await avancer(p, 15000); nb = await F.nb(p);
+    await p.fermer();
+    p = await salonHorloge({});
+    await evenement.visible(p); await evenement.reseau(p);
+    await avancer(p, 5000); var nb2 = await F.nb(p);
+    r.push({ ok: nb === 1 && nb2 === 1,
+      texte: 'L3-d rien a reprendre : sur l\'accueil sans salon, ' + nb + ' connexion(s) 15 s apres les evenements (attendu 1) ; salon et connexion ouverte, ' + nb2 + ' connexion(s) 5 s apres (attendu 1)' });
+    await p.fermer();
+
+    /* e) page cachee : le retour du reseau attend le retour de la page */
+    p = await salonHorloge({});
+    await F.couper(p, 0, 1006);
+    await evenement.cachee(p);
+    await evenement.reseau(p);
+    await avancer(p, 15000); suite = [await F.nb(p)];
+    await evenement.visible(p);
+    await avancer(p, 1100); suite.push(await F.nb(p));
+    r.push({ ok: suite.join(',') === '1,2',
+      texte: 'L3-e reseau revenu page cachee : ' + suite[0] + ' connexion(s) apres 15 s cachee (attendu 1), ' + suite[1] + ' une seconde apres le retour de la page (attendu 2)' });
+    await p.fermer();
+
+    /* f) le joueur renonce pendant la serie : plus aucun essai */
+    p = await salonHorloge({});
+    await F.couper(p, 0, 1006);
+    await evenement.visible(p);
+    await avancer(p, 1100);
+    await F.couper(p, 1, 1006);
+    var bouton = p.page.getByRole('button', { name: 'Revenir au jeu à deux' });
+    var clic = await bouton.click({ timeout: 1500 }).then(function () { return true; }, function () { return false; });
+    await avancer(p, 30000); nb = await F.nb(p); s = await sonde(p);
+    r.push({ ok: clic && nb === 2 && s.mode === 'duo',
+      texte: 'L3-f « Revenir au jeu à deux » pendant la serie : bouton ' + (clic ? 'present' : 'ABSENT') + ', mode ' + s.mode + ', ' + nb + ' connexion(s) 30 s plus tard (attendu 2)' });
+    await p.fermer();
+
+    /* g) reprise refusee pendant la serie (salon disparu) : on le dit, et on s'arrete la */
+    p = await salonHorloge({});
+    await F.couper(p, 0, 1006);
+    await evenement.visible(p);
+    await avancer(p, 1100);
+    await F.ouvrir(p, 1);
+    await F.recevoir(p, 1, { type: 'erreur', code: 'SALON_EXPIRE', message: 'Ce salon n’existe plus.' });
+    pan = await panneau(p);
+    await avancer(p, 30000); nb = await F.nb(p);
+    r.push({ ok: pan.visible && pan.titre === 'Jouer à distance' && /n’existe plus/.test(pan.texte) && nb === 2,
+      texte: 'L3-g reprise automatique refusee (salon disparu) : panneau « ' + pan.titre + ' » — « ' + pan.texte + ' », ' + nb + ' connexion(s) 30 s plus tard (attendu 2)' });
+    await p.fermer();
     return r;
   };
 

@@ -637,6 +637,10 @@
   /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
      retrouver si le serveur la refuse. Nul des que le joueur a la main. */
   var repriseDemarrage = null;
+  /* Reconnexion automatique : au retour de la page ou du reseau, trois essais
+     de reprise, attendus 1 s, 3 s puis 8 s. « essai » vaut 0 hors serie. */
+  var DELAIS_REPRISE = [1000, 3000, 8000];
+  var repriseAuto = { essai: 0, minuterie: null };
   var JEU = 'puissance4';         /* les codes de salon sont communs a tous les jeux */
   var salon = null;          /* { code, place, jeton } */
   var nomsLigne = { 1: 'Rouge', 2: 'Jaune' };
@@ -1318,6 +1322,40 @@
     if (gardeOuverture) { window.clearTimeout(gardeOuverture); gardeOuverture = null; }
   }
 
+  function arreterReprise() {
+    if (repriseAuto.minuterie) { window.clearTimeout(repriseAuto.minuterie); repriseAuto.minuterie = null; }
+    repriseAuto.essai = 0;
+  }
+
+  /* Programme l'essai suivant de la serie. Rend false quand les trois ont
+     echoue : l'appelant affiche alors le panneau habituel, et la suite
+     redevient un geste du joueur. */
+  function programmerReprise() {
+    if (repriseAuto.minuterie) { window.clearTimeout(repriseAuto.minuterie); repriseAuto.minuterie = null; }
+    if (repriseAuto.essai >= DELAIS_REPRISE.length) { repriseAuto.essai = 0; return false; }
+    var n = ++repriseAuto.essai;
+    ouvrirPanneau('Connexion perdue',
+      'Reconnexion automatique, essai ' + n + ' sur ' + DELAIS_REPRISE.length + '… Votre place est gardée.',
+      null, 'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+    repriseAuto.minuterie = window.setTimeout(function () {
+      repriseAuto.minuterie = null;
+      if (mode !== 'ligne' || !salon) { repriseAuto.essai = 0; return; }
+      reprendre();
+    }, DELAIS_REPRISE[n - 1]);
+    return true;
+  }
+
+  /* La page redevient visible, ou le reseau revient : si l'on tenait une place
+     et que la connexion est tombee, on la reprend sans attendre un clic. Sur
+     l'accueil, sans salon, il n'y a rien a reprendre. */
+  function lancerReprise() {
+    if (mode !== 'ligne' || repriseAuto.essai || document.hidden) return;
+    if (!salon || !salon.code || !salon.jeton) return;
+    if (ws && ws.readyState <= 1) return;         /* ouverte, ou en cours d'ouverture */
+    if (ws) fermerConnexion();                    /* fermee, mais pas encore signalee */
+    programmerReprise();
+  }
+
   /* Fermeture choisie. La socket est detachee AVANT d'etre fermee : aucun de
      ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
      drapeau global « fermetureVoulue » survivait a la socket qu'il visait et
@@ -1347,7 +1385,9 @@
       gardeOuverture = null;
       if (ws !== socket || ouvert) return;
       fermerConnexion();
-      if (mode === 'ligne') panneauInjoignable();
+      if (mode !== 'ligne') return;
+      if (repriseAuto.essai && programmerReprise()) return;
+      panneauInjoignable();
     }, DELAI_OUVERTURE);
 
     socket.onopen = function () {
@@ -1369,11 +1409,14 @@
       ws = null; intention = null; demandeEnCours = false; dansSalon = false;
       annulerGarde();
       if (mode !== 'ligne') return;
-      if (!ouvert) { panneauInjoignable(); return; }
       var code = ev && ev.code;
+      /* Essai de reconnexion automatique manque : on passe au suivant. */
+      if (repriseAuto.essai && code !== 1008 && programmerReprise()) return;
+      if (!ouvert) { panneauInjoignable(); return; }
       /* 1008 : le serveur a coupe apres trop de codes refuses. On le dit, et on
          ne rouvre rien de soi-meme : la prochaine connexion sera un geste du joueur. */
       if (code === 1008) {
+        arreterReprise();
         salon = null;
         accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
         return;
@@ -1434,6 +1477,7 @@
   function recevoir(m) {
     if (m.type === 'erreur') {
       demandeEnCours = false;
+      arreterReprise();           /* le serveur repond : la suite se lit a l'ecran */
       /* Message parti pour une manche deja close : l'etat recu fait foi, il n'y
          a rien a signaler au joueur. */
       if (m.code === 'PERIME') return;
@@ -1468,6 +1512,7 @@
       salon = { code: m.code, place: m.place, jeton: m.jeton };
       dansSalon = true; demandeEnCours = false;
       repriseDemarrage = null;
+      arreterReprise();
       memoriserSalon();
       return;
     }
@@ -1631,6 +1676,7 @@
   }
 
   function quitterSalon() {
+    arreterReprise();
     envoyer({ type: 'quitter' });
     salon = null;
     memoriserSalon();
@@ -1674,6 +1720,7 @@
                  comme tout changement de mode ; sinon le score local revient. */
   function revenirAuLocal(versMode, oublier, aZero) {
     repriseDemarrage = null;
+    arreterReprise();
     fermerConnexion();
     salon = null; mancheSalon = 0;
     if (oublier) memoriserSalon();
@@ -1889,8 +1936,9 @@
 
   window.addEventListener('beforeunload', save);
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); }
+    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); lancerReprise(); }
   });
+  window.addEventListener('online', lancerReprise);
 })();
 </script>
 <!--ARTIFACT-END-->

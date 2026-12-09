@@ -33,3 +33,17 @@ apres  ok    L2-e … panneau « Le serveur de jeu ne répond pas », boutons ["
 ```
 
 Banc existant : `ligne.js` appelle maintenant `../morpion/banc-ligne.js` (copie de `outils/banc-ligne.js`, essai b-4 adapté à L2).
+
+## L3 — reproduit, corrigé
+
+```
+avant  ECHEC L3-a connexion perdue puis page de nouveau visible : 1 connexion(s) a 0,9 s, 1 a 1,1 s (attendu 1 puis 2) ; messages de la reprise : [] ; ensuite panneau ouvert (« Connexion perdue »), 1 connexion(s) 30 s plus tard (attendu 2)
+avant  ECHEC L3-b … = 1,1,1,1,1,1,1 (attendu 1,2,2,3,3,4,4) ; apres le troisieme echec : panneau « Connexion perdue », boutons ["Reprendre"]
+avant  ECHEC L3-c … = 1,1,1 (attendu 2,2,3)
+avant  ok    L3-d rien a reprendre …
+avant  ECHEC L3-e, L3-f, L3-g (aucune connexion rouverte)
+apres  ok    L3-a … 1 connexion(s) a 0,9 s, 2 a 1,1 s ; messages de la reprise : ["reprendre"] ; ensuite panneau ferme, 2 connexion(s) 30 s plus tard
+apres  ok    L3-b … = 1,2,2,3,3,4,4 ; apres le troisieme echec : panneau « Le serveur de jeu ne répond pas », boutons ["Réessayer","Revenir au jeu à deux"]
+apres  ok    L3-c … = 2,2,3
+apres  ok    L3-d, L3-e, L3-f, L3-g
+```
