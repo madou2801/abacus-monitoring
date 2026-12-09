@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Taquin : remettez les tuiles dans l'ordre en les faisant glisser dans la case vide. Trois tailles, du carré de huit au carré de vingt-quatre.">
+<meta name="theme-color" content="#5A3B22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Taquin</title>
+<meta name="claude:search" content="Taquin, le casse-tête des tuiles coulissantes, aussi appelé jeu du quinze ou pousse-pousse. On fait glisser des tuiles numérotées dans la case vide pour les remettre dans l'ordre. Trois tailles : 3 × 3, 4 × 4 et 5 × 5, avec compteur de coups, chronomètre et records. Tuiles de buis clair dans un plateau de noyer.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+  /* Un plateau de noyer vu de dessus, les tuiles de buis posées dedans ; le
+     tableau de bord se range à droite, ou dessous sur un téléphone. */
+  :root {
+    --fond:        #E6E2DA;
+    --fond-creux:  #D5CFC4;
+    --panneau:     #F4F1EB;
+    --trait:       #CBC3B6;
+    --encre:       #211B15;
+    --encre-douce: #5F564B;
+    --encre-pale:  #8D8376;
+
+    /* Le plateau et les tuiles sont des objets : ils gardent leur bois. */
+    --noyer-haut:  #7A5233;
+    --noyer:       #5A3B22;
+    --noyer-bas:   #3C2715;
+    --fond-bac:    #2B1B0E;
+    --buis-haut:   #F1DFB6;
+    --buis:        #E2C88E;
+    --buis-bas:    #C4A565;
+    --chiffre:     #3A2713;
+    --en-place:    #2F7D5E;
+
+    --accent:      #9C6B1E;
+    --accent-ink:  #7A5213;
+    --vert:        #2F7D5E;
+
+    --ombre:       0 1px 2px rgba(33,27,21,.06), 0 8px 28px -12px rgba(33,27,21,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #171411;
+      --fond-creux:  #0F0D0B;
+      --panneau:     #221E1A;
+      --trait:       #383129;
+      --encre:       #ECE6DD;
+      --encre-douce: #A99F92;
+      --encre-pale:  #766D62;
+      --accent:      #D9A94E;
+      --accent-ink:  #E8C177;
+      --vert:        #58B189;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #171411;
+    --fond-creux:  #0F0D0B;
+    --panneau:     #221E1A;
+    --trait:       #383129;
+    --encre:       #ECE6DD;
+    --encre-douce: #A99F92;
+    --encre-pale:  #766D62;
+    --accent:      #D9A94E;
+    --accent-ink:  #E8C177;
+    --vert:        #58B189;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 980px;
+    margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+
+  h1 {
+    font-family: var(--display); font-optical-sizing: auto; font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em; line-height: 1; margin: 0;
+  }
+  .sourcil {
+    font-size: .72rem; font-weight: 600; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--encre-pale);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span {
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem;
+  }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+  }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  .etabli {
+    display: grid; gap: calc(var(--pas) * 1.1);
+    grid-template-columns: 1fr; align-items: start; flex: 1; align-content: start;
+  }
+  @media (min-width: 820px) {
+    .etabli { grid-template-columns: minmax(0, 1fr) 244px; align-items: center; }
+  }
+
+  /* ---------- Le plateau ---------- */
+  .plateau {
+    width: 100%; max-width: min(100%, 66dvh); margin-inline: auto;
+    aspect-ratio: 1;
+    padding: 4.2%;
+    border-radius: 18px;
+    background: linear-gradient(155deg, var(--noyer-haut), var(--noyer) 55%, var(--noyer-bas));
+    box-shadow: var(--ombre), inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  .bac {
+    position: relative; width: 100%; height: 100%;
+    border-radius: 9px;
+    background: var(--fond-bac);
+    box-shadow: inset 0 3px 10px rgba(0,0,0,.6);
+    touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  .tuile {
+    appearance: none; border: 0; margin: 0; padding: 0;
+    position: absolute; left: 0; top: 0;
+    font-family: var(--display); font-weight: 700;
+    color: var(--chiffre);
+    cursor: pointer;
+    background: transparent;
+    transition: transform .14s cubic-bezier(.3,.7,.4,1);
+    font-variant-numeric: tabular-nums;
+  }
+  .tuile span {
+    position: absolute; inset: 3.2%;
+    display: grid; place-items: center;
+    border-radius: 13%;
+    background: linear-gradient(160deg, var(--buis-haut), var(--buis) 55%, var(--buis-bas));
+    box-shadow: 0 2px 0 rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .tuile[data-juste="true"] span { box-shadow: 0 2px 0 rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.5), inset 0 -3px 0 var(--en-place); }
+  .tuile:focus-visible { outline: none; }
+  .tuile:focus-visible span { outline: 3px solid #fff; outline-offset: -3px; }
+  .tuile[data-fixe="true"] { cursor: default; }
+  @media (prefers-reduced-motion: reduce) { .tuile { transition-duration: .01ms; } }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: flex; flex-direction: column; gap: calc(var(--pas) * .9); }
+
+  .compteurs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .compteurs div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .compteurs dt {
+    font-size: .64rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem;
+  }
+  .compteurs dd {
+    margin: 0; font-family: var(--display); font-weight: 700;
+    font-size: 1.5rem; line-height: 1.05; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .compteurs .record dd { font-size: 1.05rem; color: var(--encre-douce); padding-top: .2rem; }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; color: var(--vert); }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+
+  .commandes { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+  @media (min-width: 820px) { .commandes { grid-template-columns: 1fr; } }
+
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    padding: .62rem .8rem; border-radius: 11px;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre);
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 62ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+  }
+</style>
+
+<div class="coque">
+  <header>
+    <div class="marque">
+      <h1>Taquin</h1>
+      <span class="sourcil" id="libelleTaille">4 &times; 4 &middot; quinze tuiles</span>
+    </div>
+    <label class="champ">
+      <span>Taille</span>
+      <select id="selTaille">
+        <option value="3">3 &times; 3 &mdash; huit tuiles</option>
+        <option value="4" selected>4 &times; 4 &mdash; quinze tuiles</option>
+        <option value="5">5 &times; 5 &mdash; vingt-quatre tuiles</option>
+      </select>
+    </label>
+  </header>
+
+  <div class="etabli">
+    <div class="plateau">
+      <div class="bac" id="bac" role="application"
+           aria-label="Plateau de taquin. Fl&egrave;ches pour pousser une tuile vers la case vide, ou touchez une tuile de la m&ecirc;me rang&eacute;e que le vide."></div>
+    </div>
+
+    <div class="rail">
+      <dl class="compteurs">
+        <div><dt>Coups</dt><dd id="nbCoups">0</dd></div>
+        <div><dt>Temps</dt><dd id="chrono">0:00</dd></div>
+        <div class="record"><dt>Record coups</dt><dd id="recCoups">&mdash;</dd></div>
+        <div class="record"><dt>Record temps</dt><dd id="recTemps">&mdash;</dd></div>
+      </dl>
+
+      <div class="verdict" id="verdict" data-montre="false" role="status">
+        <h2 id="verdictTitre"></h2>
+        <p id="verdictTexte"></p>
+      </div>
+
+      <div class="commandes">
+        <button class="btn" id="btnAnnuler" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11a5 5 0 0 1 0 10H8"/><path d="M7 4 3 8l4 4"/></svg>
+          Annuler
+        </button>
+        <button class="btn" id="btnMelanger" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+          M&eacute;langer
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Les tuiles sont m&eacute;lang&eacute;es dans leur plateau, o&ugrave; il manque une case. Faites-les glisser dans le vide, une rang&eacute;e &agrave; la fois, jusqu'&agrave; les remettre <strong>dans l'ordre, de gauche &agrave; droite et de haut en bas</strong>, la case vide en bas &agrave; droite.</p>
+      <ul>
+        <li><strong>Touchez une tuile</strong> de la m&ecirc;me rang&eacute;e ou de la m&ecirc;me colonne que le vide&nbsp;: elle glisse, et pousse devant elle toutes celles qui la s&eacute;parent du vide. Chaque tuile d&eacute;plac&eacute;e compte pour un coup.</li>
+        <li><strong>Le m&eacute;lange est toujours r&eacute;soluble.</strong> La moiti&eacute; des dispositions possibles d'un taquin ne peuvent jamais &ecirc;tre remises en ordre&nbsp;; celles-l&agrave; sont &eacute;cart&eacute;es.</li>
+        <li>Un liser&eacute; vert marque les tuiles d&eacute;j&agrave; &agrave; leur place. Le chronom&egrave;tre part au premier coup.</li>
+        <li>Les records sont gard&eacute;s par taille, en coups et en temps.</li>
+      </ul>
+      <p><strong>Au clavier&nbsp;:</strong> les <kbd>fl&egrave;ches</kbd> poussent la tuile voisine vers le vide, <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE = 'taquin.v1';
+  var TAILLES = {
+    '3': { n: 3, libelle: '3 × 3 · huit tuiles' },
+    '4': { n: 4, libelle: '4 × 4 · quinze tuiles' },
+    '5': { n: 5, libelle: '5 × 5 · vingt-quatre tuiles' }
+  };
+
+  var cle = '4', N = 4;
+  var cases = [];             /* cases[position] = numéro de tuile, 0 = le vide */
+  var historique = [];        /* positions du vide, pour annuler */
+  var coups = 0, secondes = 0, debut = 0, minuteur = null;
+  var resolu = false;
+  var records = {};           /* par taille : { coups, temps } */
+  var noeuds = {};            /* numéro de tuile -> bouton */
+
+  var $ = function (id) { return document.getElementById(id); };
+  var bac = $('bac');
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function sienne(table, c) { return typeof c === 'string' && Object.prototype.hasOwnProperty.call(table, c); }
+
+  /* ---------------- Moteur ---------------- */
+
+  function lig(p) { return Math.floor(p / N); }
+  function col(p) { return p % N; }
+  function vide() { return cases.indexOf(0); }
+
+  function estResolu(c) {
+    for (var i = 0; i < c.length - 1; i++) if (c[i] !== i + 1) return false;
+    return c[c.length - 1] === 0;
+  }
+
+  /* Une disposition sur deux est insoluble. La règle : sur une largeur
+     impaire, le nombre d'inversions doit être pair ; sur une largeur paire,
+     inversions + rangée du vide comptée depuis le bas doit être impair. */
+  function resoluble(c, n) {
+    var inv = 0, i, k;
+    for (i = 0; i < c.length; i++) {
+      if (!c[i]) continue;
+      for (k = i + 1; k < c.length; k++) if (c[k] && c[k] < c[i]) inv++;
+    }
+    if (n % 2 === 1) return inv % 2 === 0;
+    var rangDepuisBas = n - Math.floor(c.indexOf(0) / n);
+    return (inv + rangDepuisBas) % 2 === 1;
+  }
+
+  function melange(n) {
+    var c, i, j, t, garde = 0;
+    do {
+      c = [];
+      for (i = 0; i < n * n; i++) c.push(i);
+      for (i = c.length - 1; i > 0; i--) {
+        j = (Math.random() * (i + 1)) | 0;
+        t = c[i]; c[i] = c[j]; c[j] = t;
+      }
+      if (!resoluble(c, n)) {
+        /* échanger deux tuiles (jamais le vide) inverse la parité */
+        var a = c[0] === 0 ? 1 : 0;
+        var b = c[a + 1] === 0 ? a + 2 : a + 1;
+        t = c[a]; c[a] = c[b]; c[b] = t;
+      }
+    } while (estResolu(c) && garde++ < 20);
+    return c;
+  }
+
+  /* Fait glisser vers le vide la tuile en position p et celles qui la séparent
+     du vide. Renvoie le nombre de tuiles déplacées, 0 si le coup est illégal. */
+  function pousser(p) {
+    var v = vide();
+    if (p === v) return 0;
+    var pas = 0;
+    if (lig(p) === lig(v)) pas = p < v ? 1 : -1;
+    else if (col(p) === col(v)) pas = p < v ? N : -N;
+    else return 0;
+    var n = 0, q = v;
+    while (q !== p) {
+      cases[q] = cases[q - pas];
+      q -= pas;
+      n++;
+    }
+    cases[p] = 0;
+    return n;
+  }
+
+  /* ---------------- Rendu ---------------- */
+
+  function construire() {
+    bac.textContent = '';
+    noeuds = {};
+    var cote = 100 / N;
+    for (var t = 1; t < N * N; t++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tuile';
+      b.style.width = cote + '%';
+      b.style.height = cote + '%';
+      b.style.fontSize = 'calc(' + (N === 3 ? 9.5 : N === 4 ? 7.2 : 5.6) + ' * min(1vw, 0.66dvh))';
+      b.setAttribute('data-tuile', t);
+      var s = document.createElement('span');
+      s.textContent = String(t);
+      b.appendChild(s);
+      bac.appendChild(b);
+      noeuds[t] = b;
+    }
+  }
+
+  function peindre() {
+    var v = vide();
+    for (var p = 0; p < cases.length; p++) {
+      var t = cases[p];
+      if (!t) continue;
+      var b = noeuds[t];
+      b.style.transform = 'translate(' + (col(p) * 100) + '%,' + (lig(p) * 100) + '%)';
+      var juste = t === p + 1;
+      var mobile = !resolu && (lig(p) === lig(v) || col(p) === col(v));
+      b.setAttribute('data-juste', juste ? 'true' : 'false');
+      b.setAttribute('data-fixe', mobile ? 'false' : 'true');
+      b.setAttribute('data-pos', p);
+      b.setAttribute('aria-label', 'Tuile ' + t + ', rangée ' + (lig(p) + 1) + ', colonne ' + (col(p) + 1) +
+        (juste ? ', à sa place' : '') + (mobile ? ', peut glisser' : ''));
+    }
+    $('nbCoups').textContent = coups;
+    $('chrono').textContent = duree(secondes);
+    $('btnAnnuler').disabled = !historique.length || resolu;
+    $('libelleTaille').textContent = TAILLES[cle].libelle;
+    var r = records[cle];
+    $('recCoups').textContent = r && r.coups ? r.coups : '—';
+    $('recTemps').textContent = r && r.temps ? duree(r.temps) : '—';
+  }
+
+  function duree(s) {
+    var m = Math.floor(s / 60), r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  /* ---------------- Chronomètre ---------------- */
+
+  /* On mesure sur l'horloge, pas en comptant des tics : un onglet ralenti
+     compterait moins de secondes qu'il ne s'en est écoulé. */
+  function lancerChrono() {
+    if (minuteur) return;
+    debut = Date.now() - secondes * 1000;
+    minuteur = window.setInterval(function () {
+      secondes = Math.floor((Date.now() - debut) / 1000);
+      $('chrono').textContent = duree(secondes);
+    }, 250);
+  }
+
+  function arreterChrono() {
+    if (minuteur) { window.clearInterval(minuteur); minuteur = null; }
+  }
+
+  /* ---------------- Déroulement ---------------- */
+
+  function nouvellePartie() {
+    N = TAILLES[cle].n;
+    cases = melange(N);
+    historique = [];
+    coups = 0; secondes = 0; resolu = false;
+    arreterChrono();
+    $('verdict').setAttribute('data-montre', 'false');
+    construire();
+    peindre();
+    sauver();
+  }
+
+  function jouer(p) {
+    if (resolu) return;
+    var avant = vide();
+    var n = pousser(p);
+    if (!n) { annoncer('Cette tuile ne peut pas glisser.'); return; }
+    historique.push({ vide: avant, n: n });
+    coups += n;
+    lancerChrono();
+    vibrer(8);
+
+    if (estResolu(cases)) {
+      resolu = true;
+      arreterChrono();
+      secondes = Math.floor((Date.now() - debut) / 1000);
+      var r = records[cle] || {};
+      var mieuxCoups = !r.coups || coups < r.coups;
+      var mieuxTemps = !r.temps || secondes < r.temps;
+      if (mieuxCoups) r.coups = coups;
+      if (mieuxTemps) r.temps = secondes;
+      records[cle] = r;
+      $('verdictTitre').textContent = 'Tout est en ordre';
+      $('verdictTexte').textContent = coups + ' coups en ' + duree(secondes) + '.' +
+        (mieuxCoups && mieuxTemps ? ' Deux records battus.'
+          : mieuxCoups ? ' Record de coups battu.'
+          : mieuxTemps ? ' Record de temps battu.' : '');
+      $('verdict').setAttribute('data-montre', 'true');
+      annoncer('Résolu en ' + coups + ' coups.');
+      vibrer([30, 50, 90]);
+    }
+    peindre();
+    sauver();
+  }
+
+  function annuler() {
+    if (!historique.length || resolu) return;
+    var h = historique.pop();
+    /* Défaire un glissement, c'est pousser depuis l'ancienne place du vide. */
+    pousser(h.vide);
+    coups = Math.max(0, coups - h.n);
+    peindre();
+    sauver();
+    annoncer('Coup annulé.');
+  }
+
+  /* ---------------- Sauvegarde ---------------- */
+
+  function sauver() {
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({
+        taille: cle, cases: cases, coups: coups, secondes: secondes, records: records
+      }));
+    } catch (e) {}
+  }
+
+  function entier(v, max) {
+    return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.floor(v) : 0;
+  }
+
+  /* Une partie sauvegardée n'est reprise que si elle est une vraie disposition
+     résoluble de la bonne taille : sinon on repart d'un mélange neuf. */
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return false; }
+    if (!brut) return false;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return false; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+
+    if (d.records && typeof d.records === 'object' && !Array.isArray(d.records)) {
+      for (var k in TAILLES) {
+        if (!sienne(TAILLES, k)) continue;
+        var r = sienne(d.records, k) ? d.records[k] : null;
+        if (r && typeof r === 'object') {
+          records[k] = { coups: entier(r.coups, 1e6), temps: entier(r.temps, 1e6) };
+        }
+      }
+    }
+    if (!sienne(TAILLES, d.taille)) return false;
+    cle = d.taille;
+    N = TAILLES[cle].n;
+
+    if (!Array.isArray(d.cases) || d.cases.length !== N * N) return false;
+    var vus = {}, i;
+    for (i = 0; i < d.cases.length; i++) {
+      var v = d.cases[i];
+      if (typeof v !== 'number' || v !== Math.floor(v) || v < 0 || v >= N * N || vus[v]) return false;
+      vus[v] = true;
+    }
+    if (!resoluble(d.cases, N) || estResolu(d.cases)) return false;
+    cases = d.cases.slice();
+    coups = entier(d.coups, 1e6);
+    secondes = entier(d.secondes, 1e6);
+    historique = [];
+    resolu = false;
+    return true;
+  }
+
+  /* ---------------- Interactions ---------------- */
+
+  bac.addEventListener('click', function (e) {
+    var n = e.target;
+    while (n && n !== bac) {
+      if (n.hasAttribute && n.hasAttribute('data-pos')) { jouer(+n.getAttribute('data-pos')); return; }
+      n = n.parentNode;
+    }
+  });
+
+  /* La flèche pousse la tuile voisine DANS le sens de la flèche : flèche
+     gauche fait glisser vers la gauche la tuile située à droite du vide. */
+  document.addEventListener('keydown', function (e) {
+    var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (ou === 'input' || ou === 'textarea' || ou === 'select') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annuler(); return; }
+    var v = vide(), cible = -1;
+    if (e.key === 'ArrowLeft' && col(v) < N - 1) cible = v + 1;
+    else if (e.key === 'ArrowRight' && col(v) > 0) cible = v - 1;
+    else if (e.key === 'ArrowUp' && lig(v) < N - 1) cible = v + N;
+    else if (e.key === 'ArrowDown' && lig(v) > 0) cible = v - N;
+    else return;
+    e.preventDefault();
+    if (cible >= 0) jouer(cible);
+  });
+
+  $('btnAnnuler').addEventListener('click', annuler);
+  $('btnMelanger').addEventListener('click', function () { nouvellePartie(); annoncer('Tuiles mélangées.'); });
+  $('selTaille').addEventListener('change', function () {
+    if (!sienne(TAILLES, this.value)) return;
+    cle = this.value;
+    nouvellePartie();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { arreterChrono(); sauver(); }
+    else if (coups > 0 && !resolu) lancerChrono();
+  });
+  window.addEventListener('beforeunload', sauver);
+
+  /* ---------------- Démarrage ---------------- */
+
+  if (charger()) {
+    $('selTaille').value = cle;
+    construire();
+    peindre();
+  } else {
+    $('selTaille').value = cle;
+    nouvellePartie();
+  }
+
+  /* exposé pour les essais automatisés */
+  window.__taquin = {
+    etat: function () { return { n: N, cases: cases.slice(), coups: coups, secondes: secondes, resolu: resolu, records: JSON.parse(JSON.stringify(records)) }; },
+    resoluble: resoluble,
+    estResolu: estResolu,
+    melange: melange,
+    jouer: jouer,
+    annuler: annuler,
+    poser: function (c) { cases = c.slice(); historique = []; coups = 0; resolu = false; $('verdict').setAttribute('data-montre', 'false'); peindre(); }
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>

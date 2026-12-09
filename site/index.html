@@ -434,6 +434,16 @@
       joueurs: '1 ou 2 joueurs',
       duree: '5 à 15 min',
       etiquettes: ['solo', 'duo', 'ligne']
+    },
+    {
+      cle: 'taquin',
+      nom: 'Taquin',
+      accroche: 'Des tuiles de buis dans un plateau de noyer, et une case vide pour les faire glisser. Le carré de quinze, mais aussi celui de huit et de vingt-quatre.',
+      dossier: 'taquin',
+      publie: 'https://claude.ai/artifact/HxS1GQne1ujrYffHoa2psk',
+      joueurs: '1 joueur',
+      duree: '2 à 10 min',
+      etiquettes: ['solo', 'court']
     }
   ];
 
@@ -441,8 +451,7 @@
     { nom: 'Dames', note: 'le damier à 100 cases' },
     { nom: 'Awalé', note: 'les douze cases et les graines' },
     { nom: 'Memory', note: 'les paires retournées' },
-    { nom: 'Mots mêlés', note: 'grilles en français' },
-    { nom: 'Taquin', note: 'le carré de quinze' }
+    { nom: 'Mots mêlés', note: 'grilles en français' }
   ];
 
   /* ====================================================================
@@ -594,12 +603,32 @@
       '</svg>';
   }
 
+  function vignetteTaquin() {
+    var ordre = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 11, 13, 14, 0, 12], tuiles = '';
+    for (var p = 0; p < 16; p++) {
+      if (!ordre[p]) continue;
+      var x = 86 + (p % 4) * 58, y = 36 + Math.floor(p / 4) * 58;
+      tuiles += '<rect x="' + x + '" y="' + y + '" width="54" height="54" rx="8" fill="url(#buisT)"/>' +
+        '<text x="' + (x + 27) + '" y="' + (y + 36) + '" text-anchor="middle" font-size="24" font-weight="700" fill="#3A2713" font-family="Bricolage Grotesque, Archivo, sans-serif">' + ordre[p] + '</text>';
+    }
+    return '<svg class="vitrine" viewBox="0 0 400 300" role="img" aria-label="Un taquin de quinze tuiles presque remis en ordre">' +
+      '<defs>' +
+      '<linearGradient id="noyerT" x1="0" y1="0" x2=".5" y2="1"><stop offset="0%" stop-color="#7A5233"/><stop offset="55%" stop-color="#5A3B22"/><stop offset="100%" stop-color="#3C2715"/></linearGradient>' +
+      '<linearGradient id="buisT" x1="0" y1="0" x2=".5" y2="1"><stop offset="0%" stop-color="#F1DFB6"/><stop offset="55%" stop-color="#E2C88E"/><stop offset="100%" stop-color="#C4A565"/></linearGradient>' +
+      '</defs>' +
+      '<rect width="400" height="300" fill="#D5CFC4"/>' +
+      '<rect x="68" y="18" width="264" height="264" rx="16" fill="url(#noyerT)"/>' +
+      '<rect x="82" y="32" width="236" height="236" rx="7" fill="#2B1B0E"/>' + tuiles +
+      '</svg>';
+  }
+
   var VIGNETTES = {
     solitaire: vignetteSolitaire,
     puissance4: vignettePuissance4,
     morpion: vignetteMorpion,
     taupes: vignetteTaupes,
-    bataille: vignetteBataille
+    bataille: vignetteBataille,
+    taquin: vignetteTaquin
   };
 
   var NOMS_ETIQUETTES = { solo: 'Seul', duo: 'À deux', ligne: 'En ligne' };
