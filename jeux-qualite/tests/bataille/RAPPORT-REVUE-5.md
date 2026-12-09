@@ -57,3 +57,21 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   redessine pas non plus.
 - **Après** : B5a à B5i passent : aucune coque ni libellé de navire pendant les trois écrans de passage, flotte
   retrouvée après le clic, et la mer se redessine si l'on change de mode pendant un passage.
+
+## L1 — quitter le mode en ligne par le sélecteur n'envoie pas `quitter`
+
+- **Tel qu'énoncé : non reproduit.** Sur le code d'origine (`8f64860`, servi à part), connexion ouverte : le sélecteur
+  envoyait déjà `quitter` (L1a : 1 message), le serveur comptait un joueur de moins (L1b), l'adversaire recevait
+  l'état sans adversaire (L1c) ou le forfait (L1f). L1a à L1f passaient avant toute modification.
+- **Variante reproduite (exécutée, origine et code courant)** : connexion coupée (panneau « Connexion perdue »), puis
+  sortie par le sélecteur ou par « Remettre à zéro » : rien ne part, la place reste prise.
+  `ECHEC L1g … le serveur compte un joueur de moins : 53 → 53`, `ECHEC L1h la place est libre pour un autre joueur :
+  « Ce salon est complet. »`, `ECHEC L1j … 55 → 55`.
+- **Changement** : `libererPlace()`. Connexion ouverte : `quitter` part comme avant. Sinon, si une place est
+  mémorisée, une connexion jetable envoie `reprendre` puis `quitter` et se ferme (délai maximal `DELAI_OUVERTURE`) ;
+  elle n'a aucun rappel vers le jeu. Appelée par le sélecteur, `quitterSalon` et `revenirAuLocal(true)`.
+- **Après** : L1a à L1k passent.
+- **Reste** : sans réseau du tout, la place ne peut pas être rendue ; le serveur la garde jusqu'à l'expiration du salon.
+- **Relevé au passage (serveur, hors de ma part, non touché)** : `jeux-serveur/serveur.js` n'écoute pas l'événement
+  `end` des sockets. Une connexion fermée par un simple FIN, sans trame de fermeture WebSocket, reste « présente »
+  jusqu'au passage de la sonde de vie (25 à 50 s). Observé avec le relais du banc avant qu'il ne coupe par RST.

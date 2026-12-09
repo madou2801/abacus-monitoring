@@ -1459,6 +1459,7 @@
      intention avec elle) et l'on revient à la machine.
        oublier : la place mémorisée dans le salon est abandonnée. */
   function revenirAuLocal(oublier) {
+    if (oublier) libererPlace();
     fermerConnexion();
     salon = null;
     if (oublier) memoriserSalon();
@@ -1494,8 +1495,40 @@
     }
   }
 
+  /* Rend la place au serveur. Connexion ouverte : « quitter » part tout de
+     suite. Connexion coupée (panneau « Connexion perdue », reprise en cours) :
+     rien ne pouvait partir, la place restait prise, l'adversaire attendait un
+     joueur qui ne reviendrait pas et le salon se disait complet. Une connexion
+     jetable reprend alors la place le temps de la rendre ; elle n'a aucun
+     rappel vers le jeu et se ferme seule. */
+  function libererPlace() {
+    if (ws && ws.readyState === 1 && dansSalon) { envoyer({ type: 'quitter' }); return; }
+    var garde = salon || salonMemorise();
+    if (!garde || !garde.code || !garde.jeton) return;
+    var s, clos = false, delai = null;
+    try { s = new WebSocket(adresseWs()); } catch (e) { return; }
+    function clore() {
+      if (clos) return;
+      clos = true;
+      window.clearTimeout(delai);
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+    delai = window.setTimeout(clore, DELAI_OUVERTURE);
+    s.onopen = function () {
+      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton }));
+      s.send(JSON.stringify({ type: 'quitter' }));
+    };
+    s.onmessage = function (ev) {
+      var m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === 'parti' || m.type === 'erreur') clore();
+    };
+    s.onerror = s.onclose = clore;
+  }
+
   function quitterSalon() {
-    envoyer({ type: 'quitter' });
+    libererPlace();
     salon = null;
     memoriserSalon();
     fermerConnexion();
@@ -1864,7 +1897,7 @@
     var avant = mode;
     mode = this.value;
     if (avant === 'ligne' && mode !== 'ligne') {
-      if (salon) envoyer({ type: 'quitter' });
+      libererPlace();
       fermerConnexion();
       salon = null; memoriserSalon();
       fermerPanneau();

@@ -89,7 +89,9 @@ function relais(portEcoute, portCible) {
     });
     serveur.listen(portEcoute, '127.0.0.1', () => resolve({
       port: portEcoute,
-      couper: () => { for (const p of [...paires]) { p.client.destroy(); p.amont.destroy(); } },
+      /* Côté serveur, la coupure est franche (RST) : un simple FIN laisse la
+         connexion « ouverte » pour lui jusqu'au passage de sa sonde de vie. */
+      couper: () => { for (const p of [...paires]) { p.client.destroy(); p.amont.resetAndDestroy(); } },
       refuser: (v) => { refus = !!v; },
       geler: () => { for (const p of paires) p.gele = true; },
       ouvertes: () => paires.size,
