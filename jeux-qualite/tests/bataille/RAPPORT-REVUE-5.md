@@ -37,3 +37,13 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Changement** : `caseSous` rend −1 quand l'élément sous le pointeur n'appartient pas à la grille du geste
   (`svg.contains`).
 - **Après** : B3b passe ; B3c vérifie que le glissement à l'intérieur de la mer adverse corrige toujours la visée.
+
+## B4 — la touche R pivote deux fois
+
+- **Avant (exécuté, constat seulement « lu »)** : R sur une case de sa grille : `ECHEC B4a … Horizontal → Horizontal`
+  (deux pivots : celui de la grille, puis celui du document).
+- **Changement** : `if (e.defaultPrevented) return;` en tête du gestionnaire global ; le gestionnaire de la grille
+  faisait déjà `preventDefault`.
+- **Après** : B4a à B4d passent.
+- **Reste (non traité, hors constat)** : après R, la grille est redessinée et la case perd le focus clavier ; le R
+  suivant passe alors par le gestionnaire du document.

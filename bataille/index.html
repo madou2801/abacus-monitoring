@@ -1892,7 +1892,9 @@
   });
 
   document.addEventListener('keydown', function (e) {
-    var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    /* Déjà traitée par la grille (qui a pivoté) : sans cela R pivotait deux fois. */
+    if (e.defaultPrevented) return;
+    var ou =e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
     if (ou === 'input' || ou === 'textarea' || ou === 'select' ||
         (e.target && e.target.isContentEditable)) return;
     if ((e.key === 'r' || e.key === 'R') && phase === 'placement') { pivoter(); }
