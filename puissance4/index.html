@@ -1774,7 +1774,13 @@
 
   $('modeSel').addEventListener('change', function () {
     var avant = mode;
-    if (avant === 'ligne' && this.value !== 'ligne') { revenirAuLocal(this.value, true, true); return; }
+    if (avant === 'ligne' && this.value !== 'ligne') {
+      /* Sans « quitter », le serveur gardait la place : l'adversaire restait
+         devant « En attente », et personne ne pouvait reprendre le salon. */
+      envoyer({ type: 'quitter' });
+      revenirAuLocal(this.value, true, true);
+      return;
+    }
     mode = this.value;
     $('levelField').hidden = mode !== 'ia';
     syncLigne();

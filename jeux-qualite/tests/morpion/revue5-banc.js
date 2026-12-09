@@ -1,0 +1,346 @@
+/* Banc de la revue 5, commun au morpion et au Puissance 4 (les deux pages sont
+ * jumelles : memes noms de variables, meme partie a distance).
+ *
+ *   node jeux-qualite/tests/morpion/revue5.js              tous les constats
+ *   node jeux-qualite/tests/morpion/revue5.js L1 E2        seulement ceux-la
+ *   node jeux-qualite/tests/puissance4/revue5.js           idem pour le Puissance 4
+ *
+ * Constats couverts : L1 a L8 (tenue du jeu en ligne sur mobile), E1, E2, E6
+ * (ecrans). Chaque essai imprime « ok ... » ou « ECHEC ... » ; le banc sort
+ * avec le code 1 s'il y a un echec.
+ *
+ * Le banc lance sa propre instance du serveur de jeu (port BANC_PORT, 3871 par
+ * defaut) et sa propre facade, qui sert une copie EN MEMOIRE de la page avec
+ * une sonde de lecture greffee (window.__r5). Le fichier du jeu n'est jamais
+ * ecrit. Ce fichier vit dans le dossier du morpion ; le Puissance 4 l'appelle
+ * par son propre revue5.js.
+ */
+'use strict';
+var path = require('path');
+var http = require('http');
+var net = require('net');
+var chromium = require('playwright').chromium;
+var o = require(path.resolve(__dirname, '..', 'outils', 'page-grille.js'));
+var wsBrut = require(path.resolve(__dirname, '..', 'outils', 'ws.js'));
+
+var pause = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+
+/* Attend qu'une lecture rende une valeur vraie ; rend la derniere valeur lue.
+   L'attente se fait cote Node : elle ne depend pas de l'horloge de la page,
+   que certains essais figent. */
+async function jusqua(lire, ms, pas) {
+  var fin = Date.now() + (ms || 4000), v;
+  for (;;) {
+    try { v = await lire(); } catch (e) { v = null; }
+    if (v || Date.now() > fin) return v;
+    await pause(pas || 60);
+  }
+}
+
+/* Sonde greffee a la fin du script de la page : lecture seule. Elle ne cite que
+   des variables presentes dans la version de depart (8f64860). */
+var SONDE = [
+  '  window.__r5 = function () {',
+  '    var plateau = (typeof cells !== "undefined") ? cells : grid, pions = 0, i;',
+  '    for (i = 0; plateau && i < plateau.length; i++) if (plateau[i]) pions++;',
+  '    return { mode: mode, level: level, boardKey: boardKey, turn: turn, winner: winner, pions: pions,',
+  '      salon: salon ? { code: salon.code, place: salon.place, jeton: salon.jeton } : null,',
+  '      dansSalon: dansSalon, socket: ws ? ws.readyState : -1,',
+  '      noms: { 1: nomsLigne[1], 2: nomsLigne[2] }, presents: { 1: presents[1], 2: presents[2] },',
+  '      score: { 1: score[1], 2: score[2], d: score.d } };',
+  '  };',
+  ''
+].join('\n');
+
+function greffer(html) {
+  var fin = html.lastIndexOf('})();');
+  if (fin < 0) throw new Error('fin du script introuvable');
+  return html.slice(0, fin) + SONDE + html.slice(fin);
+}
+
+/* Fausse WebSocket, pilotee par le banc (meme principe que outils/page-grille.js,
+   avec en plus : active des le chargement si « window.__fausseDesLeDepart », et
+   reponse automatique « pong » sur demande). */
+function fausseWs(desLeDepart) {
+  var Vraie = window.WebSocket;
+  var F = window.__ws = { fausses: [], vraies: 0, envoisVrais: [], actif: !!desLeDepart, pongAuto: false };
+  function Fausse(url) { this.url = url; this.readyState = 0; this.envoyes = []; this.fermeeParPage = false; this.ouverte = false; F.fausses.push(this); }
+  Fausse.prototype.send = function (d) {
+    var m = JSON.parse(d), s = this;
+    this.envoyes.push(m);
+    if (F.pongAuto && m.type === 'ping') setTimeout(function () { if (s.onmessage) s.onmessage({ data: JSON.stringify({ type: 'pong' }) }); }, 0);
+  };
+  Fausse.prototype.close = function () {
+    this.fermeeParPage = true;
+    if (this.readyState >= 2) return;
+    this.readyState = 3;
+    var s = this;
+    setTimeout(function () { if (s.onerror && !s.ouverte) s.onerror({}); if (s.onclose) s.onclose({ code: 1005, wasClean: true }); }, 0);
+  };
+  F.ouvrir = function (i) { var s = F.fausses[i]; if (!s || s.readyState !== 0) return false; s.readyState = 1; s.ouverte = true; if (s.onopen) s.onopen({}); return true; };
+  F.recevoir = function (i, m) { var s = F.fausses[i]; if (s && s.onmessage) s.onmessage({ data: JSON.stringify(m) }); };
+  F.couper = function (i, code) {
+    var s = F.fausses[i]; if (!s || s.readyState >= 2) return;
+    s.readyState = 3;
+    if (s.onerror && !s.ouverte) s.onerror({});
+    if (s.onclose) s.onclose({ code: code || 1006, wasClean: false });
+  };
+  F.envois = function (i) { return F.fausses[i] ? F.fausses[i].envoyes : null; };
+  F.resume = function () { return F.fausses.map(function (s) { return { etat: s.readyState, fermee: s.fermeeParPage, envois: s.envoyes }; }); };
+  window.WebSocket = function (url) {
+    if (F.actif) return new Fausse(url);
+    F.vraies++;
+    var s = new Vraie(url), envoyer = s.send;
+    s.send = function (d) { try { F.envoisVrais.push(JSON.parse(d)); } catch (e) {} return envoyer.call(s, d); };
+    return s;
+  };
+}
+
+/* Facade : sert la copie greffee du jeu et relaie /ws vers le serveur de jeu.
+   « retouche » (fonction html -> html) permet de servir une variante. */
+function demarrerFacade(portServeur) {
+  var reglage = { retouche: null };
+  var srv = http.createServer(function (req, res) {
+    var u = new URL(req.url, 'http://local');
+    var m = /^\/(morpion|puissance4)\/$/.exec(u.pathname);
+    if (!m) { res.writeHead(404); res.end(); return; }
+    var html = greffer(o.lire(m[1], false));
+    if (reglage.retouche) html = reglage.retouche(html);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(html);
+  });
+  srv.on('upgrade', function (req, socket, tete) {
+    var amont = net.connect(portServeur, '127.0.0.1');
+    amont.on('connect', function () {
+      var lignes = [req.method + ' ' + req.url + ' HTTP/1.1'];
+      for (var i = 0; i < req.rawHeaders.length; i += 2) lignes.push(req.rawHeaders[i] + ': ' + req.rawHeaders[i + 1]);
+      amont.write(lignes.join('\r\n') + '\r\n\r\n');
+      if (tete && tete.length) amont.write(tete);
+      socket.pipe(amont); amont.pipe(socket);
+    });
+    amont.on('error', function () { socket.destroy(); });
+    socket.on('error', function () { amont.destroy(); });
+    amont.on('close', function () { socket.destroy(); });
+    socket.on('close', function () { amont.destroy(); });
+  });
+  return new Promise(function (res) {
+    srv.listen(0, '127.0.0.1', function () {
+      res({ base: 'http://127.0.0.1:' + srv.address().port, reglage: reglage,
+        arreter: function () { return new Promise(function (r) { srv.close(function () { r(); }); if (srv.closeAllConnections) srv.closeAllConnections(); }); } });
+    });
+  });
+}
+
+/* Etat du serveur de jeu : { salons, joueurs, connexions, ... }. */
+function sante(port) {
+  return new Promise(function (res, rej) {
+    var r = http.get({ host: '127.0.0.1', port: port, path: '/sante', timeout: 1500 }, function (rep) {
+      var t = ''; rep.on('data', function (d) { t += d; }); rep.on('end', function () { try { res(JSON.parse(t)); } catch (e) { rej(e); } });
+    });
+    r.on('error', rej);
+    r.on('timeout', function () { r.destroy(new Error('sante : delai depasse')); });
+  });
+}
+
+/* Joueur « brut » : une vraie connexion au serveur, sans page. Tous les
+   messages recus sont gardes dans « vus ». */
+async function joueurBrut(port) {
+  var c = await wsBrut.connecter(port);
+  var j = { vus: [], brut: c };
+  j.envoyer = function (m) { c.json(m); };
+  /* Lit jusqu'a ce que « test » accepte un message (rendu), ou jusqu'au delai (null). */
+  j.attendre = async function (test, ms) {
+    var fin = Date.now() + (ms || 2500);
+    for (;;) {
+      var reste = fin - Date.now();
+      if (reste <= 0) return null;
+      var t = await c.prochaine(reste);
+      if (!t) return null;
+      if (t.op !== 0x1) continue;
+      var m; try { m = JSON.parse(t.charge.toString('utf8')); } catch (e) { continue; }
+      j.vus.push(m);
+      if (test(m)) return m;
+    }
+  };
+  /* Vide ce qui arrive pendant « ms » et rend le dernier etat recu. */
+  j.dernierEtat = async function (ms) {
+    await j.attendre(function () { return false; }, ms || 600);
+    var e = j.vus.filter(function (m) { return m.type === 'etat'; });
+    return e.length ? e[e.length - 1] : null;
+  };
+  j.fin = function () { c.fin(); };
+  return j;
+}
+
+function executer(jeu) {
+  var G = o.JEUX[jeu];
+  var PORT = Number(process.env.BANC_PORT || 3871);
+  var J = o.journal();
+  var nav, serveur, facade, BASE;
+  var demandes = process.argv.slice(2).filter(function (a) { return a.indexOf('--') !== 0; }).map(function (a) { return a.toUpperCase(); });
+
+  /* Ouvre le jeu. options :
+       stockage  {cle: valeur} deposes dans localStorage avant le premier chargement
+       fausse    fausses sockets actives des le chargement
+       horloge   horloge de Playwright, figee (elle n'avance que par runFor)
+       vue       { width, height }
+       requete   suite de l'adresse (« ?salon=ABCD »)
+       init      [fonction, argument] : script supplementaire d'avant chargement */
+  async function ouvrir(options) {
+    options = options || {};
+    var erreurs = [];
+    var ctx = await nav.newContext({ viewport: options.vue || { width: 1100, height: 800 } });
+    var page = await ctx.newPage();
+    page.on('pageerror', function (e) { erreurs.push(String(e.message).split('\n')[0]); });
+    await page.addInitScript(fausseWs, !!options.fausse);
+    await page.addInitScript(function (s) {
+      try {
+        if (window.sessionStorage.getItem('__banc')) return;
+        window.sessionStorage.setItem('__banc', '1');
+        for (var k in s) window.localStorage.setItem(k, typeof s[k] === 'string' ? s[k] : JSON.stringify(s[k]));
+      } catch (e) {}
+    }, options.stockage || {});
+    if (options.init) await page.addInitScript(options.init[0], options.init[1]);
+    if (options.horloge) await page.clock.install();
+    await page.goto(BASE + '/' + G.dossier + '/' + (options.requete || ''));
+    await jusqua(function () { return page.evaluate(function () { return typeof window.__r5 === 'function'; }); }, 5000);
+    if (options.horloge) {
+      var t = await page.evaluate(function () { return Date.now(); });
+      await page.clock.pauseAt(t + 20);
+    }
+    return { ctx: ctx, page: page, erreurs: erreurs, fermer: function () { return ctx.close(); } };
+  }
+
+  var sonde = function (p) { return p.page.evaluate(function () { return window.__r5(); }); };
+  function panneau(p) {
+    return p.page.evaluate(function () {
+      var pn = document.getElementById('panneau');
+      var visibles = [];
+      Array.prototype.forEach.call(pn.querySelectorAll('button'), function (b) { if (!b.hidden) visibles.push(b.textContent); });
+      return { visible: !pn.hidden, titre: document.getElementById('panTitre').textContent,
+        texte: document.getElementById('panTexte').hidden ? '' : document.getElementById('panTexte').textContent,
+        boutons: visibles };
+    });
+  }
+  var F = {
+    nb: function (p) { return p.page.evaluate(function () { return window.__ws.fausses.length; }); },
+    ouvrir: function (p, i) { return p.page.evaluate(function (k) { return window.__ws.ouvrir(k); }, i); },
+    recevoir: function (p, i, m) { return p.page.evaluate(function (a) { window.__ws.recevoir(a[0], a[1]); }, [i, m]); },
+    couper: function (p, i, code) { return p.page.evaluate(function (a) { window.__ws.couper(a[0], a[1]); }, [i, code]); },
+    envois: function (p, i) { return p.page.evaluate(function (k) { return window.__ws.envois(k); }, i); },
+    resume: function (p) { return p.page.evaluate(function () { return window.__ws.resume(); }); }
+  };
+  var types = function (liste, type) { return (liste || []).filter(function (m) { return m.type === type; }); };
+
+  var MSG_SALON = { type: 'salon', protocole: 1, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
+  function etatFaux(opts) {
+    opts = opts || {};
+    return { type: 'etat', protocole: 1, code: opts.code || 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
+      score: opts.score || { 1: 0, 2: 0, nulles: 0 }, vous: 1,
+      joueurs: opts.joueurs || [{ place: 1, nom: 'Alice', present: true }, { place: 2, nom: opts.seul ? null : 'Bob', present: !opts.seul }],
+      partie: G.etat(opts.partie) };
+  }
+
+  /* Page a fausse socket entree dans un salon (socket 0 ouverte, place confirmee, etat recu). */
+  async function dansUnSalonFaux(options, etatOpts) {
+    var p = await ouvrir(o.fusion({ fausse: true }, options));
+    await p.page.selectOption('#modeSel', 'ligne');
+    await F.ouvrir(p, 0);
+    await p.page.getByRole('button', { name: 'Créer un salon' }).click();
+    await F.recevoir(p, 0, MSG_SALON);
+    await F.recevoir(p, 0, etatFaux(etatOpts));
+    return p;
+  }
+
+  /* Page reliee au vrai serveur, en mode « en ligne », sur l'accueil du jeu a distance. */
+  async function enLigneVraie(options) {
+    var p = await ouvrir(options);
+    await p.page.selectOption('#modeSel', 'ligne');
+    await jusqua(async function () { return (await sonde(p)).socket === 1; }, 3000);
+    return p;
+  }
+  async function creerVrai(p) {
+    await p.page.getByRole('button', { name: 'Créer un salon' }).click();
+    var s = await jusqua(async function () { var x = await sonde(p); return x.dansSalon && x.salon ? x : null; }, 3000);
+    return s ? s.salon.code : null;
+  }
+  var caseJeu = function (i) { return '[' + G.attribut + '="' + i + '"]'; };
+
+  /* ------------------------------------------------------------------ */
+  /* Les essais, par constat. Chacun rend une suite de { ok, texte }.    */
+  /* ------------------------------------------------------------------ */
+  var CONSTATS = {};
+
+  /* L1 — quitter le mode en ligne par le selecteur doit liberer la place. */
+  CONSTATS.L1 = async function () {
+    var r = [];
+    /* a) salon complet, aucune manche entamee */
+    var A = await enLigneVraie();
+    var code = await creerVrai(A);
+    var B = await joueurBrut(PORT);
+    B.envoyer({ type: 'rejoindre', jeu: G.dossier, code: code, nom: 'Bruno' });
+    await B.attendre(function (m) { return m.type === 'etat' && m.joueurs[0].present && m.joueurs[1].present; }, 2500);
+    var avant = await sante(PORT);
+    await A.page.selectOption('#modeSel', 'duo');
+    var e = await B.dernierEtat(900);
+    var apres = await sante(PORT);
+    var j1 = e ? e.joueurs[0] : {};
+    r.push({ ok: avant.joueurs === 2 && apres.joueurs === 1 && j1.nom === null && j1.present === false,
+      texte: 'L1-a J1 repasse en « a deux » par le selecteur : le serveur comptait ' + avant.joueurs + ' joueur(s), en compte ' + apres.joueurs +
+        ' (attendu 1) ; dernier etat recu par J2 : place 1 ' + (j1.nom === null ? 'libre' : 'toujours tenue par « ' + j1.nom + ' »') });
+    /* La place liberee se reprend avec le meme code. */
+    var C = await joueurBrut(PORT);
+    C.envoyer({ type: 'rejoindre', jeu: G.dossier, code: code, nom: 'Chloe' });
+    var rep = await C.attendre(function (m) { return m.type === 'salon' || m.type === 'erreur'; }, 2000);
+    r.push({ ok: !!rep && rep.type === 'salon',
+      texte: 'L1-b un troisieme joueur saisit le code apres le depart de J1 : ' + (rep ? (rep.type === 'salon' ? 'admis, place ' + rep.place : 'refuse (' + rep.code + ' : ' + rep.message + ')') : 'aucune reponse') });
+    B.fin(); C.fin(); await A.fermer();
+
+    /* c) depart en pleine manche : forfait */
+    A = await enLigneVraie();
+    code = await creerVrai(A);
+    B = await joueurBrut(PORT);
+    B.envoyer({ type: 'rejoindre', jeu: G.dossier, code: code, nom: 'Bruno' });
+    await jusqua(async function () { var p = await panneau(A); return !p.visible; }, 3000);
+    await A.page.click(caseJeu(0));
+    await B.attendre(function (m) { return m.type === 'etat' && m.partie.coups === 1; }, 2500);
+    await A.page.selectOption('#modeSel', 'ia');
+    e = await B.dernierEtat(900);
+    var s = await sonde(A);
+    r.push({ ok: !!e && e.score[2] === 1 && e.joueurs[0].nom === null && s.mode === 'ia' && s.salon === null && A.erreurs.length === 0,
+      texte: 'L1-c depart par le selecteur en pleine manche : J2 ' + (e && e.score[2] === 1 ? 'recoit le forfait (score ' + e.score[1] + '-' + e.score[2] + ')' : 'ne recoit aucun forfait (score ' + (e ? e.score[1] + '-' + e.score[2] : '?') + ')') +
+        ', place 1 ' + (e && e.joueurs[0].nom === null ? 'libre' : 'toujours tenue') + ' ; J1 est en mode ' + s.mode + ', erreurs de script ' + JSON.stringify(A.erreurs) });
+    B.fin(); await A.fermer();
+    return r;
+  };
+
+  /* ------------------------------------------------------------------ */
+
+  async function tout() {
+    var noms = Object.keys(CONSTATS).filter(function (n) { return !demandes.length || demandes.indexOf(n) >= 0; });
+    for (var i = 0; i < noms.length; i++) {
+      try {
+        var res = await CONSTATS[noms[i]]();
+        res.forEach(function (x) { J.dire(x.ok, x.texte); });
+      } catch (e) {
+        J.dire(false, noms[i] + ' essai interrompu : ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e));
+      }
+    }
+  }
+
+  return chromium.launch()
+    .then(function (n) { nav = n; return o.demarrerServeur(PORT); })
+    .then(function (s) { serveur = s; return demarrerFacade(PORT); })
+    .then(function (f) { facade = f; BASE = f.base; return tout(); })
+    .catch(function (e) { J.dire(false, 'banc interrompu : ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e)); })
+    .then(function () { return nav ? nav.close() : null; })
+    .then(function () { return facade ? facade.arreter() : null; })
+    .then(function () { return serveur ? serveur.arreter() : null; })
+    .then(function () {
+      var ko = J.echecs();
+      console.log(ko ? 'revue5 ' + jeu + ' : ' + ko + ' echec(s)' : 'revue5 ' + jeu + ' : tout passe');
+      process.exit(ko ? 1 : 0);
+    });
+}
+
+module.exports = { executer: executer };
