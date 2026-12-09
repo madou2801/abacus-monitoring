@@ -312,3 +312,33 @@ Captures regardées à 740 × 360 (morpion 11 × 11 avec chrono, Puissance 4 8 �
 **Reste** : la colonne de droite dépasse la hauteur de la fenêtre (réglages + score + boutons) : la page défile pour
 atteindre les boutons du bas et la règle. Mesuré dans Chromium émulé seulement ; pas d'essai sur téléphone (barres du
 navigateur, `100dvh` réel).
+
+## E6 — encoche — reproduit [E] (marges émulées), corrigé ; non vérifié sur iPhone
+
+**Avant** :
+
+```
+ECHEC E6-a la page declare viewport-fit=cover (oui) et lit env(safe-area-inset-*) pour 0 cote(s) sur 4 : aucun
+ok    E6-b marges de securite nulles : 4 tailles d'ecran, 8 blocs et les 4 marges compares a la page sans env() (0 expression(s) retiree(s)) : aucun ecart
+ECHEC E6-c paysage 844 × 390 (marges emulees haut 0, droite 47, bas 21, gauche 47) : marges de la page 10.5568px 13.196px 10.5568px 13.196px ; .settings finit a 830.81 px, sous la marge droite ; .board-wrap commence a 13.19 px, sous la marge gauche de 47 ; …
+ECHEC E6-d portrait 390 × 844 (marges emulees haut 47, droite 0, bas 34, gauche 0) : marges de la page 15.872px 9.92px 23.808px 9.92px ; marge basse de la page 23.808px < 34
+```
+
+**Changement** (CSS) : les marges de `.shell` deviennent
+`max(marge habituelle, env(safe-area-inset-…, 0px))` sur les quatre côtés ; dans la mise en page « paysage » (E2),
+la hauteur du plateau retranche les marges haute et basse ainsi calculées.
+
+**Après** :
+- E6-b : marges nulles (cas de tout navigateur sans encoche) : à 320 × 640, 360 × 740, 740 × 360 et 1280 × 800, les
+  8 blocs mesurés et les 4 marges sont identiques à ceux de la même page privée de ses `env()` ;
+- comparaison hors banc avec le commit précédent (`98838bb`), six tailles d'écran, deux jeux : 1 158 boîtes
+  comparées, 0 écart (`/tmp/claude-0/s/713657618418/scratchpad/mp4/cmp-e6.js`, non versé au dépôt) ;
+- E6-c et E6-d : avec les marges de sécurité **émulées par Chromium** (commande `Emulation.setSafeAreaInsetsOverride`),
+  aucun bloc sous l'encoche, et en paysage le bas du plateau s'arrête à la marge basse (369 px pour 369 utiles).
+
+**Ce qui n'est PAS vérifié** : aucun essai sur un iPhone ni dans Safari. Les valeurs émulées (47 px sur les côtés,
+21 et 34 px en bas) sont celles qu'on lit habituellement pour un iPhone à encoche, pas une mesure. Si le Chromium
+du banc ne connaît pas la commande d'émulation, E6-c et E6-d l'écrivent et ne comptent pas comme échec.
+
+**Reste** : seul le conteneur principal est traité ; il n'y a pas d'élément fixe (barre, bouton flottant) dans ces
+deux pages. Le fond de page continue de s'étendre sous l'encoche, comme le veut `viewport-fit=cover`.

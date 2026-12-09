@@ -1012,6 +1012,72 @@ function executer(jeu) {
     return r;
   };
 
+  /* Boites des blocs principaux, au centieme de pixel. */
+  function boites(p) {
+    return p.page.evaluate(function () {
+      window.scrollTo(0, 0);
+      var out = {};
+      ['.shell', 'h1', '.settings', '.board-wrap', '.turn', '.score', '.controls', 'details.rules'].forEach(function (sel) {
+        var b = document.querySelector(sel).getBoundingClientRect();
+        out[sel] = [b.left, b.top, b.width, b.height].map(function (v) { return Math.round(v * 100) / 100; });
+      });
+      var cs = getComputedStyle(document.querySelector('.shell'));
+      out.marges = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft];
+      out.vue = [window.innerWidth, window.innerHeight];
+      return out;
+    });
+  }
+  /* La meme page sans les marges de securite : max(var(--x), env(safe-area-inset-…, 0px)) -> var(--x). */
+  var SANS_ENV = /max\((var\(--[a-z-]+\)), env\(safe-area-inset-(?:top|right|bottom|left), 0px\)\)/g;
+
+  /* E6 — encoche : marges de securite, sans rien deplacer quand elles valent 0. */
+  CONSTATS.E6 = async function () {
+    var r = [], html = o.lire(jeu, false);
+    var cotes = ['top', 'right', 'bottom', 'left'].filter(function (c) { return html.indexOf('env(safe-area-inset-' + c) >= 0; });
+    var couvre = /<meta name="viewport"[^>]*viewport-fit=cover/.test(html);
+    r.push({ ok: couvre && cotes.length === 4,
+      texte: 'E6-a la page declare viewport-fit=cover (' + (couvre ? 'oui' : 'non') + ') et lit env(safe-area-inset-*) pour ' + cotes.length + ' cote(s) sur 4 : ' + (cotes.join(', ') || 'aucun') });
+
+    /* b) env() = 0 (cas de ce Chromium) : rien ne bouge par rapport a la page sans les marges de securite */
+    var vues = [{ width: 320, height: 640, telephone: true }, { width: 360, height: 740, telephone: true }, { width: 740, height: 360, telephone: true }, { width: 1280, height: 800 }];
+    var ecarts = [], retires = (html.match(SANS_ENV) || []).length;
+    for (var k = 0; k < vues.length; k++) {
+      var opt = { vue: { width: vues[k].width, height: vues[k].height }, telephone: !!vues[k].telephone };
+      var p = await ouvrir(opt); var avec = await boites(p); await p.fermer();
+      facade.reglage.retouche = function (h) { return h.replace(SANS_ENV, '$1'); };
+      try { p = await ouvrir(opt); var sans = await boites(p); await p.fermer(); } finally { facade.reglage.retouche = null; }
+      Object.keys(avec).forEach(function (c) { if (JSON.stringify(avec[c]) !== JSON.stringify(sans[c])) ecarts.push(vues[k].width + '×' + vues[k].height + ' ' + c + ' : ' + JSON.stringify(sans[c]) + ' -> ' + JSON.stringify(avec[c])); });
+    }
+    r.push({ ok: ecarts.length === 0,
+      texte: 'E6-b marges de securite nulles : ' + vues.length + ' tailles d\'ecran, 8 blocs et les 4 marges compares a la page sans env() (' + retires + ' expression(s) retiree(s)) : ' +
+        (ecarts.length ? ecarts.length + ' ecart(s) — ' + ecarts.slice(0, 3).join(' | ') : 'aucun ecart') });
+
+    /* c) marges emulees par Chromium (ce n'est pas un iPhone) : le contenu s'ecarte de l'encoche */
+    var essai = async function (vue, marges, nom) {
+      var p = await ouvrir({ vue: vue, telephone: true });
+      var cdp = await p.ctx.newCDPSession(p.page), emule = true;
+      try { await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: marges }); } catch (e) { emule = false; }
+      var b = await boites(p);
+      await p.fermer();
+      if (!emule) return { ok: true, texte: nom + ' : ce Chromium ne sait pas emuler les marges de securite — non verifie' };
+      var f = [];
+      ['.settings', '.board-wrap', '.turn', '.score', '.controls', 'details.rules'].forEach(function (c) {
+        if (b[c][0] < marges.left - 0.5) f.push(c + ' commence a ' + b[c][0] + ' px, sous la marge gauche de ' + marges.left);
+        if (b[c][0] + b[c][2] > b.vue[0] - marges.right + 0.5) f.push(c + ' finit a ' + (b[c][0] + b[c][2]) + ' px, sous la marge droite');
+      });
+      var premier = vue.width > vue.height ? '.settings' : 'h1';       /* en paysage, le titre n'est pas affiche */
+      if (b[premier][1] < marges.top - 0.5 || b['.board-wrap'][1] < marges.top - 0.5) f.push(premier + ' commence a ' + b[premier][1] + ' px, sous la marge haute de ' + marges.top);
+      var basPlateau = b['.board-wrap'][1] + b['.board-wrap'][3];
+      if (vue.width > vue.height && basPlateau > b.vue[1] - marges.bottom + 0.5) f.push('bas du plateau a ' + Math.round(basPlateau) + ' px, sous la marge basse (' + (b.vue[1] - marges.bottom) + ')');
+      if (parseFloat(b.marges[2]) < marges.bottom - 0.5) f.push('marge basse de la page ' + b.marges[2] + ' < ' + marges.bottom);
+      return { ok: f.length === 0, texte: nom + ' (marges emulees haut ' + marges.top + ', droite ' + marges.right + ', bas ' + marges.bottom + ', gauche ' + marges.left + ') : marges de la page ' + b.marges.join(' ') +
+        (f.length ? ' ; ' + f.slice(0, 3).join(' ; ') : ' ; aucun bloc sous l\'encoche' + (vue.width > vue.height ? ', bas du plateau a ' + Math.round(basPlateau) + ' px pour ' + (b.vue[1] - marges.bottom) + ' utiles' : '')) };
+    };
+    r.push(await essai({ width: 844, height: 390 }, { top: 0, left: 47, right: 47, bottom: 21 }, 'E6-c paysage 844 × 390'));
+    r.push(await essai({ width: 390, height: 844 }, { top: 47, left: 0, right: 0, bottom: 34 }, 'E6-d portrait 390 × 844'));
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

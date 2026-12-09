@@ -123,3 +123,15 @@ apres  ok    E2 hors paysage serre : portrait 360 × 740 et 1280 × 800 inchange
 
 Propre au Puissance 4 : `geometry()` publie `--board-ratio` pour que la feuille de style calcule la largeur du plateau
 (non carré) à partir de la hauteur disponible.
+
+## E6 — reproduit (marges émulées), corrigé ; non vérifié sur iPhone
+
+```
+avant  ECHEC E6-a la page declare viewport-fit=cover (oui) et lit env(safe-area-inset-*) pour 0 cote(s) sur 4 : aucun
+avant  ECHEC E6-c paysage 844 × 390 (marges emulees haut 0, droite 47, bas 21, gauche 47) : marges de la page 10.5568px 13.196px 10.5568px 13.196px ; .settings finit a 830.82 px, sous la marge droite ; .board-wrap commence a 13.19 px, sous la marge gauche de 47 ; …
+avant  ECHEC E6-d portrait 390 × 844 … marge basse de la page 23.808px < 34
+apres  ok    E6-a … 4 cote(s) sur 4 : top, right, bottom, left
+apres  ok    E6-b marges de securite nulles : 4 tailles d'ecran, 8 blocs et les 4 marges compares a la page sans env() (6 expression(s) retiree(s)) : aucun ecart
+apres  ok    E6-c … marges de la page 10.5568px 47px 21px 47px ; aucun bloc sous l'encoche, bas du plateau a 369 px pour 369 utiles
+apres  ok    E6-d … marges de la page 47px 9.92px 34px 9.92px ; aucun bloc sous l'encoche
+```

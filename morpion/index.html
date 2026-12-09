@@ -112,7 +112,13 @@
   .shell {
     max-width: 1080px;
     margin: 0 auto;
-    padding: calc(var(--step) * 1.6) var(--step) calc(var(--step) * 2.4);
+    /* La page declare viewport-fit=cover : elle s'etend sous l'encoche et la
+       barre d'accueil. Chaque marge est donc la marge habituelle, ou la marge
+       de securite de l'appareil si elle est plus grande (0 ailleurs). */
+    --m-haut: calc(var(--step) * 1.6);
+    --m-cote: var(--step);
+    --m-bas: calc(var(--step) * 2.4);
+    padding: max(var(--m-haut), env(safe-area-inset-top, 0px)) max(var(--m-cote), env(safe-area-inset-right, 0px)) max(var(--m-bas), env(safe-area-inset-bottom, 0px)) max(var(--m-cote), env(safe-area-inset-left, 0px));
     display: flex;
     flex-direction: column;
     gap: calc(var(--step) * 1.15);
@@ -389,15 +395,17 @@
       --haut: 100vh;
       --marge-v: calc(var(--step) * .8);
       --ecart: calc(var(--step) * .7);
-      --cote: min(60vw, calc((var(--haut) - 2 * var(--marge-v)) * var(--board-ratio, 1)));
+      --pad-haut: max(var(--marge-v), env(safe-area-inset-top, 0px));
+      --pad-bas: max(var(--marge-v), env(safe-area-inset-bottom, 0px));
+      --cote: min(60vw, calc((var(--haut) - var(--pad-haut) - var(--pad-bas)) * var(--board-ratio, 1)));
       display: grid;
       grid-template-columns: var(--cote) minmax(0, 1fr);
       grid-template-rows: auto auto 1fr auto;
       column-gap: calc(var(--step) * 1.1);
       row-gap: 0;
       align-items: start;
-      padding-top: var(--marge-v);
-      padding-bottom: var(--marge-v);
+      padding-top: var(--pad-haut);
+      padding-bottom: var(--pad-bas);
     }
     @supports (height: 100dvh) { .shell { --haut: 100dvh; } }
     .wordmark {
