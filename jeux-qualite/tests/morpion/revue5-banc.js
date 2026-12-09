@@ -738,6 +738,26 @@ function executer(jeu) {
     return r;
   };
 
+  /* L6 — le champ du code de salon est regle pour un clavier de telephone. */
+  CONSTATS.L6 = async function () {
+    var p = await ouvrir({ fausse: true });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await F.ouvrir(p, 0);
+    var a = await p.page.evaluate(function () {
+      var c = document.getElementById('champCode'), o = {};
+      ['autocapitalize', 'autocorrect', 'spellcheck', 'enterkeyhint', 'autocomplete', 'maxlength'].forEach(function (n) { o[n] = c.getAttribute(n); });
+      return o;
+    });
+    /* La touche « Aller » du clavier vaut Entree : elle doit toujours envoyer la demande. */
+    await p.page.fill('#champCode', 'abcd');
+    await p.page.press('#champCode', 'Enter');
+    var env = types(await F.envois(p, 0), 'rejoindre');
+    await p.fermer();
+    return [{ ok: a.autocapitalize === 'characters' && a.autocorrect === 'off' && a.spellcheck === 'false' && a.enterkeyhint === 'go' && env.length === 1 && env[0].code === 'ABCD',
+      texte: 'L6 champ du code : autocapitalize=' + a.autocapitalize + ', autocorrect=' + a.autocorrect + ', spellcheck=' + a.spellcheck + ', enterkeyhint=' + a.enterkeyhint +
+        ' (attendu characters, off, false, go) ; Entree envoie ' + env.length + ' « rejoindre »' + (env.length ? ' avec le code ' + env[0].code : '') }];
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

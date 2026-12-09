@@ -1622,6 +1622,12 @@
     champ.maxLength = 4;
     champ.placeholder = 'CODE';
     champ.autocomplete = 'off';
+    /* Clavier de telephone : capitales d'office, ni correction ni soulignement
+       sur un code de quatre lettres, et une touche « Aller » pour valider. */
+    champ.setAttribute('autocapitalize', 'characters');
+    champ.setAttribute('autocorrect', 'off');
+    champ.setAttribute('spellcheck', 'false');
+    champ.setAttribute('enterkeyhint', 'go');
     champ.setAttribute('aria-label', 'Code du salon');
 
     var rejoindre = document.createElement('button');

@@ -186,3 +186,17 @@ d'écriture dans `localStorage` ; `monNom()` la lit d'abord, puis `localStorage`
 **Après** : `creer` et `rejoindre` partent avec « Zoé », le champ retrouve le prénom quand l'accueil est reconstruit.
 
 **Reste** : sans `localStorage`, le prénom ne survit pas à un rechargement (rien d'autre où le garder).
+
+## L6 — champ du code sur clavier mobile — reproduit [E], corrigé
+
+**Avant** :
+
+```
+ECHEC L6 champ du code : autocapitalize=null, autocorrect=null, spellcheck=null, enterkeyhint=null (attendu characters, off, false, go) ; Entree envoie 1 « rejoindre » avec le code ABCD
+```
+
+**Changement** : le champ `#champCode` reçoit `autocapitalize="characters"`, `autocorrect="off"`,
+`spellcheck="false"`, `enterkeyhint="go"`. Entrée envoyait déjà la demande : la touche « Aller » fait donc de même.
+
+**Reste** : le banc lit les attributs ; l'effet sur un vrai clavier de téléphone (capitales, touche « Aller ») n'est
+pas exécuté ici. Le champ du prénom n'est pas touché (non demandé).

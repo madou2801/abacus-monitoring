@@ -81,3 +81,10 @@ apres  ok    L7-a … « creer » parti avec nom = "Zoé"
 apres  ok    L7-b … champ du prenom = "Zoé", « rejoindre » parti avec nom = "Zoé"
 apres  ok    L7-c
 ```
+
+## L6 — reproduit, corrigé
+
+```
+avant  ECHEC L6 champ du code : autocapitalize=null, autocorrect=null, spellcheck=null, enterkeyhint=null (attendu characters, off, false, go) ; Entree envoie 1 « rejoindre » avec le code ABCD
+apres  ok    L6 champ du code : autocapitalize=characters, autocorrect=off, spellcheck=false, enterkeyhint=go ; Entree envoie 1 « rejoindre » avec le code ABCD
+```
