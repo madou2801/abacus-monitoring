@@ -454,13 +454,31 @@
       joueurs: '1 à 4 joueurs',
       duree: '2 à 10 min',
       etiquettes: ['solo', 'duo', 'court']
+    },
+    {
+      cle: 'awale',
+      nom: 'Awalé',
+      accroche: 'Douze cases creusées dans le bois, quarante-huit graines à semer une à une. On prend ce qui fait deux ou trois chez l’autre, mais on ne l’affame jamais. À deux ou contre un ancien du village.',
+      dossier: 'awale',
+      publie: 'https://claude.ai/artifact/MQFZeGVfUZy5gnAcnZSTa5',
+      joueurs: '1 ou 2 joueurs',
+      duree: '5 à 15 min',
+      etiquettes: ['solo', 'duo']
+    },
+    {
+      cle: 'mots',
+      nom: 'Mots mêlés',
+      accroche: 'Une feuille de cahier couverte de lettres et une liste de mots à y retrouver. Six thèmes en français, des diagonales et des mots à l’envers quand la grille grandit.',
+      dossier: 'mots',
+      publie: 'https://claude.ai/artifact/5w2CBUHYB5wkdt22Ej6Dfb',
+      joueurs: '1 joueur',
+      duree: '3 à 10 min',
+      etiquettes: ['solo', 'court']
     }
   ];
 
   var AVENIR = [
-    { nom: 'Dames', note: 'le damier à 100 cases' },
-    { nom: 'Awalé', note: 'les douze cases et les graines' },
-    { nom: 'Mots mêlés', note: 'grilles en français' }
+    { nom: 'Dames', note: 'le damier à 100 cases' }
   ];
 
   /* ====================================================================
@@ -651,6 +669,49 @@
       '</svg>';
   }
 
+  function vignetteAwale() {
+    var graines = [[4, 4, 0, 5, 5, 5], [5, 4, 4, 1, 6, 0]], out = '';
+    var places = [[0, 0], [-9, -7], [9, -6], [-8, 8], [8, 8], [0, -13]];
+    for (var l = 0; l < 2; l++) {
+      for (var c = 0; c < 6; c++) {
+        var x = 75 + c * 50, y = 112 + l * 76;
+        out += '<circle cx="' + x + '" cy="' + y + '" r="21" fill="url(#creuxA)"/>';
+        for (var g = 0; g < graines[l][c]; g++) {
+          out += '<circle cx="' + (x + places[g][0]) + '" cy="' + (y + places[g][1]) + '" r="5.2" fill="' + (g % 2 ? '#C9BC9E' : '#E3D8BE') + '"/>';
+        }
+      }
+    }
+    return '<svg class="vitrine" viewBox="0 0 400 300" role="img" aria-label="Un plateau d’awalé en bois, douze cases et leurs graines">' +
+      '<defs>' +
+      '<linearGradient id="boisA" x1="0" y1="0" x2=".4" y2="1"><stop offset="0%" stop-color="#A06B3A"/><stop offset="55%" stop-color="#7F5129"/><stop offset="100%" stop-color="#5E3A1B"/></linearGradient>' +
+      '<radialGradient id="creuxA" cx=".4" cy=".35" r=".75"><stop offset="0%" stop-color="#4A2D14"/><stop offset="100%" stop-color="#2E1B0B"/></radialGradient>' +
+      '</defs>' +
+      '<rect width="400" height="300" fill="#D8CDBB"/>' +
+      '<rect x="30" y="62" width="340" height="176" rx="50" fill="url(#boisA)"/>' +
+      '<rect x="30" y="62" width="340" height="176" rx="50" fill="none" stroke="#4A2D14" stroke-opacity=".5" stroke-width="2"/>' +
+      out + '</svg>';
+  }
+
+  function vignetteMots() {
+    var rangs = ['MAREES', 'OPLAGE', 'UHTDUN', 'EASERV', 'TRBLIO', 'TEPORT'], out = '', k;
+    for (k = 0; k <= 6; k++) {
+      out += '<path d="M' + (80 + k * 40) + ' 30V270M80 ' + (30 + k * 40) + 'H320" stroke="#C9D6E8" stroke-width="1.5"/>';
+    }
+    out += '<path d="M100 50H280" stroke="#2C7E9C" stroke-width="30" stroke-linecap="round" opacity=".36"/>' +
+      '<path d="M140 90H300" stroke="#C8962E" stroke-width="30" stroke-linecap="round" opacity=".4"/>' +
+      '<path d="M100 50V210" stroke="#C4443A" stroke-width="30" stroke-linecap="round" opacity=".3"/>' +
+      '<path d="M140 90V210" stroke="#3F8A5C" stroke-width="30" stroke-linecap="round" opacity=".36"/>';
+    for (var l = 0; l < 6; l++) {
+      for (var c = 0; c < 6; c++) {
+        out += '<text x="' + (100 + c * 40) + '" y="' + (58 + l * 40) + '" text-anchor="middle" font-size="23" font-weight="700" fill="#1D2A44" font-family="Bricolage Grotesque, Archivo, sans-serif">' + rangs[l].charAt(c) + '</text>';
+      }
+    }
+    return '<svg class="vitrine" viewBox="0 0 400 300" role="img" aria-label="Une grille de mots mêlés sur papier quadrillé, quatre mots surlignés">' +
+      '<rect width="400" height="300" fill="#D5DAE2"/>' +
+      '<rect x="66" y="16" width="268" height="268" rx="10" fill="#FBFAF5"/>' +
+      '<rect x="66" y="16" width="5" height="268" fill="#E08A8A"/>' + out + '</svg>';
+  }
+
   var VIGNETTES = {
     solitaire: vignetteSolitaire,
     puissance4: vignettePuissance4,
@@ -658,7 +719,9 @@
     taupes: vignetteTaupes,
     bataille: vignetteBataille,
     taquin: vignetteTaquin,
-    memory: vignetteMemory
+    memory: vignetteMemory,
+    awale: vignetteAwale,
+    mots: vignetteMots
   };
 
   var NOMS_ETIQUETTES = { solo: 'Seul', duo: 'À deux', ligne: 'En ligne' };

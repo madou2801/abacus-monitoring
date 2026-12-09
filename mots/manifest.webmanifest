@@ -1,0 +1,15 @@
+{
+  "name": "Mots mêlés",
+  "short_name": "Mots mêlés",
+  "description": "Retrouvez les mots cachés dans la grille, en ligne, en colonne ou en diagonale. Six thèmes en français, trois tailles.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#12151B",
+  "theme_color": "#2F4A7A",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

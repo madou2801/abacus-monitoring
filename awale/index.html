@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Awalé : semez vos graines case après case et capturez celles de l’adversaire. À deux sur le même écran ou contre la machine.">
+<meta name="theme-color" content="#6B4423">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Awalé</title>
+<meta name="claude:search" content="Awalé, le jeu de semailles africain, aussi appelé awélé, oware ou wari, de la famille des mancalas. Deux rangées de six cases et quarante-huit graines : on sème case après case dans le sens inverse des aiguilles d'une montre et on capture les cases adverses portées à deux ou trois graines. À deux sur le même écran ou contre la machine, sur un plateau de bois sculpté.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+  /* Un plateau d'iroko sculpté posé à plat, deux rangées de six cases, un
+     grenier à chaque bout ; le tableau de bord se range dessous. */
+  :root {
+    --fond:        #E7E2D8;
+    --fond-creux:  #D6CFC2;
+    --panneau:     #F4F1EA;
+    --trait:       #CCC4B5;
+    --encre:       #221C14;
+    --encre-douce: #60574A;
+    --encre-pale:  #8E8475;
+
+    /* Le plateau et les graines sont des objets : ils gardent leurs teintes. */
+    --bois-haut:   #9A6B3C;
+    --bois:        #6B4423;
+    --bois-bas:    #4A2E15;
+    --creux:       #3A2310;
+    --creux-bord:  #2A1809;
+    --graine:      #B9C1A5;
+    --graine-bord: #7F8870;
+    --sud:         #2A8AA0;
+    --nord:        #C4703A;
+
+    --accent:      #9C6B1E;
+    --accent-ink:  #7A5213;
+    --vert:        #2F7D5E;
+    --alerte:      #B04A2E;
+
+    --ombre:       0 1px 2px rgba(34,28,20,.06), 0 8px 28px -12px rgba(34,28,20,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #17140F;
+      --fond-creux:  #0F0D09;
+      --panneau:     #221E17;
+      --trait:       #393125;
+      --encre:       #ECE6DB;
+      --encre-douce: #AAA090;
+      --encre-pale:  #776E60;
+      --accent:      #D9A94E;
+      --accent-ink:  #E8C177;
+      --vert:        #58B189;
+      --sud:         #4FB3C9;
+      --nord:        #E09058;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #17140F;
+    --fond-creux:  #0F0D09;
+    --panneau:     #221E17;
+    --trait:       #393125;
+    --encre:       #ECE6DB;
+    --encre-douce: #AAA090;
+    --encre-pale:  #776E60;
+    --accent:      #D9A94E;
+    --accent-ink:  #E8C177;
+    --vert:        #58B189;
+    --sud:         #4FB3C9;
+    --nord:        #E09058;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0; min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 1040px; margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  h1 {
+    font-family: var(--display); font-optical-sizing: auto; font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em; line-height: 1; margin: 0;
+  }
+  .sourcil { font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--encre-pale); }
+
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+  }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  /* ---------- Le plateau ---------- */
+  .camp {
+    display: flex; align-items: baseline; justify-content: space-between; gap: .6rem;
+    font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--encre-pale); padding-inline: .3rem;
+  }
+  .camp b { font-family: var(--display); font-size: .92rem; letter-spacing: -.01em; text-transform: none; color: var(--encre-douce); }
+  .camp[data-actif="true"] b { color: var(--encre); }
+  .camp[data-actif="true"][data-camp="1"] b { box-shadow: inset 0 -3px 0 var(--sud); }
+  .camp[data-actif="true"][data-camp="2"] b { box-shadow: inset 0 -3px 0 var(--nord); }
+
+  .plateau-zone { display: grid; gap: .35rem; }
+  svg.plateau { width: 100%; height: auto; display: block; border-radius: 12px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .case { cursor: pointer; outline: none; }
+  .case[data-jouable="false"] { cursor: default; }
+  .case .fond { fill: var(--creux); stroke: var(--creux-bord); stroke-width: 4; transition: stroke .15s ease; }
+  .case[data-jouable="true"]:hover .fond, .case:focus-visible .fond { stroke: #F3E3BE; stroke-width: 5; }
+  .case[data-origine="true"] .fond { stroke: #F3E3BE; stroke-width: 5; }
+  .case[data-arrivee="true"] .fond { stroke: var(--vert); stroke-width: 6; }
+  .case[data-prise="true"] .fond { stroke: var(--alerte); stroke-width: 6; }
+  .graine { fill: var(--graine); stroke: var(--graine-bord); stroke-width: 1.6; }
+  .compte { font-family: var(--display); font-weight: 700; font-size: 30px; fill: #F3E3BE; text-anchor: middle; pointer-events: none; }
+  .grenier-compte { font-family: var(--display); font-weight: 800; font-size: 52px; fill: #F3E3BE; text-anchor: middle; }
+  .grenier-nom { font-family: var(--texte); font-weight: 600; font-size: 19px; letter-spacing: 2px; fill: rgba(243,227,190,.62); text-anchor: middle; }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: grid; gap: calc(var(--pas) * .9); grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .rail { grid-template-columns: 1fr 1fr 1.1fr; align-items: start; } }
+
+  .trait-courant {
+    display: flex; align-items: center; gap: .62rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: .62rem .75rem; box-shadow: var(--ombre);
+  }
+  .pastille { width: 26px; height: 26px; border-radius: 50%; flex: none; background: var(--sud); }
+  .trait-courant[data-qui="2"] .pastille { background: var(--nord); }
+  .trait-texte { display: grid; gap: .04rem; }
+  .trait-texte b { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+  .trait-texte span { font-size: .74rem; color: var(--encre-pale); }
+
+  .score {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .score div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .score dt { font-size: .64rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score dd { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .score .j1 dd { color: var(--sud); }
+  .score .j2 dd { color: var(--nord); }
+
+  .commandes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .86rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    padding: .62rem .5rem; border-radius: 11px;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre);
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; color: var(--vert); }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 64ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+  }
+</style>
+
+<div class="coque">
+  <header>
+    <div class="marque">
+      <h1>Awal&eacute;</h1>
+      <span class="sourcil">12 cases &middot; 48 graines</span>
+    </div>
+    <div class="reglages">
+      <label class="champ">
+        <span>Adversaire</span>
+        <select id="selMode">
+          <option value="ia">Contre la machine</option>
+          <option value="duo">&Agrave; deux, m&ecirc;me &eacute;cran</option>
+        </select>
+      </label>
+      <label class="champ" id="champNiveau">
+        <span>Niveau</span>
+        <select id="selNiveau">
+          <option value="facile">D&eacute;butant</option>
+          <option value="moyen" selected>Habitu&eacute;</option>
+          <option value="fort">Ancien</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="plateau-zone">
+    <div class="camp" id="campNord" data-camp="2" data-actif="false"><span>Camp nord &middot; grenier <span id="prisNord">0</span></span><b id="nomNord">La machine</b></div>
+    <svg class="plateau" id="plateau" viewBox="0 0 1240 470" role="application"
+         aria-label="Plateau d'awal&eacute;. Fl&egrave;ches gauche et droite pour choisir une case de votre camp, Entr&eacute;e pour semer."></svg>
+    <div class="camp" id="campSud" data-camp="1" data-actif="true"><span>Camp sud &middot; grenier <span id="prisSud">0</span></span><b id="nomSud">Vous</b></div>
+  </div>
+
+  <div class="rail">
+    <div class="trait-courant" id="traitCourant" data-qui="1">
+      <span class="pastille" aria-hidden="true"></span>
+      <span class="trait-texte">
+        <b id="traitNom">Vous</b>
+        <span id="traitIndice">&Agrave; vous de semer</span>
+      </span>
+    </div>
+
+    <dl class="score">
+      <div class="j1"><dt id="scoreNom1">Vous</dt><dd id="score1">0</dd></div>
+      <div><dt>Nulles</dt><dd id="scoreN">0</dd></div>
+      <div class="j2"><dt id="scoreNom2">Machine</dt><dd id="score2">0</dd></div>
+    </dl>
+
+    <div class="commandes">
+      <button class="btn" id="btnAnnuler" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11a5 5 0 0 1 0 10H8"/><path d="M7 4 3 8l4 4"/></svg>
+        Annuler
+      </button>
+      <button class="btn" id="btnManche" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+        Manche
+      </button>
+      <button class="btn" id="btnZero" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+        Z&eacute;ro
+      </button>
+    </div>
+  </div>
+
+  <div class="verdict" id="verdict" data-montre="false" role="status">
+    <h2 id="verdictTitre"></h2>
+    <p id="verdictTexte"></p>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Chaque joueur poss&egrave;de la rang&eacute;e de six cases devant lui, garnies de quatre graines chacune. Le but est de <strong>capturer plus de la moiti&eacute; des graines</strong>&nbsp;: vingt-cinq sur quarante-huit.</p>
+      <ul>
+        <li><strong>Semer&nbsp;:</strong> on prend toutes les graines d'une de ses cases et on les d&eacute;pose une par une dans les cases suivantes, dans le sens inverse des aiguilles d'une montre, y compris chez l'adversaire. Avec douze graines ou plus, on fait le tour en sautant la case de d&eacute;part.</li>
+        <li><strong>Capturer&nbsp;:</strong> si la derni&egrave;re graine tombe chez l'adversaire et porte la case &agrave; <strong>deux ou trois</strong> graines, on les prend. On regarde alors la case pr&eacute;c&eacute;dente&nbsp;: si elle est aussi chez l'adversaire avec deux ou trois graines, on la prend aussi, et ainsi de suite.</li>
+        <li><strong>Ne pas affamer&nbsp;:</strong> un coup qui prendrait toutes les graines de l'adversaire se joue, mais ne capture rien. Et si l'adversaire n'a plus de graines, il faut jouer un coup qui lui en donne&nbsp;; si c'est impossible, on ramasse les siennes et la partie s'arr&ecirc;te.</li>
+        <li><strong>Partie qui tourne en rond&nbsp;:</strong> apr&egrave;s soixante coups sans capture, chacun ramasse les graines de son camp.</li>
+      </ul>
+      <p>La case o&ugrave; tombera la derni&egrave;re graine s'entoure de vert quand vous survolez ou s&eacute;lectionnez une de vos cases. <strong>Au clavier&nbsp;:</strong> <kbd>&larr;</kbd> <kbd>&rarr;</kbd> choisissent la case, <kbd>Entr&eacute;e</kbd> s&egrave;me, <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var STORE = 'awale.v1';
+  var SANS_PRISE_MAX = 60;
+
+  /* ---------------- Moteur : fonctions pures sur un état ----------------
+     etat = { cases: [12], greniers: [_, sud, nord], trait: 1|2, sansPrise, fini }
+     Le sud possède les cases 0 à 5, le nord les cases 6 à 11 ; on sème dans
+     l'ordre croissant des indices, ce qui tourne en sens inverse des aiguilles. */
+
+  function chez(joueur, p) { return joueur === 1 ? p < 6 : p >= 6; }
+
+  function graines(cases, joueur) {
+    var s = 0, d = joueur === 1 ? 0 : 6;
+    for (var k = d; k < d + 6; k++) s += cases[k];
+    return s;
+  }
+
+  /* Sème depuis la case i. Renvoie les cases après semailles et prises. */
+  function semer(cases, i, joueur) {
+    var c = cases.slice(), n = c[i], pos = i, parcours = [];
+    c[i] = 0;
+    while (n > 0) {
+      pos = (pos + 1) % 12;
+      if (pos === i) continue;            /* douze graines ou plus : on saute la case de départ */
+      c[pos]++; n--;
+      parcours.push(pos);
+    }
+    var adverse = 3 - joueur, d = c.slice(), pris = 0, prises = [], q = pos;
+    while (chez(adverse, q) && (d[q] === 2 || d[q] === 3)) {
+      pris += d[q]; prises.push(q); d[q] = 0;
+      q = (q + 11) % 12;
+    }
+    /* Grand chelem : un coup qui viderait le camp adverse se joue, mais ne
+       capture rien. */
+    var chelem = false;
+    if (pris > 0 && graines(d, adverse) === 0) { d = c; pris = 0; prises = []; chelem = true; }
+    return { cases: d, semees: c, dernier: pos, pris: pris, prises: prises, parcours: parcours, chelem: chelem };
+  }
+
+  /* Les coups permis : une case à soi non vide, et, si l'adversaire n'a plus
+     rien, seulement les coups qui lui redonnent des graines. */
+  function coupsLegaux(e) {
+    var j = e.trait, d = j === 1 ? 0 : 6, out = [], k;
+    var affame = graines(e.cases, 3 - j) === 0;
+    for (k = d; k < d + 6; k++) {
+      if (!e.cases[k]) continue;
+      if (affame && graines(semer(e.cases, k, j).cases, 3 - j) === 0) continue;
+      out.push(k);
+    }
+    return out;
+  }
+
+  function vainqueurAuScore(g) { return g[1] > g[2] ? 1 : g[2] > g[1] ? 2 : 3; }
+
+  /* Joue le coup i et renvoie le NOUVEL état (l'ancien n'est pas modifié). */
+  function jouerCoup(e, i) {
+    var j = e.trait, r = semer(e.cases, i, j);
+    var n = {
+      cases: r.cases,
+      greniers: [0, e.greniers[1], e.greniers[2]],
+      trait: 3 - j,
+      sansPrise: r.pris ? 0 : e.sansPrise + 1,
+      fini: 0,
+      raison: ''
+    };
+    n.greniers[j] += r.pris;
+
+    if (n.greniers[j] >= 25) { n.fini = j; n.raison = 'majorite'; return n; }
+    if (n.greniers[1] === 24 && n.greniers[2] === 24) { n.fini = 3; n.raison = 'partage'; return n; }
+
+    /* Plus aucun coup permis pour le joueur suivant, ou partie qui tourne en
+       rond : chacun ramasse les graines de son camp. */
+    if (!coupsLegaux(n).length || n.sansPrise >= SANS_PRISE_MAX) {
+      n.raison = n.sansPrise >= SANS_PRISE_MAX ? 'rond' : 'bloque';
+      n.greniers[1] += graines(n.cases, 1);
+      n.greniers[2] += graines(n.cases, 2);
+      n.cases = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      n.fini = vainqueurAuScore(n.greniers);
+    }
+    return n;
+  }
+
+  function etatInitial(ouvreur) {
+    return { cases: [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], greniers: [0, 0, 0], trait: ouvreur, sansPrise: 0, fini: 0, raison: '' };
+  }
+
+  /* ---------------- L'IA : négamax à fenêtre complète à la racine ---------------- */
+
+  var GAIN = 100000;
+  var limite = 0, epuise = false, noeuds = 0;
+
+  /* Antisymétrique par construction : évaluer(e, 1) === -évaluer(e, 2). */
+  function evaluer(e, moi) {
+    var lui = 3 - moi;
+    if (e.fini) {
+      if (e.fini === 3) return 0;
+      return e.fini === moi ? GAIN : -GAIN;
+    }
+    return 4 * (e.greniers[moi] - e.greniers[lui]) + (graines(e.cases, moi) - graines(e.cases, lui)) * 0.25;
+  }
+
+  function negamax(e, prof, alpha, beta) {
+    var moi = e.trait;
+    if (e.fini) {
+      /* une victoire proche vaut mieux qu'une lointaine */
+      var v = evaluer(e, moi);
+      return v > 0 ? v + prof : v < 0 ? v - prof : 0;
+    }
+    if (prof === 0) return evaluer(e, moi);
+    if ((++noeuds & 511) === 0 && limite && Date.now() > limite) { epuise = true; return evaluer(e, moi); }
+
+    var coups = coupsLegaux(e), meilleur = -Infinity;
+    for (var k = 0; k < coups.length; k++) {
+      var s = -negamax(jouerCoup(e, coups[k]), prof - 1, -beta, -alpha);
+      if (epuise) return meilleur === -Infinity ? s : meilleur;
+      if (s > meilleur) meilleur = s;
+      if (meilleur > alpha) alpha = meilleur;
+      if (alpha >= beta) break;
+    }
+    return meilleur;
+  }
+
+  /* Chaque coup de la racine est évalué avec une fenêtre complète : son score
+     est exact, on peut donc tirer au sort parmi les vrais ex æquo. */
+  function chercher(e, prof) {
+    var coups = coupsLegaux(e), notes = [];
+    for (var k = 0; k < coups.length; k++) {
+      var s = -negamax(jouerCoup(e, coups[k]), prof - 1, -Infinity, Infinity);
+      if (epuise) return null;                 /* passe incomplète : on la jette */
+      notes.push({ coup: coups[k], note: s });
+    }
+    return notes;
+  }
+
+  function choisirCoup(e, niveau) {
+    var coups = coupsLegaux(e);
+    if (!coups.length) return -1;
+    if (coups.length === 1) return coups[0];
+    var notes = null, d;
+
+    limite = 0; epuise = false; noeuds = 0;
+    if (niveau === 'facile') {
+      /* Débutant : une fois sur deux au hasard, sinon le meilleur gain immédiat */
+      if (Math.random() < 0.5) return coups[(Math.random() * coups.length) | 0];
+      notes = chercher(e, 1);
+    } else if (niveau === 'moyen') {
+      notes = chercher(e, 4);
+    } else {
+      /* Ancien : approfondissement itératif sous un budget de temps ; seule
+         une passe menée à son terme est retenue. */
+      notes = chercher(e, 4);
+      limite = Date.now() + 350;
+      for (d = 6; d <= 16 && !epuise; d += 2) {
+        var suite = chercher(e, d);
+        if (suite) notes = suite;
+      }
+      limite = 0; epuise = false;
+    }
+    if (!notes || !notes.length) return coups[0];
+    var max = -Infinity, bons = [], k;
+    for (k = 0; k < notes.length; k++) if (notes[k].note > max) max = notes[k].note;
+    for (k = 0; k < notes.length; k++) if (notes[k].note === max) bons.push(notes[k].coup);
+    return bons[(Math.random() * bons.length) | 0];
+  }
+
+  /* ---------------- État de la partie ---------------- */
+
+  var mode = 'ia', niveau = 'moyen';
+  var etat = etatInitial(1);
+  var historique = [];            /* états précédents, pour annuler */
+  var score = { 1: 0, 2: 0, n: 0 };
+  var ouvreurSuivant = 1;
+  var occupe = false, generation = 0;
+  var curseur = 0;
+  var affiche = null;             /* ce que montre le plateau pendant une animation */
+  var marques = { origine: -1, arrivee: -1, prises: [] };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var svg = $('plateau');
+  var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function nom(p) {
+    if (mode === 'ia') return p === 1 ? 'Vous' : 'La machine';
+    return p === 1 ? 'Sud' : 'Nord';
+  }
+  function humain(p) { return mode === 'duo' || p === 1; }
+
+  /* ---------------- Rendu ---------------- */
+
+  /* Le nord est affiché de droite à gauche : la case 6 est au-dessus de la 5,
+     ce qui fait tourner les semailles en sens inverse des aiguilles. */
+  function centre(p) {
+    var colonne = p < 6 ? p : 11 - p;
+    return { x: 235 + colonne * 154, y: p < 6 ? 340 : 130 };
+  }
+
+  var noeudsCases = [];
+
+  /* Sur un téléphone, le plateau entier ramenait les cases à 31 px : on cadre
+     alors sur les douze cases seules, les greniers passant dans les barres de
+     camp, et chaque case répond au toucher sur toute sa colonne. */
+  function cadrer() {
+    svg.setAttribute('viewBox', window.innerWidth < 620 ? '158 0 924 470' : '0 0 1240 470');
+  }
+
+  function construire() {
+    svg.textContent = '';
+    cadrer();
+    var defs = document.createElementNS(SVGNS, 'defs');
+    defs.innerHTML = '<linearGradient id="bois" x1="0" y1="0" x2=".25" y2="1">' +
+      '<stop offset="0%" stop-color="var(--bois-haut)"/><stop offset="55%" stop-color="var(--bois)"/><stop offset="100%" stop-color="var(--bois-bas)"/></linearGradient>';
+    svg.appendChild(defs);
+
+    var corps = document.createElementNS(SVGNS, 'rect');
+    corps.setAttribute('x', 6); corps.setAttribute('y', 14);
+    corps.setAttribute('width', 1228); corps.setAttribute('height', 442);
+    corps.setAttribute('rx', 110); corps.setAttribute('fill', 'url(#bois)');
+    svg.appendChild(corps);
+
+    /* les deux greniers : celui du nord à gauche, celui du sud à droite */
+    [[2, 92], [1, 1148]].forEach(function (g) {
+      var r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', g[1] - 56); r.setAttribute('y', 70);
+      r.setAttribute('width', 112); r.setAttribute('height', 330);
+      r.setAttribute('rx', 56);
+      r.setAttribute('fill', 'var(--creux)'); r.setAttribute('stroke', 'var(--creux-bord)'); r.setAttribute('stroke-width', 4);
+      svg.appendChild(r);
+      var n = document.createElementNS(SVGNS, 'text');
+      n.setAttribute('class', 'grenier-compte'); n.setAttribute('x', g[1]); n.setAttribute('y', 254);
+      n.setAttribute('id', 'grenier' + g[0]);
+      svg.appendChild(n);
+      var l = document.createElementNS(SVGNS, 'text');
+      l.setAttribute('class', 'grenier-nom'); l.setAttribute('x', g[1]); l.setAttribute('y', 300);
+      l.textContent = g[0] === 1 ? 'SUD' : 'NORD';
+      svg.appendChild(l);
+    });
+
+    noeudsCases = [];
+    for (var p = 0; p < 12; p++) {
+      var c = centre(p);
+      var g = document.createElementNS(SVGNS, 'g');
+      g.setAttribute('class', 'case');
+      g.setAttribute('data-case', p);
+      g.setAttribute('role', 'button');
+      var zone = document.createElementNS(SVGNS, 'rect');
+      zone.setAttribute('x', c.x - 77); zone.setAttribute('y', p < 6 ? 235 : 25);
+      zone.setAttribute('width', 154); zone.setAttribute('height', 210);
+      zone.setAttribute('fill', 'transparent');
+      g.appendChild(zone);
+      var fond = document.createElementNS(SVGNS, 'circle');
+      fond.setAttribute('class', 'fond');
+      fond.setAttribute('cx', c.x); fond.setAttribute('cy', c.y); fond.setAttribute('r', 66);
+      g.appendChild(fond);
+      var tas = document.createElementNS(SVGNS, 'g');
+      tas.setAttribute('class', 'tas');
+      g.appendChild(tas);
+      var compte = document.createElementNS(SVGNS, 'text');
+      compte.setAttribute('class', 'compte');
+      compte.setAttribute('x', c.x); compte.setAttribute('y', p < 6 ? c.y + 104 : c.y - 82);
+      g.appendChild(compte);
+      svg.appendChild(g);
+      noeudsCases.push(g);
+    }
+  }
+
+  /* Les graines d'une case se rangent en spirale, toujours aux mêmes places :
+     elles ne sautent pas d'un rafraîchissement à l'autre. */
+  function dessinerTas(tas, p, n) {
+    tas.textContent = '';
+    var c = centre(p), max = Math.min(n, 22);
+    for (var k = 0; k < max; k++) {
+      var angle = k * 2.399963 + p, rayon = 11.5 * Math.sqrt(k + 0.35);
+      var g = document.createElementNS(SVGNS, 'circle');
+      g.setAttribute('class', 'graine');
+      g.setAttribute('cx', (c.x + Math.cos(angle) * rayon).toFixed(1));
+      g.setAttribute('cy', (c.y + Math.sin(angle) * rayon).toFixed(1));
+      g.setAttribute('r', 9.5);
+      tas.appendChild(g);
+    }
+  }
+
+  function peindre() {
+    var vue = affiche || etat;
+    var legaux = (!etat.fini && !occupe && humain(etat.trait)) ? coupsLegaux(etat) : [];
+
+    for (var p = 0; p < 12; p++) {
+      var g = noeudsCases[p], n = vue.cases[p];
+      dessinerTas(g.querySelector('.tas'), p, n);
+      g.querySelector('.compte').textContent = n;
+      var jouable = legaux.indexOf(p) !== -1;
+      g.setAttribute('data-jouable', jouable ? 'true' : 'false');
+      g.setAttribute('data-origine', marques.origine === p ? 'true' : 'false');
+      g.setAttribute('data-arrivee', marques.arrivee === p ? 'true' : 'false');
+      g.setAttribute('data-prise', marques.prises.indexOf(p) !== -1 ? 'true' : 'false');
+      g.setAttribute('tabindex', p === curseur ? '0' : '-1');
+      g.setAttribute('aria-label', 'Case ' + ((p % 6) + 1) + ' du camp ' + (p < 6 ? 'sud' : 'nord') + ', ' +
+        n + (n > 1 ? ' graines' : ' graine') + (jouable ? ', jouable' : ''));
+    }
+    $('grenier1').textContent = vue.greniers[1];
+    $('grenier2').textContent = vue.greniers[2];
+    $('prisSud').textContent = vue.greniers[1];
+    $('prisNord').textContent = vue.greniers[2];
+
+    $('champNiveau').hidden = mode !== 'ia';
+    $('nomSud').textContent = nom(1);
+    $('nomNord').textContent = nom(2);
+    $('campSud').setAttribute('data-actif', (!etat.fini && etat.trait === 1) ? 'true' : 'false');
+    $('campNord').setAttribute('data-actif', (!etat.fini && etat.trait === 2) ? 'true' : 'false');
+
+    var qui = etat.fini && etat.fini !== 3 ? etat.fini : etat.trait;
+    $('traitCourant').setAttribute('data-qui', String(qui));
+    $('traitNom').textContent = etat.fini ? (etat.fini === 3 ? 'Partage' : nom(etat.fini)) : nom(etat.trait);
+    $('traitIndice').textContent = etat.fini
+      ? (etat.fini === 3 ? '24 graines chacun' : 'remporte la manche')
+      : (humain(etat.trait) ? 'À vous de semer' : 'réfléchit…');
+
+    $('scoreNom1').textContent = nom(1);
+    $('scoreNom2').textContent = nom(2);
+    $('score1').textContent = score[1];
+    $('score2').textContent = score[2];
+    $('scoreN').textContent = score.n;
+
+    /* Annuler ne propose que ce qu'il peut faire : contre la machine, il faut
+       au moins un coup du joueur à reprendre. */
+    $('btnAnnuler').disabled = occupe || !peutAnnuler();
+    sauver();
+  }
+
+  /* ---------------- Déroulement ---------------- */
+
+  function nouvelleManche() {
+    generation++;
+    etat = etatInitial(ouvreurSuivant);
+    historique = [];
+    occupe = false; affiche = null;
+    marques = { origine: -1, arrivee: -1, prises: [] };
+    curseur = etat.trait === 1 ? 0 : 6;
+    $('verdict').setAttribute('data-montre', 'false');
+    peindre();
+    tourMachine();
+  }
+
+  function jouer(i) {
+    if (etat.fini || occupe) return;
+    if (!humain(etat.trait) && !jouer.machine) return;
+    if (coupsLegaux(etat).indexOf(i) === -1) {
+      if (humain(etat.trait)) annoncer(etat.cases[i] && chez(etat.trait, i)
+        ? 'Ce coup affamerait l’adversaire : il faut lui donner des graines.'
+        : 'Cette case ne se joue pas.');
+      return;
+    }
+
+    /* La règle est tranchée tout de suite ; l'animation ne fait que la
+       représenter, elle ne décide de rien. */
+    var avant = etat, joueur = etat.trait;
+    var r = semer(avant.cases, i, joueur);
+    var apres = jouerCoup(avant, i);
+    historique.push(avant);
+    etat = apres;
+    curseur = i;
+
+    var ma = ++generation;
+    occupe = true;
+    marques = { origine: i, arrivee: -1, prises: [] };
+
+    var texte = nom(joueur) + ' sème ' + avant.cases[i] + (avant.cases[i] > 1 ? ' graines' : ' graine') +
+      (r.pris ? ' et en capture ' + r.pris + '.' : r.chelem ? ' ; grand chelem, aucune prise.' : '.');
+    annoncer(texte);
+    vibrer(r.pris ? [16, 30, 16] : 8);
+
+    function conclure() {
+      if (ma !== generation) return;
+      affiche = null; occupe = false;
+      marques = { origine: i, arrivee: r.dernier, prises: r.prises };
+      if (etat.fini) terminer();
+      peindre();
+      tourMachine();
+    }
+
+    if (reduit) { conclure(); return; }
+
+    /* Les graines tombent une à une, sur une copie d'affichage. */
+    var image = { cases: avant.cases.slice(), greniers: avant.greniers.slice() };
+    image.cases[i] = 0;
+    affiche = image;
+    peindre();
+    var k = 0;
+    (function pas() {
+      if (ma !== generation) return;
+      if (k < r.parcours.length) {
+        image.cases[r.parcours[k]]++;
+        marques.arrivee = r.parcours[k];
+        k++;
+        peindre();
+        window.setTimeout(pas, Math.max(55, 150 - r.parcours.length * 5));
+        return;
+      }
+      window.setTimeout(conclure, r.pris ? 320 : 120);
+    })();
+  }
+
+  function tourMachine() {
+    if (etat.fini || mode !== 'ia' || etat.trait !== 2 || occupe) return;
+    var ma = generation;
+    occupe = true;
+    peindre();
+    window.setTimeout(function () {
+      if (ma !== generation) return;
+      var c = choisirCoup(etat, niveau);
+      if (ma !== generation) return;
+      occupe = false;
+      if (c < 0) return;
+      jouer.machine = true;
+      try { jouer(c); } finally { jouer.machine = false; }
+    }, 420);
+  }
+
+  function terminer() {
+    var g = etat.greniers, f = etat.fini;
+    if (f === 3) score.n++; else score[f]++;
+    ouvreurSuivant = f === 3 ? 3 - (historique.length ? historique[0].trait : 1) : 3 - f;
+    var comment = etat.raison === 'rond' ? 'Soixante coups sans capture : chacun a ramassé son camp. '
+      : etat.raison === 'bloque' ? 'Plus aucun coup possible : chacun a ramassé son camp. ' : '';
+    $('verdictTitre').textContent = f === 3 ? 'Partage' : nom(f) + (mode === 'ia' && f === 1 ? ' gagnez la manche' : ' gagne la manche');
+    $('verdictTexte').textContent = comment + g[1] + ' graines au sud, ' + g[2] + ' au nord.';
+    $('verdict').setAttribute('data-montre', 'true');
+    annoncer($('verdictTitre').textContent + '. ' + g[1] + ' à ' + g[2] + '.');
+    vibrer([30, 50, 90]);
+  }
+
+  /* On garde les états complets : annuler, c'est en reprendre un. Aucun calcul
+     d'ouvreur ou de parité à refaire, donc rien à rétablir de travers. */
+  function peutAnnuler() {
+    if (!historique.length) return false;
+    if (mode !== 'ia') return true;
+    for (var k = historique.length - 1; k >= 0; k--) if (historique[k].trait === 1) return true;
+    return false;
+  }
+
+  function annuler() {
+    if (occupe || !peutAnnuler()) return;
+    generation++;
+    if (etat.fini) {
+      if (etat.fini === 3) score.n = Math.max(0, score.n - 1);
+      else score[etat.fini] = Math.max(0, score[etat.fini] - 1);
+      $('verdict').setAttribute('data-montre', 'false');
+    }
+    var e = historique.pop();
+    /* contre la machine, on remonte jusqu'à un état où c'est au joueur */
+    while (mode === 'ia' && e.trait !== 1 && historique.length) e = historique.pop();
+    etat = e;
+    affiche = null;
+    marques = { origine: -1, arrivee: -1, prises: [] };
+    peindre();
+    annoncer('Coup annulé.');
+  }
+
+  /* ---------------- Sauvegarde : réglages et score ---------------- */
+
+  function sauver() {
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({ mode: mode, niveau: niveau, score: score, ouvreur: ouvreurSuivant }));
+    } catch (e) {}
+  }
+
+  function entier(v) { return typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e6 ? Math.floor(v) : 0; }
+
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!brut) return;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (d.mode === 'ia' || d.mode === 'duo') mode = d.mode;
+    if (d.niveau === 'facile' || d.niveau === 'moyen' || d.niveau === 'fort') niveau = d.niveau;
+    if (d.score && typeof d.score === 'object') score = { 1: entier(d.score[1]), 2: entier(d.score[2]), n: entier(d.score.n) };
+    if (d.ouvreur === 1 || d.ouvreur === 2) ouvreurSuivant = d.ouvreur;
+  }
+
+  /* ---------------- Interactions ---------------- */
+
+  function caseDe(noeud) {
+    while (noeud && noeud !== svg) {
+      if (noeud.hasAttribute && noeud.hasAttribute('data-case')) return +noeud.getAttribute('data-case');
+      noeud = noeud.parentNode;
+    }
+    return -1;
+  }
+
+  function apercu(p) {
+    if (occupe || etat.fini || !humain(etat.trait)) return;
+    if (p >= 0 && coupsLegaux(etat).indexOf(p) !== -1) {
+      marques = { origine: p, arrivee: semer(etat.cases, p, etat.trait).dernier, prises: [] };
+    } else {
+      marques = { origine: -1, arrivee: -1, prises: [] };
+    }
+    for (var k = 0; k < 12; k++) {
+      noeudsCases[k].setAttribute('data-origine', marques.origine === k ? 'true' : 'false');
+      noeudsCases[k].setAttribute('data-arrivee', marques.arrivee === k ? 'true' : 'false');
+      noeudsCases[k].setAttribute('data-prise', 'false');
+    }
+  }
+
+  svg.addEventListener('click', function (e) { var p = caseDe(e.target); if (p >= 0) jouer(p); });
+  svg.addEventListener('pointermove', function (e) {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    apercu(caseDe(e.target));
+  });
+  svg.addEventListener('pointerleave', function () { apercu(-1); });
+  svg.addEventListener('focusin', function (e) { var p = caseDe(e.target); if (p >= 0) { curseur = p; apercu(p); } });
+
+  svg.addEventListener('keydown', function (e) {
+    var p = caseDe(e.target);
+    if (p < 0) return;
+    /* dans chaque rangée, la flèche droite va vers la droite de l'écran */
+    var colonne = p < 6 ? p : 11 - p, haut = p >= 6, vers = -1;
+    if (e.key === 'ArrowRight' && colonne < 5) vers = haut ? p - 1 : p + 1;
+    else if (e.key === 'ArrowLeft' && colonne > 0) vers = haut ? p + 1 : p - 1;
+    else if (e.key === 'ArrowUp' && !haut) vers = 11 - p;
+    else if (e.key === 'ArrowDown' && haut) vers = 11 - p;
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat) return;
+      jouer(p);
+      return;
+    } else return;
+    e.preventDefault();
+    if (vers >= 0) { curseur = vers; peindre(); noeudsCases[vers].focus(); apercu(vers); }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (ou === 'input' || ou === 'textarea' || ou === 'select') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annuler(); }
+  });
+
+  $('btnAnnuler').addEventListener('click', annuler);
+  $('btnManche').addEventListener('click', function () { nouvelleManche(); annoncer('Nouvelle manche.'); });
+  $('btnZero').addEventListener('click', function () {
+    score = { 1: 0, 2: 0, n: 0 }; ouvreurSuivant = 1;
+    nouvelleManche(); annoncer('Score remis à zéro.');
+  });
+  $('selMode').addEventListener('change', function () {
+    if (this.value !== 'ia' && this.value !== 'duo') return;
+    mode = this.value;
+    score = { 1: 0, 2: 0, n: 0 }; ouvreurSuivant = 1;
+    nouvelleManche();
+  });
+  $('selNiveau').addEventListener('change', function () {
+    if (this.value === 'facile' || this.value === 'moyen' || this.value === 'fort') { niveau = this.value; sauver(); }
+  });
+
+  window.addEventListener('resize', cadrer);
+
+  /* ---------------- Démarrage ---------------- */
+
+  charger();
+  $('selMode').value = mode;
+  $('selNiveau').value = niveau;
+  construire();
+  nouvelleManche();
+
+  window.__awale = {
+    etat: function () { return JSON.parse(JSON.stringify({ etat: etat, score: score, mode: mode, niveau: niveau, occupe: occupe, coups: historique.length })); },
+    semer: semer,
+    coupsLegaux: coupsLegaux,
+    jouerCoup: jouerCoup,
+    etatInitial: etatInitial,
+    evaluer: evaluer,
+    choisirCoup: choisirCoup,
+    poser: function (e) { generation++; etat = JSON.parse(JSON.stringify(e)); historique = []; occupe = false; affiche = null; $('verdict').setAttribute('data-montre', 'false'); peindre(); },
+    jouer: jouer,
+    annuler: annuler
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>
