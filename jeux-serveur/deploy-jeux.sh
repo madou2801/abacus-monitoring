@@ -29,7 +29,7 @@ done
 ssh "$VPS" "cd $DISTANT && JEUX_PORT=$PORT JEUX_RACINE=$DISTANT \
   pm2 describe jeux > /dev/null 2>&1 \
     && pm2 restart jeux --update-env \
-    || pm2 start serveur.js --name jeux --update-env; \
+    || pm2 start serveur.js --name jeux --update-env --exp-backoff-restart-delay=200; \
   pm2 save"
 
 # 4. Vérification

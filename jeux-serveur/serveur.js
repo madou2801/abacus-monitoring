@@ -108,6 +108,23 @@ function clefDAcceptation(clef) {
   return crypto.createHash('sha1').update(clef + GUID).digest('base64');
 }
 
+/* Une erreur reste là où elle naît. Chaque point d'entrée du serveur (octets
+   reçus, requête HTTP, ouverture de WebSocket, balayages périodiques) passe par
+   ce garde : l'erreur est consignée, la connexion ou la requête fautive est
+   abandonnée, et tout le reste continue. Sans lui, depuis que l'exception non
+   rattrapée arrête le processus, un seul paquet capable de faire lever le
+   décodeur de trames aurait suffi à redémarrer le serveur à volonté, en
+   effaçant chaque fois tous les salons. */
+function garde(nom, f, secours) {
+  return function () {
+    try { return f.apply(this, arguments); }
+    catch (e) {
+      console.error('Erreur confinée (' + nom + ') : ' + (e && e.stack ? e.stack : e));
+      if (secours) { try { secours.apply(this, arguments); } catch (e2) {} }
+    }
+  };
+}
+
 class Connexion {
   constructor(socket) {
     this.socket = socket;
@@ -124,9 +141,9 @@ class Connexion {
     this.onFermeture = null;
 
     socket.setNoDelay(true);
-    socket.on('data', (bloc) => this.recevoir(bloc));
-    socket.on('error', () => this.terminer());
-    socket.on('close', () => this.terminer());
+    socket.on('data', garde('trame', (bloc) => this.recevoir(bloc), () => this.terminer()));
+    socket.on('error', garde('socket', () => this.terminer()));
+    socket.on('close', garde('socket', () => this.terminer()));
   }
 
   recevoir(bloc) {
@@ -233,7 +250,14 @@ class Connexion {
     this.fragments = [];
     this.tailleFragments = 0;
     this.opFragment = 0;             /* le message est clos : plus rien en cours */
-    if (op !== 0x1) return;          /* binaire : ce serveur n'en attend pas */
+    if (op !== 0x1) {                /* binaire : ce serveur n'en attend pas */
+      /* Banc d'essai seulement : une erreur levée ici, hors du try qui entoure
+         les messages, doit rester confinée à cette connexion. Inerte sans JEUX_ESSAI=1. */
+      if (process.env.JEUX_ESSAI === '1' && entier.toString() === 'essai-panne-trame') {
+        throw new Error('panne de trame provoquée par le banc d’essai');
+      }
+      return;
+    }
 
     let texte;
     try { texte = DECODEUR.decode(entier); } catch (e) { this.fermer(1007); return; }
@@ -1016,7 +1040,10 @@ function servirFichier(req, res) {
 /* Démarrage                                                              */
 /* ====================================================================== */
 
-const serveur = http.createServer(servirFichier);
+const serveur = http.createServer(garde('http', servirFichier, (req, res) => {
+  if (!res.headersSent) res.writeHead(500);
+  res.end();
+}));
 const connexions = new Set();
 let arretEnCours = false;
 
@@ -1026,7 +1053,7 @@ serveur.headersTimeout = 10 * 1000;
 serveur.requestTimeout = 15 * 1000;
 serveur.keepAliveTimeout = 5 * 1000;
 
-serveur.on('upgrade', (req, socket, premier) => {
+serveur.on('upgrade', garde('ouverture', (req, socket, premier) => {
   /* Sans ce gestionnaire, une erreur sur la socket refusée remonterait seule. */
   socket.on('error', () => { try { socket.destroy(); } catch (e) {} });
 
@@ -1090,21 +1117,21 @@ serveur.on('upgrade', (req, socket, premier) => {
   conn.onFermeture = () => { conn.menageRegistre(); if (apres) apres(); };
 
   if (premier && premier.length) conn.recevoir(premier);
-});
+}, (req, socket) => { socket.destroy(); }));
 
 /* Sondes de vie : une connexion muette est coupée au tour suivant. */
-setInterval(() => {
+setInterval(garde('balayage', () => {
   for (const conn of connexions) {
     if (!conn.ouverte) { conn.menageRegistre(); continue; }
     if (!conn.vivante) { conn.terminer(); conn.menageRegistre(); continue; }
     conn.sonder();
   }
-}, PING_MS).unref();
+}), PING_MS).unref();
 
 /* Ce qui est retenu trop longtemps est rendu : un message entamé et jamais
    fini, une connexion ouverte qui n'entre dans aucun salon, un compteur de
    réseau dont la fenêtre est passée. */
-setInterval(() => {
+setInterval(garde('balayage', () => {
   const maintenant = Date.now();
   for (const conn of connexions) {
     if (!conn.ouverte) continue;
@@ -1112,12 +1139,12 @@ setInterval(() => {
     if (conn.sansSalonDepuis && maintenant - conn.sansSalonDepuis > SANS_SALON_MS) conn.fermer(1001);
   }
   for (const [cle, e] of echecsParReseau) if (maintenant - e.debut > FENETRE_ECHECS_MS) echecsParReseau.delete(cle);
-}, Math.min(5000, FRAGMENTS_MS)).unref();
+}), Math.min(5000, FRAGMENTS_MS)).unref();
 
 /* Ménage des salons oubliés. Un salon que personne n'a jamais rejoint partait
    avec deux heures de sursis : il suffisait d'en ouvrir en série pour remplir
    la mémoire et épuiser l'espace des codes. */
-setInterval(() => {
+setInterval(garde('balayage', () => {
   const maintenant = Date.now();
   const limite = maintenant - SALON_INACTIF_MS;
   const limiteOrpheline = maintenant - SALON_ORPHELIN_MS;
@@ -1127,9 +1154,10 @@ setInterval(() => {
     if (salon.touche < limite) { salons.delete(code); continue; }
     if (!salon.complete && salon.ouvertLe < limiteOrpheline) salons.delete(code);
   }
-}, 60 * 1000).unref();
+}), 60 * 1000).unref();
 
-/* Une exception qui échappe à tout a pu laisser un salon ou une connexion à
+/* Dernier filet, derrière les gardes ci-dessus qui retiennent chaque erreur
+   à son point d'entrée. Une exception qui échappe à tout a pu laisser un salon ou une connexion à
    moitié modifiés : continuer, c'est servir un état auquel on ne peut plus se
    fier. Le serveur la consigne, prévient les joueurs (1012, « redémarrage »),
    et s'arrête ; PM2 le relance. Les erreurs prévisibles, elles, sont traitées

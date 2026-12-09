@@ -141,6 +141,44 @@ const ip = (a) => ({ 'X-Real-IP': a });
   const fm = await attendre(cm, null, 1500);
   dire(fl && fl.ferme === 1002 && fm && fm.ferme === 1007, 'trames : longueur non minimale refusée (' + (fl && fl.ferme) + '), motif de fermeture mal encodé refusé (' + (fm && fm.ferme) + ')');
 
+  /* ---------- une erreur reste confinée à sa connexion ---------- */
+  const fautif = await connecter(A, '127.0.0.1', ip('10.7.9.1'));
+  const voisinVivant = await connecter(A, '127.0.0.1', ip('10.7.9.2'));
+  fautif.envoyer(0x2, 'essai-panne-trame');                  /* lève dans le décodage, hors du try des messages */
+  await pause(400);
+  voisinVivant.json({ type: 'ping' }); const pong = await attendre(voisinVivant, null, 1500);   /* n'importe quelle réponse prouve qu'il est servi */
+  s = await sante(A);
+  dire(fautif.ferme && pong && !pong.ferme && s && s.statut === 'ok' && /Erreur confinée \(trame\)/.test(sA.journal) && !/arrêt/.test(sA.journal),
+    'une erreur levée pendant le décodage d’une trame ferme cette connexion et elle seule : le voisin répond, le serveur ne s’arrête pas');
+
+  /* données aléatoires : 400 connexions WebSocket et 150 requêtes HTTP de n'importe quoi */
+  const net = require('net'), crypto = require('crypto');
+  const confinesAvant = (sA.journal.match(/Erreur confinée/g) || []).length;
+  for (let lot = 0; lot < 8; lot++) {
+    const ouvertes = await Promise.all(Array.from({ length: 50 }, (_, k) => connecter(A, '127.0.0.1', ip('10.' + (20 + lot) + '.' + (k % 250) + '.7')).catch(() => null)));
+    for (const cx of ouvertes) {
+      if (!cx) continue;
+      const n = 1 + crypto.randomInt(6);
+      for (let k = 0; k < n; k++) {
+        const b = crypto.randomBytes(1 + crypto.randomInt(300));
+        if (crypto.randomInt(3)) b[1] |= 0x80;               /* souvent masqué, pour dépasser le premier contrôle */
+        if (crypto.randomInt(2)) b[0] &= 0x8f;               /* souvent sans bits réservés */
+        try { cx.brut(b); } catch (e) {}
+      }
+    }
+    await pause(120);
+    ouvertes.forEach(cx => cx && cx.fin());
+  }
+  await Promise.all(Array.from({ length: 150 }, () => new Promise((res) => {
+    const so = net.connect(A, '127.0.0.1', () => { so.write(crypto.randomBytes(20 + crypto.randomInt(400))); if (crypto.randomInt(2)) so.write('\r\n\r\n'); setTimeout(() => { so.destroy(); res(); }, 150); });
+    so.on('error', () => res());
+  })));
+  await pause(300);
+  s = await sante(A);
+  const confines = (sA.journal.match(/Erreur confinée/g) || []).length - confinesAvant;
+  dire(s && s.statut === 'ok' && sA.exitCode === null && confines === 0,
+    'données aléatoires : après 400 connexions et 150 requêtes de n’importe quoi, le serveur répond toujours, et le décodeur n’a levé aucune erreur (' + confines + ' confinée)');
+
   /* ---------- arrêt contrôlé sur exception non rattrapée ---------- */
   s = await sante(A);
   const temoin = await connecter(A, '127.0.0.1', ip('10.8.8.8'));
