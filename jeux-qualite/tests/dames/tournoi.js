@@ -4,7 +4,7 @@
  *   node jeux-qualite/tests/dames/tournoi.js
  */
 const { chromium } = require('playwright');
-const URL = 'file://' + require('path').resolve(__dirname, '../../dames/index.html');
+const URL = 'file://' + require('path').resolve(__dirname, '../../../dames/index.html');
 (async () => {
   const nav = await chromium.launch();
   const page = await nav.newPage();

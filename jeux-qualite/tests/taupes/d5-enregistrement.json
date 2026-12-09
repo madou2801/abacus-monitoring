@@ -1,0 +1,524 @@
+{
+ "reference": "af273e3",
+ "niveaux": [
+  {
+   "niveau": 1,
+   "quota": 7,
+   "decalages": [
+    {
+     "attribution": 1,
+     "decalage": -6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": -3,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": -1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 3,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": [
+      "batisseuse@155 : Cette taupe est en chute."
+     ]
+    },
+    {
+     "attribution": 2,
+     "decalage": -6,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": -3,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": -1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": 1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": 3,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": 6,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": -6,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": -3,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": -1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": 1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": 3,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": 6,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -3,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 1,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 3,
+     "sorties": 8,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": [
+      "batisseuse@155 : Cette taupe est en chute."
+     ]
+    }
+   ],
+   "attributions": [
+    {
+     "pas": 149,
+     "n": 0,
+     "metier": "batisseuse"
+    },
+    {
+     "pas": 157,
+     "n": 4,
+     "metier": "bloqueuse"
+    },
+    {
+     "pas": 201,
+     "n": 4,
+     "metier": "bombe"
+    }
+   ],
+   "sorties": 8,
+   "pas": 794,
+   "stockFinal": {
+    "grimpeuse": 0,
+    "parachutiste": 0,
+    "bombe": 1,
+    "bloqueuse": 1,
+    "batisseuse": 5,
+    "perceuse": 0,
+    "mineuse": 0,
+    "creuseuse": 0
+   }
+  },
+  {
+   "niveau": 2,
+   "quota": 9,
+   "decalages": [
+    {
+     "attribution": 1,
+     "decalage": -6,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": -3,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": -1,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 1,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 3,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -6,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -3,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -1,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 1,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 3,
+     "sorties": 12,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    }
+   ],
+   "attributions": [
+    {
+     "pas": 195,
+     "n": 0,
+     "metier": "perceuse"
+    }
+   ],
+   "sorties": 12,
+   "pas": 966,
+   "stockFinal": {
+    "grimpeuse": 2,
+    "parachutiste": 2,
+    "bombe": 1,
+    "bloqueuse": 2,
+    "batisseuse": 4,
+    "perceuse": 3,
+    "mineuse": 2,
+    "creuseuse": 2
+   }
+  },
+  {
+   "niveau": 3,
+   "quota": 10,
+   "decalages": [
+    {
+     "attribution": 1,
+     "decalage": -6,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": -3,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": -1,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 1,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 3,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 1,
+     "decalage": 6,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": -6,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": -3,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": -1,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": 1,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": 3,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 2,
+     "decalage": 6,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": -6,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": -3,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": -1,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": 1,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": 3,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": 3,
+     "decalage": 6,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -6,
+     "sorties": 0,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -3,
+     "sorties": 9,
+     "reussi": false,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": -1,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 1,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 3,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    },
+    {
+     "attribution": "toutes",
+     "decalage": 6,
+     "sorties": 10,
+     "reussi": true,
+     "refus": []
+    }
+   ],
+   "attributions": [
+    {
+     "pas": 238,
+     "n": 0,
+     "metier": "batisseuse"
+    },
+    {
+     "pas": 282,
+     "n": 0,
+     "metier": "batisseuse"
+    },
+    {
+     "pas": 326,
+     "n": 0,
+     "metier": "batisseuse"
+    }
+   ],
+   "sorties": 10,
+   "pas": 612,
+   "stockFinal": {
+    "grimpeuse": 2,
+    "parachutiste": 4,
+    "bombe": 2,
+    "bloqueuse": 2,
+    "batisseuse": 5,
+    "perceuse": 2,
+    "mineuse": 2,
+    "creuseuse": 2
+   }
+  }
+ ]
+}

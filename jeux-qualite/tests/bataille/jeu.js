@@ -6,7 +6,7 @@
 /* Banc de la bataille navale : regles de placement, moteur de tir, qualite et
    honnetete de l'IA, et une partie complete par l'interface. */
 const { chromium } = require('playwright');
-const URL = 'file://' + require('path').resolve(__dirname, '../../bataille/index.html');
+const URL = 'file://' + require('path').resolve(__dirname, '../../../bataille/index.html');
 
 (async () => {
   const nav = await chromium.launch();

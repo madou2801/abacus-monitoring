@@ -4,7 +4,7 @@
  *   node jeux-qualite/tests/awale/interface.js
  */
 const { chromium } = require('playwright');
-const URL = 'file://' + require('path').resolve(__dirname, '../../awale/index.html');
+const URL = 'file://' + require('path').resolve(__dirname, '../../../awale/index.html');
 (async () => {
   const nav = await chromium.launch();
   let ko = 0;

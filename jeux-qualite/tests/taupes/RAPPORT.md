@@ -14,6 +14,9 @@ Convention : **[EXÉCUTÉ]** = constaté par un banc de ce dossier ; **[LU]** = 
 | M1 | Perceuse : la sonde 9..14 ignore les colonnes hors terrain | `d1-perceuse.js` : avant 2 échecs, après 0 |
 | M2 | Bâtisseuse : appui contrôlé AVANT la pose, à chaque pas | `d3-batisseuse.js` : marche détruite → avant 4 échecs, après 0 |
 | M3 | Bâtisseuse : le plafond (`solide(x, y - HAUTEUR_TAUPE)`) arrête le chantier | `d3-batisseuse.js` : plafond bas + vrais niveaux 2 et 3 → avant 6 échecs, après 0 |
+| M4 | `abandonnerClavier` : l'annonce dit « le jeu reste en pause » quand il l'est | `d6-gel.js` : avant 1 échec, après 0 |
+| M5 | `charger()` remet `data-choix="false"` sur la palette | `d6-gel.js` : avant 2 échecs, après 0 |
+| M6 | CSS : `@media (prefers-reduced-motion: reduce)` coupe les transitions de la palette, de la loupe et du voile | `d7-palette.js` : avant 2 échecs, après 0 |
 
 Extraits du diff :
 
@@ -138,4 +141,57 @@ Stratégies : **A** solution connue (bâtisseuse en X, bloqueuse sur la suivante
 Effet sur le reste du niveau, identique pour les trois : le pont reste obligatoire (0 sauvée sans métier), la durée ne change pas, la sortie et le quota ne sont pas touchés ; dans la moitié haute de la fenêtre la bâtisseuse seule sauve 10/10 au lieu de 9 (les taupes qui la doublent retombent sur la rive au lieu du vide). V3 garde l'aspect d'un fossé large ; V1 et V2 le rétrécissent à l'écran.
 
 **Arbitrage laissé ouvert** : choisir V1, V2 ou V3 — ou ne rien toucher et réécrire la solution de référence (bâtisseuse seule, 3 passages, relance possible), puisque le niveau est déjà plus tolérant que le plan enregistré ne le laissait croire.
+
+## D6 — Gel de la simulation
+
+Banc : `d6-gel.js` (31 contrôles, tout passe ; `--avant` : 3 échecs). Les causes sont posées par de vraies entrées (clic sur Pause, flèche sur la toile, doigt via CDP) ; « terminée » en déroulant `T.pas()` jusqu'au verdict. Le verdict « tourne / figée » est lu sur l'état du jeu après **30 images réelles** de la boucle, pas sur les drapeaux ni sur un délai.
+
+**Y a-t-il une fonction unique ?** [LU] Non. La décision est une expression en ligne, à un seul endroit : `var anime = !enPause && !geleParVisee && !geleParClavier && !finie;` dans `image()`. Une seconde expression voisine décide du repeint. Aucune autre partie du code ne décide si la simulation tourne.
+
+**[EXÉCUTÉ]**
+- **16 combinaisons sur 16 conformes** : la simulation avance si et seulement si aucune des quatre causes n'est active (1 cas « avance », 15 « figée »). Avec `finie`, la boucle d'animation est arrêtée (`boucle: false`) dans les 8 cas.
+- Sélection clavier puis Échap : tout levé, reprise. Visée tactile (doigt posé) puis Échap : idem.
+- **Annuler ne lève jamais la pause** : pause + sélection clavier + Échap → pause conservée ; pause + visée tactile annulée → pause conservée ; pause + métier donné au doigt → métier parti (stock 2 → 1), pause conservée ; état chargé (palette ouverte à la souris + sélection clavier + pause) + Échap → visée et sélection levées, pause conservée.
+- **Aucun gel résiduel** après changement de niveau ni après « Recommencer », lancés depuis l'état chargé (trois causes actives) : quatre drapeaux à faux, voile fermé, simulation relancée.
+- **Une partie terminée ne reprend pas** : bouton Pause, Espace, flèche, Entrée, Échap, `visibilitychange` → `finie` reste vrai, aucun autre drapeau ne se pose, rien ne bouge. Seul le bouton du verdict relance.
+
+**Verdict sur la centralisation** : aucun banc ne montre d'incohérence de la décision elle-même → **je n'ai pas centralisé** (consigne : seulement si une incohérence est montrée). Si on veut l'écrire quand même : extraire `function simulationTourne()` et l'exposer dans `gel()` — 3 lignes, comportement inchangé.
+
+**Défauts reproduits et corrigés (périphériques à la décision)**
+- **M4** — pause + sélection clavier + Échap : l'annonce (lecteur d'écran) disait « Sélection abandonnée, le jeu reprend. » alors que le jeu restait en pause.
+  ```diff
+  -    annoncer('Sélection abandonnée, le jeu reprend.');
+  +    annoncer(enPause ? 'Sélection abandonnée, le jeu reste en pause.' : 'Sélection abandonnée, le jeu reprend.');
+  ```
+- **M5** — changer de niveau ou relancer pendant le choix d'un métier laissait la palette avec `data-choix="true"` (`charger()` ne passe pas par `fermerVisee`). Aucune conséquence visible démontrée (la palette est alors cachée par `visibility`) ; état résiduel incohérent, corrigé par une ligne.
+  ```diff
+       $('palette').setAttribute('data-actif', 'false');
+  +    $('palette').setAttribute('data-choix', 'false');
+  ```
+
+**Constats sans correction**
+- [EXÉCUTÉ] Un clic de souris sur la toile ne lui donne pas le focus clavier (`pointerdown` est annulé par `preventDefault`) : les flèches ne répondent qu'après Tab. Le premier jet du banc l'a révélé.
+- [LU, non exécuté] Pendant une sélection clavier, bouger la souris sur la toile remplace `survol` : le cadre de la taupe sélectionnée disparaît alors que le jeu reste gelé par le clavier. Les causes « visée » et « clavier » se cumulent sans s'exclure (combinaison testée : figée, cohérente).
+
+## D7 — Palette des métiers
+
+Banc : `d7-palette.js` (16 contrôles, tout passe ; `--avant` : 2 échecs). Les instants de l'animation sont obtenus en figeant les transitions CSS par l'API Web Animations (aucune attente d'horloge), puis sondés par `elementFromPoint`, `focus()` et un vrai clic de souris.
+
+**[EXÉCUTÉ] — mouvement normal**
+- **Au repos, la palette est inerte** : `visibility: hidden`, hors du test de collision, `focus()` refusé, 0 arrêt de tabulation sur 40 Tab, un vrai clic à son emplacement ne dépense rien.
+- **L'animation ne décide pas de l'attribution** : ouverture figée à 0 ms (opacité 0, échelle 0,9) → bouton déjà cliquable et focalisable, le clic donne le métier (stock 2 → 1). À l'inverse, pendant le fondu de fermeture le clic ne donne rien : c'est le garde JavaScript `if (!visee || !visee.choix) return;` qui tranche, pas le CSS.
+- **Fermeture puis réouverture immédiate** (Échap puis clic sans attendre) : la palette est `visible` tout de suite, cliquable, le métier part, puis retour complet au repos.
+- **Constat, non corrigé** : pendant le fondu de fermeture (110 ms), la palette **reste sous le pointeur et accepte le focus** — mesuré à 100 ms sur 110, opacité 0,005. Le clic est alors avalé (aucun métier donné, aucune visée ouverte, mais il n'atteint pas non plus ce qui est dessous). Fenêtre de 0,11 s, sans effet sur l'état du jeu.
+  Deux correctifs possibles, **laissés à l'arbitrage** : (a) supprimer le délai de `visibility` → inertie immédiate, mais plus de fondu de fermeture ; (b) `.palette[data-actif="false"] .palette-btn { pointer-events: none; }` → le fondu reste, le clic traverse (un double-clic rapide sur un bouton atteindrait alors la toile dessous et pourrait donner le métier retenu à une taupe placée là), le focus reste possible 0,11 s.
+
+**[EXÉCUTÉ] — `prefers-reduced-motion: reduce`**
+- **Défaut reproduit et corrigé (M6)** : la page ignorait la préférence (transitions `0.11s, 0.11s, 0s`, délai `0.11s`), contrairement à neuf autres pages du dépôt. Après : `transition: none` → plus de fondu, donc plus de fenêtre : la palette fermée est inerte immédiatement (clic traversant, focus refusé). Ouverture, attribution et réouverture immédiate fonctionnent à l'identique.
+  ```diff
+  +  @media (prefers-reduced-motion: reduce) {
+  +    .visee, .palette, .palette[data-actif="true"] { transition: none; }
+  +    .voile { animation: none; }
+  +  }
+  ```
+
+**[LU, non exécuté]** Après un métier donné au clavier depuis la palette (Tab + Entrée sur un bouton), `construirePalette()` détruit le bouton focalisé : le focus retombe sur `body`. Les autres transitions de la page (`.outil`, flèche du `<details>`) ne sont pas couvertes par M6.
 

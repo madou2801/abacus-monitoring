@@ -4,7 +4,7 @@
  *   node jeux-qualite/tests/awale/regles-et-machine.js
  */
 const { chromium } = require('playwright');
-const URL = 'file://' + require('path').resolve(__dirname, '../../awale/index.html');
+const URL = 'file://' + require('path').resolve(__dirname, '../../../awale/index.html');
 
 /* Implementation de reference, ecrite autrement que celle du jeu : le plateau
    est parcouru par joueur et non par indice, et les prises se font a rebours

@@ -4,7 +4,7 @@
  *   node jeux-qualite/tests/dames/interface.js
  */
 const { chromium, devices } = require('playwright');
-const URL = 'file://' + require('path').resolve(__dirname, '../../dames/index.html');
+const URL = 'file://' + require('path').resolve(__dirname, '../../../dames/index.html');
 let ko = 0;
 const dire = (ok, t) => { console.log((ok ? 'ok    ' : 'ECHEC ') + t); if (!ok) ko++; };
 (async () => {

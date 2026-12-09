@@ -114,7 +114,10 @@ if (require.main === module) (function () {
       });
     };
     var charge = function () {
-      return preparer(page).then(function (c) { return page.mouse.click(c.x, c.y); })        /* aucun metier retenu : la palette s'ouvre */
+      /* Le focus est donne a la toile explicitement : un clic de souris ne le
+         lui donne pas (pointerdown est annule par preventDefault), constat note
+         au rapport. */
+      return preparer(page).then(function (c) { return page.focus('#toile').then(function () { return page.mouse.click(c.x, c.y); }); })   /* aucun metier retenu : la palette s'ouvre */
         .then(function () { return page.keyboard.press('ArrowRight'); })                      /* la toile a le focus : selection clavier */
         .then(function () { return page.keyboard.press(' '); });                              /* pause au clavier */
     };
