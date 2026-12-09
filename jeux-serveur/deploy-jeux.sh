@@ -17,7 +17,7 @@ ssh "$VPS" "mkdir -p $DISTANT"
 
 # 2. Copie du serveur et des quatre dossiers servis
 scp jeux-serveur/serveur.js "$VPS:$DISTANT/"
-for dossier in site solitaire puissance4 morpion taupes bataille taquin memory awale mots; do
+for dossier in site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames; do
   ssh "$VPS" "mkdir -p $DISTANT/$dossier"
   scp "$dossier"/* "$VPS:$DISTANT/$dossier/"
 done

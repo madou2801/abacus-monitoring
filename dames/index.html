@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Jeu de dames international sur le damier à cent cases : prise obligatoire, rafle majoritaire, dames volantes. À deux sur le même écran ou contre la machine.">
+<meta name="theme-color" content="#5A3A22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Dames</title>
+<meta name="claude:search" content="Jeu de dames international, aussi appelé dames françaises ou dames polonaises, sur le damier de dix cases sur dix avec vingt pions par camp. Règles officielles : prise obligatoire en avant comme en arrière, rafle majoritaire, dames volantes, pièces retirées en fin de rafle, parties nulles par répétition ou par la règle des vingt-cinq coups. À deux sur le même écran ou contre la machine, trois niveaux, blancs ou noirs au choix. Damier de bois, pions ivoire et ébène.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+  /* Un damier de bois dans son cadre, pions d'ivoire et d'ébène ; le tableau
+     de bord se range à droite, ou dessous sur un téléphone. */
+  :root {
+    --fond:        #E6E1D9;
+    --fond-creux:  #D4CDC2;
+    --panneau:     #F4F1EB;
+    --trait:       #CBC3B6;
+    --encre:       #201A15;
+    --encre-douce: #5E554B;
+    --encre-pale:  #8C8377;
+
+    /* Le damier et les pièces sont des objets : ils gardent leurs teintes. */
+    --cadre-haut:  #6E4A2C;
+    --cadre-bas:   #3E2613;
+    --case-claire: #E8D6B0;
+    --case-sombre: #8A5A32;
+
+    --sud:         #B8892E;
+    --nord:        #3A3430;
+    --accent:      #9C6B1E;
+    --accent-ink:  #7A5213;
+    --vert:        #2F7D5E;
+    --alerte:      #B04A2E;
+
+    --ombre:       0 1px 2px rgba(32,26,21,.06), 0 8px 28px -12px rgba(32,26,21,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #16130F;
+      --fond-creux:  #0E0C09;
+      --panneau:     #211D18;
+      --trait:       #383027;
+      --encre:       #ECE6DC;
+      --encre-douce: #A9A093;
+      --encre-pale:  #766D62;
+      --sud:         #E0C078;
+      --nord:        #8A8078;
+      --accent:      #D9A94E;
+      --accent-ink:  #E8C177;
+      --vert:        #58B189;
+      --alerte:      #E0795A;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #16130F;
+    --fond-creux:  #0E0C09;
+    --panneau:     #211D18;
+    --trait:       #383027;
+    --encre:       #ECE6DC;
+    --encre-douce: #A9A093;
+    --encre-pale:  #766D62;
+    --sud:         #E0C078;
+    --nord:        #8A8078;
+    --accent:      #D9A94E;
+    --accent-ink:  #E8C177;
+    --vert:        #58B189;
+    --alerte:      #E0795A;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0; min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 1040px; margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  h1 {
+    font-family: var(--display); font-optical-sizing: auto; font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em; line-height: 1; margin: 0;
+  }
+  .sourcil { font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--encre-pale); }
+
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+  }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  /* ---------- Le damier ---------- */
+  .table { display: grid; gap: calc(var(--pas) * 1.1); grid-template-columns: 1fr; align-items: start; }
+  @media (min-width: 900px) { .table { grid-template-columns: minmax(0, 1fr) 280px; } }
+
+  .plateau-zone { display: grid; gap: .35rem; width: 100%; max-width: min(100%, 74dvh); margin-inline: auto; }
+  .camp {
+    display: flex; align-items: baseline; justify-content: space-between; gap: .6rem;
+    font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--encre-pale); padding-inline: .3rem;
+  }
+  .camp b { font-family: var(--display); font-size: .92rem; letter-spacing: -.01em; text-transform: none; color: var(--encre-douce); }
+  .camp[data-actif="true"] b { color: var(--encre); box-shadow: inset 0 -3px 0 var(--accent); }
+
+  .cadre {
+    padding: 2.4%; border-radius: 14px;
+    background: linear-gradient(155deg, var(--cadre-haut), var(--cadre-bas));
+    box-shadow: var(--ombre), inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  svg.damier { width: 100%; height: auto; display: block; border-radius: 4px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .claire { fill: var(--case-claire); }
+  .case { cursor: pointer; outline: none; }
+  .case .fond { fill: var(--case-sombre); }
+  .case:focus-visible .fond { stroke: #F6E7B8; stroke-width: 6; stroke-dasharray: 14 8; }
+  .dernier { fill: rgba(255, 214, 110, .26); pointer-events: none; }
+  .choisie { fill: none; stroke: #F6E7B8; stroke-width: 7; pointer-events: none; }
+  .cible { fill: rgba(126, 222, 165, .9); stroke: rgba(20, 60, 40, .55); stroke-width: 3; pointer-events: none; }
+  .cible-finale { fill: none; stroke: rgba(126, 222, 165, .9); stroke-width: 5; pointer-events: none; }
+
+  .piece { pointer-events: none; }
+  .piece .disque { stroke-width: 3; }
+  .piece.blanc .disque { fill: url(#ivoire); stroke: #A8997A; }
+  .piece.noir .disque { fill: url(#ebene); stroke: #0C0A09; }
+  .piece .sillon { fill: none; stroke-width: 2.5; }
+  .piece.blanc .sillon { stroke: rgba(120, 104, 74, .55); }
+  .piece.noir .sillon { stroke: rgba(255, 255, 255, .16); }
+  .piece .couronne { fill: #D9A94E; stroke: #7A5213; stroke-width: 2; stroke-linejoin: round; }
+  .piece .halo { fill: none; stroke: rgba(246, 231, 184, .0); stroke-width: 5; }
+  .piece.mobile .halo { stroke: rgba(246, 231, 184, .7); }
+  .piece.prise { opacity: .32; }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: grid; gap: calc(var(--pas) * .9); grid-template-columns: 1fr; }
+  @media (min-width: 560px) and (max-width: 899px) { .rail { grid-template-columns: 1fr 1fr; align-items: start; } .rail .commandes, .rail .verdict { grid-column: 1 / -1; } }
+
+  .trait-courant {
+    display: flex; align-items: center; gap: .62rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: .62rem .75rem; box-shadow: var(--ombre);
+  }
+  .pastille { width: 26px; height: 26px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, #FBF5E6, #D6C9AA); box-shadow: inset 0 0 0 1.5px #A8997A; }
+  .trait-courant[data-qui="-1"] .pastille { background: radial-gradient(circle at 35% 30%, #4A423C, #171412); box-shadow: inset 0 0 0 1.5px #0C0A09; }
+  .trait-texte { display: grid; gap: .04rem; }
+  .trait-texte b { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+  .trait-texte span { font-size: .74rem; color: var(--encre-pale); }
+
+  .score {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .score div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .score dt { font-size: .64rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score dd { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .score .j1 dd { color: var(--sud); }
+  .score .j2 dd { color: var(--nord); }
+
+  .commandes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .86rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    padding: .62rem .5rem; border-radius: 11px;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre);
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; color: var(--vert); }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 64ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+  }
+</style>
+
+<div class="coque">
+  <header>
+    <div class="marque">
+      <h1>Dames</h1>
+      <span class="sourcil">100 cases &middot; 20 pions par camp</span>
+    </div>
+    <div class="reglages">
+      <label class="champ">
+        <span>Adversaire</span>
+        <select id="selMode">
+          <option value="ia">Contre la machine</option>
+          <option value="duo">&Agrave; deux, m&ecirc;me &eacute;cran</option>
+        </select>
+      </label>
+      <label class="champ" id="champNiveau">
+        <span>Niveau</span>
+        <select id="selNiveau">
+          <option value="facile">D&eacute;butant</option>
+          <option value="moyen" selected>Habitu&eacute;</option>
+          <option value="fort">Expert</option>
+        </select>
+      </label>
+      <label class="champ" id="champCouleur">
+        <span>Vos pions</span>
+        <select id="selCouleur">
+          <option value="1">Blancs &mdash; vous ouvrez</option>
+          <option value="-1">Noirs</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="table">
+    <div class="plateau-zone">
+      <div class="camp" id="campHaut" data-actif="false"><span id="campHautPieces">20 pi&egrave;ces</span><b id="campHautNom">La machine</b></div>
+      <div class="cadre">
+        <svg class="damier" id="damier" viewBox="0 0 1000 1000" role="application"
+             aria-label="Damier de cent cases. Fl&egrave;ches pour se d&eacute;placer de case en case, Entr&eacute;e pour choisir une pi&egrave;ce puis sa case d'arriv&eacute;e, &Eacute;chap pour reposer la pi&egrave;ce."></svg>
+      </div>
+      <div class="camp" id="campBas" data-actif="true"><span id="campBasPieces">20 pi&egrave;ces</span><b id="campBasNom">Vous</b></div>
+    </div>
+
+    <div class="rail">
+      <div class="trait-courant" id="traitCourant" data-qui="1">
+        <span class="pastille" aria-hidden="true"></span>
+        <span class="trait-texte">
+          <b id="traitNom">Vous</b>
+          <span id="traitIndice">&Agrave; vous de jouer</span>
+        </span>
+      </div>
+
+      <dl class="score">
+        <div class="j1"><dt id="scoreNom1">Vous</dt><dd id="score1">0</dd></div>
+        <div><dt>Nulles</dt><dd id="scoreN">0</dd></div>
+        <div class="j2"><dt id="scoreNom2">Machine</dt><dd id="score2">0</dd></div>
+      </dl>
+
+      <div class="commandes">
+        <button class="btn" id="btnAnnuler" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11a5 5 0 0 1 0 10H8"/><path d="M7 4 3 8l4 4"/></svg>
+          Annuler
+        </button>
+        <button class="btn" id="btnPartie" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+          Partie
+        </button>
+        <button class="btn" id="btnZero" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+          Z&eacute;ro
+        </button>
+      </div>
+
+      <div class="verdict" id="verdict" data-montre="false" role="status">
+        <h2 id="verdictTitre"></h2>
+        <p id="verdictTexte"></p>
+      </div>
+    </div>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Ce sont les <strong>dames internationales</strong>, sur le damier de cent cases. Chaque camp aligne vingt pions sur les cases sombres&nbsp;; les blancs ouvrent. On gagne en prenant toutes les pi&egrave;ces adverses ou en les emp&ecirc;chant de bouger.</p>
+      <ul>
+        <li><strong>Le pion</strong> avance d'une case en diagonale. Il prend en sautant par-dessus une pi&egrave;ce adverse voisine, <strong>vers l'avant comme vers l'arri&egrave;re</strong>, si la case juste derri&egrave;re est libre, et encha&icirc;ne les prises tant qu'il le peut&nbsp;: c'est la rafle.</li>
+        <li><strong>Prendre est obligatoire</strong>, et s'il y a le choix il faut jouer la rafle qui prend <strong>le plus de pi&egrave;ces</strong>. Les pi&egrave;ces qui peuvent jouer sont cercl&eacute;es de clair.</li>
+        <li><strong>La dame&nbsp;:</strong> un pion qui termine son coup sur la derni&egrave;re rang&eacute;e est couronn&eacute;. La dame glisse d'autant de cases qu'elle veut sur une diagonale libre, prend &agrave; distance et se pose o&ugrave; elle veut derri&egrave;re la pi&egrave;ce prise. Un pion qui ne fait que passer par la derni&egrave;re rang&eacute;e au cours d'une rafle reste pion.</li>
+        <li><strong>Pendant une rafle</strong>, les pi&egrave;ces prises restent sur le damier jusqu'&agrave; la fin du coup&nbsp;: on ne peut ni les sauter deux fois, ni passer &agrave; travers.</li>
+        <li><strong>Partie nulle&nbsp;:</strong> la m&ecirc;me position revient trois fois&nbsp;; vingt-cinq coups de chaque camp se jouent sans prise ni mouvement de pion&nbsp;; ou une dame seule tient seize coups contre trois pi&egrave;ces dont une dame, cinq coups contre deux ou une.</li>
+      </ul>
+      <p>Touchez une pi&egrave;ce, puis sa case d'arriv&eacute;e&nbsp;; pour une rafle, touchez les cases o&ugrave; elle se pose l'une apr&egrave;s l'autre, ou directement la derni&egrave;re s'il n'y a qu'un chemin. <strong>Au clavier&nbsp;:</strong> les <kbd>fl&egrave;ches</kbd> parcourent les cases sombres, <kbd>Entr&eacute;e</kbd> choisit, <kbd>&Eacute;chap</kbd> repose la pi&egrave;ce, <kbd>Ctrl</kbd>&nbsp;+&nbsp;<kbd>Z</kbd> annule.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var STORE = 'dames.v1';
+  var BLANC = 1, NOIR = -1;
+
+  /* ====================================================================
+     Géométrie : 100 cases, 50 jouables. Une case est un indice l * 10 + c,
+     rangée 0 en haut (camp noir). Pièces : 1 pion blanc, 2 dame blanche,
+     -1 pion noir, -2 dame noire.
+     ==================================================================== */
+
+  var DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+  var RAYONS = [];     /* RAYONS[p][d] : les cases successives depuis p dans la direction d */
+  var SOMBRES = [];    /* les 50 cases jouables, dans l'ordre de la notation Manoury */
+  var NUMERO = [];     /* NUMERO[p] : 1 à 50, ou 0 pour une case claire */
+
+  (function () {
+    for (var p = 0; p < 100; p++) {
+      var l = Math.floor(p / 10), c = p % 10;
+      NUMERO[p] = 0;
+      RAYONS[p] = [[], [], [], []];
+      if ((l + c) % 2 === 0) continue;
+      SOMBRES.push(p);
+      NUMERO[p] = SOMBRES.length;
+      for (var d = 0; d < 4; d++) {
+        var ll = l + DIRS[d][0], cc = c + DIRS[d][1];
+        while (ll >= 0 && ll < 10 && cc >= 0 && cc < 10) {
+          RAYONS[p][d].push(ll * 10 + cc);
+          ll += DIRS[d][0]; cc += DIRS[d][1];
+        }
+      }
+    }
+  })();
+
+  /* ====================================================================
+     Règles
+     ==================================================================== */
+
+  var marque = [];
+  (function () { for (var i = 0; i < 100; i++) marque.push(0); })();
+
+  /* Explore toutes les rafles d'une pièce partie de `de` et arrivée en `sq`.
+     La pièce a été ôtée du damier par l'appelant : elle peut repasser par sa
+     case de départ. Les pièces déjà sautées restent en place et marquées :
+     elles ne se sautent pas deux fois et font obstacle. */
+  function rafles(b, de, sq, dame, camp, pris, chemin, out) {
+    var trouve = false, d, ray, i, j, cible;
+    for (d = 0; d < 4; d++) {
+      ray = RAYONS[sq][d];
+      if (!dame) {
+        if (ray.length < 2) continue;
+        cible = ray[0];
+        if (b[cible] * camp >= 0 || marque[cible] || b[ray[1]] !== 0) continue;
+        trouve = true;
+        marque[cible] = 1; pris.push(cible); chemin.push(ray[1]);
+        rafles(b, de, ray[1], false, camp, pris, chemin, out);
+        chemin.pop(); pris.pop(); marque[cible] = 0;
+      } else {
+        i = 0;
+        while (i < ray.length && b[ray[i]] === 0) i++;
+        if (i >= ray.length - 1) continue;
+        cible = ray[i];
+        if (b[cible] * camp >= 0 || marque[cible]) continue;
+        j = i + 1;
+        if (b[ray[j]] !== 0) continue;
+        trouve = true;
+        marque[cible] = 1; pris.push(cible);
+        while (j < ray.length && b[ray[j]] === 0) {
+          chemin.push(ray[j]);
+          rafles(b, de, ray[j], true, camp, pris, chemin, out);
+          chemin.pop();
+          j++;
+        }
+        pris.pop(); marque[cible] = 0;
+      }
+    }
+    if (!trouve && pris.length) out.push({ de: de, vers: sq, pris: pris.slice(), chemin: chemin.slice() });
+  }
+
+  /* Les coups permis au camp qui a le trait. S'il existe une prise, seules
+     les rafles les plus longues sont permises. Un coup : { de, vers, pris,
+     chemin } où chemin liste les cases où la pièce se pose, dans l'ordre. */
+  function coupsLegaux(b, camp) {
+    var out = [], k, s, v, d, ray, i, max = 0;
+    for (k = 0; k < 50; k++) {
+      s = SOMBRES[k]; v = b[s];
+      if (v * camp <= 0) continue;
+      b[s] = 0;
+      rafles(b, s, s, v === 2 * camp, camp, [], [], out);
+      b[s] = v;
+    }
+    if (out.length) {
+      for (k = 0; k < out.length; k++) if (out[k].pris.length > max) max = out[k].pris.length;
+      var garde = [];
+      for (k = 0; k < out.length; k++) if (out[k].pris.length === max) garde.push(out[k]);
+      return garde;
+    }
+    for (k = 0; k < 50; k++) {
+      s = SOMBRES[k]; v = b[s];
+      if (v * camp <= 0) continue;
+      if (v === camp) {
+        for (d = (camp === BLANC ? 0 : 2); d < (camp === BLANC ? 2 : 4); d++) {
+          ray = RAYONS[s][d];
+          if (ray.length && b[ray[0]] === 0) out.push({ de: s, vers: ray[0], pris: [], chemin: [ray[0]] });
+        }
+      } else {
+        for (d = 0; d < 4; d++) {
+          ray = RAYONS[s][d];
+          for (i = 0; i < ray.length && b[ray[i]] === 0; i++) out.push({ de: s, vers: ray[i], pris: [], chemin: [ray[i]] });
+        }
+      }
+    }
+    return out;
+  }
+
+  /* Deux rafles qui partent de la même case, arrivent sur la même et prennent
+     les mêmes pièces mènent à la même position : la machine n'en garde qu'une. */
+  function sansDoublons(coups) {
+    var vus = {}, out = [], k, cle;
+    for (k = 0; k < coups.length; k++) {
+      cle = coups[k].de + '>' + coups[k].vers + ':' + coups[k].pris.slice().sort(function (a, b) { return a - b; }).join(',');
+      if (vus[cle]) continue;
+      vus[cle] = true; out.push(coups[k]);
+    }
+    return out;
+  }
+
+  function appliquer(b, coup) {
+    var v = b[coup.de], prises = [], i;
+    b[coup.de] = 0;
+    for (i = 0; i < coup.pris.length; i++) { prises.push(b[coup.pris[i]]); b[coup.pris[i]] = 0; }
+    var l = Math.floor(coup.vers / 10);
+    b[coup.vers] = ((v === 1 && l === 0) || (v === -1 && l === 9)) ? v * 2 : v;
+    return { v: v, prises: prises };
+  }
+
+  function defaire(b, coup, m) {
+    b[coup.vers] = 0;
+    b[coup.de] = m.v;
+    for (var i = 0; i < coup.pris.length; i++) b[coup.pris[i]] = m.prises[i];
+  }
+
+  function cle(b, trait) {
+    var s = trait === BLANC ? 'b' : 'n';
+    for (var k = 0; k < 50; k++) s += (b[SOMBRES[k]] + 2);
+    return s;
+  }
+
+  /* Finales à dame seule : 3 si le camp fort a trois pièces dont une dame
+     (seize coups chacun), 2 s'il en a deux ou une (cinq coups chacun). */
+  function classeFinale(b) {
+    var pb = 0, db = 0, pn = 0, dn = 0, k, v;
+    for (k = 0; k < 50; k++) {
+      v = b[SOMBRES[k]];
+      if (v === 1) pb++; else if (v === 2) db++; else if (v === -1) pn++; else if (v === -2) dn++;
+    }
+    function contre(pf, df, ps, ds) {
+      if (ps !== 0 || ds !== 1 || df < 1) return 0;
+      return pf + df === 3 ? 3 : pf + df <= 2 ? 2 : 0;
+    }
+    return contre(pb, db, pn, dn) || contre(pn, dn, pb, db);
+  }
+
+  function etatInitial() {
+    var p = [], k;
+    for (k = 0; k < 100; k++) p.push(0);
+    for (k = 0; k < 20; k++) p[SOMBRES[k]] = -1;
+    for (k = 30; k < 50; k++) p[SOMBRES[k]] = 1;
+    var e = { p: p, trait: BLANC, sansProgres: 0, finale: 0, finaleClasse: 0, vus: {}, fini: false, vainqueur: 0, raison: '', dernier: null, compte: '' };
+    e.vus[cle(p, BLANC)] = 1;
+    return e;
+  }
+
+  /* Joue un coup et renvoie le nouvel état, sans toucher à l'ancien. */
+  function jouerCoup(e, coup) {
+    var n = { p: e.p.slice(), trait: -e.trait, sansProgres: 0, finale: 0, finaleClasse: 0, vus: {}, fini: false, vainqueur: 0, raison: '', dernier: coup, compte: '' };
+    var m = appliquer(n.p, coup);
+    var irreversible = coup.pris.length > 0 || m.v === 1 || m.v === -1;
+    n.sansProgres = irreversible ? 0 : e.sansProgres + 1;
+    /* après une prise ou un mouvement de pion, aucune position passée ne peut revenir */
+    if (!irreversible) for (var k in e.vus) if (Object.prototype.hasOwnProperty.call(e.vus, k)) n.vus[k] = e.vus[k];
+    var c = cle(n.p, n.trait);
+    n.vus[c] = (n.vus[c] || 0) + 1;
+    n.finaleClasse = classeFinale(n.p);
+    n.finale = (n.finaleClasse && n.finaleClasse === e.finaleClasse) ? e.finale + 1 : 0;
+
+    var suite = coupsLegaux(n.p, n.trait);
+    if (!suite.length) {
+      var reste = 0;
+      for (var s = 0; s < 50; s++) if (n.p[SOMBRES[s]] * n.trait > 0) reste++;
+      n.fini = true; n.vainqueur = e.trait; n.raison = reste ? 'blocage' : 'capture';
+    } else if (n.vus[c] >= 3) { n.fini = true; n.raison = 'repetition'; }
+    else if (n.sansProgres >= 50) { n.fini = true; n.raison = 'vingtcinq'; }
+    else if (n.finaleClasse === 3 && n.finale >= 32) { n.fini = true; n.raison = 'seize'; }
+    else if (n.finaleClasse === 2 && n.finale >= 10) { n.fini = true; n.raison = 'cinq'; }
+    return n;
+  }
+
+  /* ====================================================================
+     La machine : négamax alpha-bêta, approfondissement itératif
+     ==================================================================== */
+
+  var MAT = 100000;
+  var CENTRE = [0, 1, 2, 3, 4, 4, 3, 2, 1, 0];
+  var limite = 0, epuise = false, noeuds = 0;
+  var bilan = { prof: 0, score: 0, noeuds: 0, ms: 0 };
+
+  /* Du point de vue des blancs. Chaque terme a son miroir exact pour les
+     noirs : retourner le damier et échanger les couleurs change le signe. */
+  function evaluer(b) {
+    var sc = 0, mat = 0, n = 0, k, s, v, l, c;
+    for (k = 0; k < 50; k++) {
+      s = SOMBRES[k]; v = b[s];
+      if (!v) continue;
+      n++;
+      l = Math.floor(s / 10); c = s % 10;
+      if (v === 1) { mat += 100; sc += (9 - l) * 3 + CENTRE[c] + (l === 9 ? 8 : 0); }
+      else if (v === -1) { mat -= 100; sc -= l * 3 + CENTRE[c] + (l === 0 ? 8 : 0); }
+      else if (v === 2) { mat += 310; sc += CENTRE[c]; }
+      else { mat -= 310; sc -= CENTRE[c]; }
+    }
+    /* qui mène gagne à simplifier : l'avance pèse plus quand le damier se vide */
+    return mat + sc + ((mat * (40 - n) / 80) | 0);
+  }
+
+  function negamax(b, camp, prof, alpha, beta, ply, calme) {
+    if ((++noeuds & 1023) === 0 && Date.now() > limite) epuise = true;
+    if (epuise) return 0;
+    var coups = coupsLegaux(b, camp);
+    if (!coups.length) return -MAT + ply;
+    if (calme >= 50) return 0;
+    var prise = coups[0].pris.length > 0;
+    /* on ne juge une position qu'au calme : tant qu'une prise est due, on la joue */
+    if ((prof <= 0 && !prise) || ply >= 40) return camp * evaluer(b);
+    if (prise && coups.length > 1) coups = sansDoublons(coups);
+    var suite = coups.length === 1 ? prof : prof - 1;   /* un coup forcé ne coûte pas de profondeur */
+    var mieux = -Infinity, i, m, v;
+    for (i = 0; i < coups.length; i++) {
+      m = appliquer(b, coups[i]);
+      v = -negamax(b, -camp, suite, -beta, -alpha, ply + 1, (prise || m.v === 1 || m.v === -1) ? 0 : calme + 1);
+      defaire(b, coups[i], m);
+      if (v > mieux) mieux = v;
+      if (mieux > alpha) alpha = mieux;
+      if (alpha >= beta) break;
+    }
+    return mieux;
+  }
+
+  /* À la racine, seul un coup strictement meilleur remplace le premier : un
+     coup revenu avec une simple borne n'est jamais pris pour un égal. */
+  function chercher(b, camp, coups, prof, calme) {
+    var mieux = -Infinity, choix = null, alpha = -2 * MAT, beta = 2 * MAT, i, m, v;
+    for (i = 0; i < coups.length; i++) {
+      m = appliquer(b, coups[i]);
+      v = -negamax(b, -camp, prof - 1, -beta, -alpha, 1, (coups[i].pris.length || m.v === 1 || m.v === -1) ? 0 : calme + 1);
+      defaire(b, coups[i], m);
+      if (epuise) return null;
+      if (v > mieux) { mieux = v; choix = coups[i]; }
+      if (mieux > alpha) alpha = mieux;
+    }
+    return { coup: choix, score: mieux };
+  }
+
+  function melanger(t) {
+    var a = t.slice(), i, j, x;
+    for (i = a.length - 1; i > 0; i--) { j = (Math.random() * (i + 1)) | 0; x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  }
+
+  function choisirCoup(e, niveau) {
+    var b = e.p.slice();
+    var coups = coupsLegaux(b, e.trait);
+    if (!coups.length) return null;
+    if (coups[0].pris.length && coups.length > 1) coups = sansDoublons(coups);
+    if (coups.length === 1) return coups[0];
+    coups = melanger(coups);
+    if (niveau === 'facile' && Math.random() < 0.45) return coups[0];
+
+    var profMax = niveau === 'facile' ? 2 : niveau === 'moyen' ? 4 : 18;
+    var t0 = Date.now();
+    limite = t0 + (niveau === 'fort' ? 550 : 1200);
+    epuise = false; noeuds = 0;
+    var retenu = coups[0], prof, r;
+    bilan = { prof: 0, score: 0, noeuds: 0, ms: 0 };
+    for (prof = 1; prof <= profMax; prof++) {
+      r = chercher(b, e.trait, coups, prof, e.sansProgres);
+      if (!r) break;                       /* passe interrompue : on garde la précédente */
+      retenu = r.coup; bilan.prof = prof; bilan.score = r.score;
+      coups.splice(coups.indexOf(r.coup), 1);
+      coups.unshift(r.coup);
+      if (Math.abs(r.score) > MAT - 100) break;
+    }
+    bilan.noeuds = noeuds; bilan.ms = Date.now() - t0;
+    return retenu;
+  }
+
+  /* ====================================================================
+     État de l'interface
+     ==================================================================== */
+
+  var mode = 'ia', niveau = 'moyen', couleur = BLANC;
+  var etat = etatInitial();
+  var coups = [];                 /* les coups permis dans l'état courant */
+  var historique = [];
+  var score = { '1': 0, '2': 0, n: 0 };
+  var selection = null;           /* { de, prefixe: [cases déjà posées] } */
+  var generation = 0, pense = false;
+  var curseur = SOMBRES[32];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var svg = $('damier');
+  var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function humain(camp) { return mode === 'duo' || camp === couleur; }
+  function retourne() { return mode === 'ia' && couleur === NOIR; }
+  function nom(camp) {
+    if (mode === 'duo') return camp === BLANC ? 'Blancs' : 'Noirs';
+    return camp === couleur ? 'Vous' : 'La machine';
+  }
+  function caseScore(camp) { return mode === 'duo' ? (camp === BLANC ? '1' : '2') : (camp === couleur ? '1' : '2'); }
+  function rafraichir() { coups = etat.fini ? [] : coupsLegaux(etat.p, etat.trait); }
+
+  function notation(coup) {
+    return NUMERO[coup.de] + (coup.pris.length ? '×' : '-') + NUMERO[coup.vers];
+  }
+
+  /* ====================================================================
+     Rendu
+     ==================================================================== */
+
+  function xy(p) {
+    var l = Math.floor(p / 10), c = p % 10;
+    if (retourne()) { l = 9 - l; c = 9 - c; }
+    return { x: c * 100, y: l * 100 };
+  }
+
+  function el(nomBalise, attrs, parent) {
+    var n = document.createElementNS(SVGNS, nomBalise);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  function construire() {
+    svg.textContent = '';
+    var defs = el('defs', {}, svg);
+    var g1 = el('radialGradient', { id: 'ivoire', cx: '.36', cy: '.3', r: '.8' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#FBF6E8' }, g1);
+    el('stop', { offset: '100%', 'stop-color': '#D3C5A4' }, g1);
+    var g2 = el('radialGradient', { id: 'ebene', cx: '.36', cy: '.3', r: '.8' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#4B433D' }, g2);
+    el('stop', { offset: '100%', 'stop-color': '#171412' }, g2);
+
+    var fond = el('g', {}, svg);
+    for (var p = 0; p < 100; p++) {
+      var o = xy(p);
+      if (!NUMERO[p]) { el('rect', { 'class': 'claire', x: o.x, y: o.y, width: 100, height: 100 }, fond); continue; }
+      var g = el('g', { 'class': 'case', 'data-case': p, role: 'button', tabindex: '-1' }, fond);
+      el('rect', { 'class': 'fond', x: o.x, y: o.y, width: 100, height: 100 }, g);
+    }
+    el('g', { id: 'marques' }, svg);
+    el('g', { id: 'fantomes' }, svg);
+    el('g', { id: 'pieces' }, svg);
+    el('g', { id: 'cibles' }, svg);
+  }
+
+  function dessinerPiece(parent, p, v, classes) {
+    var o = xy(p);
+    var g = el('g', { transform: 'translate(' + (o.x + 50) + ',' + (o.y + 50) + ')' }, parent);
+    var corps = el('g', { 'class': 'piece ' + (v > 0 ? 'blanc' : 'noir') + (classes ? ' ' + classes : ''), 'data-p': p }, g);
+    if (v === 2 || v === -2) {
+      el('circle', { 'class': 'disque', cx: 0, cy: 7, r: 38 }, corps);
+      el('circle', { 'class': 'disque', cx: 0, cy: -5, r: 38 }, corps);
+      el('path', { 'class': 'couronne', d: 'M-19 7 L-23 -15 L-10 -4 L0 -20 L10 -4 L23 -15 L19 7 Z' }, corps);
+      el('circle', { 'class': 'halo', cx: 0, cy: 1, r: 45 }, corps);
+    } else {
+      el('circle', { 'class': 'disque', cx: 0, cy: 0, r: 38 }, corps);
+      el('circle', { 'class': 'sillon', cx: 0, cy: 0, r: 27 }, corps);
+      el('circle', { 'class': 'sillon', cx: 0, cy: 0, r: 15 }, corps);
+      el('circle', { 'class': 'halo', cx: 0, cy: 0, r: 44 }, corps);
+    }
+    return corps;
+  }
+
+  /* Les rafles encore compatibles avec ce que le joueur a déjà posé. */
+  function suitesPossibles() {
+    if (!selection) return [];
+    return coups.filter(function (c) {
+      if (c.de !== selection.de) return false;
+      for (var k = 0; k < selection.prefixe.length; k++) if (c.chemin[k] !== selection.prefixe[k]) return false;
+      return true;
+    });
+  }
+
+  function nomPiece(v) {
+    return v === 1 ? 'pion blanc' : v === 2 ? 'dame blanche' : v === -1 ? 'pion noir' : v === -2 ? 'dame noire' : 'vide';
+  }
+
+  function peindre() {
+    var vue = etat.p.slice(), grises = {}, k;
+    var suites = suitesPossibles(), prochaines = {}, finales = {};
+    var ici = selection ? selection.de : -1;
+
+    if (selection && selection.prefixe.length && suites.length) {
+      var n = selection.prefixe.length;
+      ici = selection.prefixe[n - 1];
+      var v0 = vue[selection.de];
+      vue[selection.de] = 0; vue[ici] = v0;
+      for (k = 0; k < n; k++) grises[suites[0].pris[k]] = true;
+    }
+    if (selection) {
+      var n2 = selection.prefixe.length, compteFin = {};
+      for (k = 0; k < suites.length; k++) {
+        prochaines[suites[k].chemin[n2]] = true;
+        compteFin[suites[k].vers] = (compteFin[suites[k].vers] || 0) + 1;
+      }
+      /* une case finale atteinte par un seul chemin peut être touchée directement */
+      for (k = 0; k < suites.length; k++) {
+        var f = suites[k].vers;
+        if (compteFin[f] === 1 && !prochaines[f] && suites[k].chemin.length > n2 + 1) finales[f] = true;
+      }
+    }
+
+    var mobiles = {};
+    if (!selection && !etat.fini && humain(etat.trait)) for (k = 0; k < coups.length; k++) mobiles[coups[k].de] = true;
+
+    var marques = $('marques'), pieces = $('pieces'), cibles = $('cibles');
+    marques.textContent = ''; pieces.textContent = ''; cibles.textContent = '';
+    var o;
+    if (etat.dernier && !(selection && selection.prefixe.length)) {
+      [etat.dernier.de, etat.dernier.vers].forEach(function (p) {
+        o = xy(p);
+        el('rect', { 'class': 'dernier', x: o.x, y: o.y, width: 100, height: 100 }, marques);
+      });
+    }
+    if (selection) {
+      o = xy(ici);
+      el('rect', { 'class': 'choisie', x: o.x + 4, y: o.y + 4, width: 92, height: 92, rx: 6 }, marques);
+    }
+
+    for (k = 0; k < 50; k++) {
+      var p = SOMBRES[k];
+      if (vue[p]) dessinerPiece(pieces, p, vue[p], (grises[p] ? 'prise' : '') + (mobiles[p] ? ' mobile' : ''));
+      if (prochaines[p]) { o = xy(p); el('circle', { 'class': 'cible', cx: o.x + 50, cy: o.y + 50, r: 15 }, cibles); }
+      else if (finales[p]) { o = xy(p); el('circle', { 'class': 'cible-finale', cx: o.x + 50, cy: o.y + 50, r: 17 }, cibles); }
+    }
+
+    var cases = svg.querySelectorAll('.case');
+    for (k = 0; k < cases.length; k++) {
+      var q = +cases[k].getAttribute('data-case');
+      cases[k].setAttribute('tabindex', q === curseur ? '0' : '-1');
+      cases[k].setAttribute('aria-label', 'Case ' + NUMERO[q] + ', ' + nomPiece(vue[q]) +
+        (q === ici ? ', choisie' : '') + (prochaines[q] || finales[q] ? ', arrivée possible' : '') + (mobiles[q] ? ', peut jouer' : ''));
+    }
+
+    /* bandeaux des camps : celui du bas est le camp le plus proche du joueur */
+    var bas = retourne() ? NOIR : BLANC, haut = -bas, nb = { '1': 0, '-1': 0 };
+    for (k = 0; k < 50; k++) { var w = etat.p[SOMBRES[k]]; if (w > 0) nb['1']++; else if (w < 0) nb['-1']++; }
+    function libelle(camp) {
+      var x = nb[String(camp)];
+      return (mode === 'ia' ? (camp === BLANC ? 'Blancs · ' : 'Noirs · ') : '') + x + (x > 1 ? ' pièces' : ' pièce');
+    }
+    $('campBasNom').textContent = nom(bas); $('campHautNom').textContent = nom(haut);
+    $('campBasPieces').textContent = libelle(bas); $('campHautPieces').textContent = libelle(haut);
+    $('campBas').setAttribute('data-actif', !etat.fini && etat.trait === bas ? 'true' : 'false');
+    $('campHaut').setAttribute('data-actif', !etat.fini && etat.trait === haut ? 'true' : 'false');
+
+    $('traitCourant').setAttribute('data-qui', String(etat.trait));
+    $('traitNom').textContent = etat.fini ? 'Partie terminée' : nom(etat.trait);
+    var indice;
+    if (etat.fini) indice = 'Rejouez avec « Partie »';
+    else if (!humain(etat.trait)) indice = pense ? 'La machine réfléchit…' : 'À la machine';
+    else if (selection && selection.prefixe.length) indice = 'Rafle en cours : touchez la case suivante';
+    else if (coups.length && coups[0].pris.length) indice = 'Prise obligatoire' + (coups[0].pris.length > 1 ? ' : ' + coups[0].pris.length + ' pièces' : '');
+    else indice = mode === 'duo' ? 'Aux ' + (etat.trait === BLANC ? 'blancs' : 'noirs') + ' de jouer' : 'À vous de jouer';
+    $('traitIndice').textContent = indice;
+
+    $('scoreNom1').textContent = mode === 'duo' ? 'Blancs' : 'Vous';
+    $('scoreNom2').textContent = mode === 'duo' ? 'Noirs' : 'Machine';
+    $('score1').textContent = score['1']; $('score2').textContent = score['2']; $('scoreN').textContent = score.n;
+    $('btnAnnuler').disabled = !peutAnnuler();
+    $('champNiveau').hidden = mode !== 'ia';
+    $('champCouleur').hidden = mode !== 'ia';
+
+    var vd = $('verdict');
+    if (etat.fini) {
+      var RAISONS = {
+        capture: 'Toutes les pièces adverses sont prises.',
+        blocage: 'L’adversaire ne peut plus bouger aucune pièce.',
+        repetition: 'La même position est revenue trois fois.',
+        vingtcinq: 'Vingt-cinq coups de chaque camp sans prise ni mouvement de pion.',
+        seize: 'La dame seule a tenu seize coups contre trois pièces.',
+        cinq: 'La dame seule a tenu cinq coups : la finale ne se gagne pas.'
+      };
+      $('verdictTitre').textContent = etat.vainqueur === 0 ? 'Partie nulle'
+        : mode === 'duo' ? 'Les ' + (etat.vainqueur === BLANC ? 'blancs' : 'noirs') + ' gagnent'
+        : etat.vainqueur === couleur ? 'Vous gagnez' : 'La machine gagne';
+      $('verdictTexte').textContent = RAISONS[etat.raison] || '';
+      vd.setAttribute('data-montre', 'true');
+    } else vd.setAttribute('data-montre', 'false');
+  }
+
+  /* L'animation ne fait que représenter un état déjà décidé : la pièce est
+     dessinée à l'arrivée et rejoue son trajet, les pièces prises s'effacent. */
+  function animer(coup, avant) {
+    if (reduit) return;
+    var corps = svg.querySelector('#pieces [data-p="' + coup.vers + '"]');
+    if (!corps || typeof corps.animate !== 'function') return;
+    var fin = xy(coup.vers), pts = [coup.de].concat(coup.chemin), images = [], k, o;
+    for (k = 0; k < pts.length; k++) {
+      o = xy(pts[k]);
+      images.push({ transform: 'translate(' + (o.x - fin.x) + 'px,' + (o.y - fin.y) + 'px)' });
+    }
+    var duree = Math.max(240, 190 * coup.chemin.length);
+    try { corps.animate(images, { duration: duree, easing: 'ease-in-out' }); } catch (e) { return; }
+    var fantomes = $('fantomes');
+    coup.pris.forEach(function (p, i) {
+      var f = dessinerPiece(fantomes, p, avant[p], '');
+      var a;
+      try { a = f.animate([{ opacity: 1 }, { opacity: 1, offset: (i + 0.6) / pts.length }, { opacity: 0 }], { duration: duree + 160, fill: 'forwards' }); } catch (e) {}
+      var oter = function () { if (f.parentNode && f.parentNode.parentNode) f.parentNode.parentNode.removeChild(f.parentNode); };
+      if (a) a.onfinish = oter; else oter();
+      window.setTimeout(oter, duree + 400);      /* filet, si l'animation ne signale pas sa fin */
+    });
+  }
+
+  /* ====================================================================
+     Déroulement
+     ==================================================================== */
+
+  function jouer(coup) {
+    var avant = etat.p;
+    generation++;
+    historique.push(etat);
+    var qui = etat.trait;
+    etat = jouerCoup(etat, coup);
+    selection = null; pense = false;
+    rafraichir();
+    if (etat.fini) {
+      etat.compte = etat.vainqueur === 0 ? 'n' : caseScore(etat.vainqueur);
+      score[etat.compte]++;
+    }
+    $('fantomes').textContent = '';
+    peindre();
+    animer(coup, avant);
+    vibrer(coup.pris.length ? [14, 30, 14] : 10);
+    var texte = nom(qui) + ' : ' + notation(coup) + (coup.pris.length > 1 ? ', ' + coup.pris.length + ' pièces prises' : coup.pris.length ? ', une pièce prise' : '') + '.';
+    if (etat.fini) texte += ' ' + $('verdictTitre').textContent + '.';
+    annoncer(texte);
+    sauver();
+    if (!etat.fini && !humain(etat.trait)) tourMachine();
+  }
+
+  function tourMachine() {
+    var gen = generation;
+    pense = true;
+    peindre();
+    window.setTimeout(function () {
+      if (gen !== generation) return;
+      var c = choisirCoup(etat, niveau);
+      pense = false;
+      if (c) jouer(c);
+    }, reduit ? 80 : 520);
+  }
+
+  /* Un toucher sur une case sombre : choisir une pièce, avancer dans une
+     rafle, ou jouer. */
+  function toucher(p) {
+    if (etat.fini || !humain(etat.trait)) return;
+    var k;
+    if (selection) {
+      var suites = suitesPossibles(), n = selection.prefixe.length, suivantes = [];
+      for (k = 0; k < suites.length; k++) if (suites[k].chemin[n] === p) suivantes.push(suites[k]);
+      if (suivantes.length) {
+        if (suivantes[0].chemin.length === n + 1) { jouer(suivantes[0]); return; }
+        selection.prefixe.push(p);
+        peindre();
+        annoncer('Posée en ' + NUMERO[p] + '. Touchez la case suivante de la rafle.');
+        return;
+      }
+      /* la case finale d'une rafle, si un seul chemin y mène */
+      var finales = [];
+      for (k = 0; k < suites.length; k++) if (suites[k].vers === p) finales.push(suites[k]);
+      if (finales.length === 1) { jouer(finales[0]); return; }
+      if (finales.length > 1) { annoncer('Plusieurs chemins mènent à cette case : touchez les cases une à une.'); return; }
+      if (p === selection.de && !n) { selection = null; peindre(); return; }
+    }
+    if (etat.p[p] * etat.trait > 0) {
+      var siennes = false;
+      for (k = 0; k < coups.length; k++) if (coups[k].de === p) { siennes = true; break; }
+      if (siennes) {
+        selection = { de: p, prefixe: [] };
+        peindre();
+        return;
+      }
+      selection = null;
+      peindre();
+      annoncer(coups.length && coups[0].pris.length
+        ? 'Prise obligatoire : il faut jouer la rafle la plus longue, avec une pièce cerclée.'
+        : 'Cette pièce ne peut pas bouger.');
+      return;
+    }
+    if (selection) { selection = null; peindre(); }
+  }
+
+  function nouvellePartie() {
+    generation++;
+    etat = etatInitial();
+    historique = []; selection = null; pense = false;
+    curseur = retourne() ? SOMBRES[17] : SOMBRES[32];
+    rafraichir();
+    construire();
+    peindre();
+    sauver();
+    if (!humain(etat.trait)) tourMachine();
+  }
+
+  function peutAnnuler() {
+    if (!historique.length) return false;
+    if (mode === 'duo') return true;
+    for (var k = 0; k < historique.length; k++) if (historique[k].trait === couleur) return true;
+    return false;
+  }
+
+  function annuler() {
+    if (!peutAnnuler()) return;
+    generation++;
+    pense = false; selection = null;
+    if (etat.fini && etat.compte && score[etat.compte] > 0) score[etat.compte]--;
+    do { etat = historique.pop(); } while (mode === 'ia' && etat.trait !== couleur && historique.length);
+    rafraichir();
+    $('fantomes').textContent = '';
+    peindre();
+    sauver();
+    annoncer('Coup annulé.');
+    if (!etat.fini && !humain(etat.trait)) tourMachine();
+  }
+
+  /* ====================================================================
+     Sauvegarde
+     ==================================================================== */
+
+  function sauver() {
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({
+        mode: mode, niveau: niveau, couleur: couleur, score: score,
+        etat: { p: etat.p, trait: etat.trait, sansProgres: etat.sansProgres, finale: etat.finale, finaleClasse: etat.finaleClasse }
+      }));
+    } catch (e) {}
+  }
+
+  function entier(v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.floor(v) : 0; }
+
+  /* Un damier venu d'ailleurs n'est accepté que s'il est possible : rien sur
+     les cases claires, vingt pièces au plus par camp, aucun pion resté sur sa
+     rangée de promotion, et une partie encore en cours. */
+  function damierValide(p) {
+    if (!Array.isArray(p) || p.length !== 100) return false;
+    var b = 0, n = 0;
+    for (var k = 0; k < 100; k++) {
+      var v = p[k];
+      if (v !== 0 && v !== 1 && v !== 2 && v !== -1 && v !== -2) return false;
+      if (v !== 0 && !NUMERO[k]) return false;
+      if (v > 0) b++; else if (v < 0) n++;
+      if (v === 1 && k < 10) return false;
+      if (v === -1 && k >= 90) return false;
+    }
+    return b >= 1 && n >= 1 && b <= 20 && n <= 20;
+  }
+
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!brut) return;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (d.mode === 'ia' || d.mode === 'duo') mode = d.mode;
+    if (d.niveau === 'facile' || d.niveau === 'moyen' || d.niveau === 'fort') niveau = d.niveau;
+    if (d.couleur === 1 || d.couleur === -1) couleur = d.couleur;
+    if (d.score && typeof d.score === 'object' && !Array.isArray(d.score)) {
+      score = { '1': entier(d.score['1'], 99999), '2': entier(d.score['2'], 99999), n: entier(d.score.n, 99999) };
+    }
+    var s = d.etat;
+    if (!s || typeof s !== 'object' || !damierValide(s.p) || (s.trait !== 1 && s.trait !== -1)) return;
+    var e = etatInitial();
+    e.p = s.p.slice(); e.trait = s.trait;
+    e.sansProgres = entier(s.sansProgres, 49);
+    e.finaleClasse = classeFinale(e.p);
+    e.finale = e.finaleClasse ? entier(s.finale, e.finaleClasse === 3 ? 31 : 9) : 0;
+    e.vus = {}; e.vus[cle(e.p, e.trait)] = 1;
+    if (!coupsLegaux(e.p, e.trait).length) return;     /* partie finie : on repart d'un damier neuf */
+    etat = e;
+  }
+
+  /* ====================================================================
+     Interactions
+     ==================================================================== */
+
+  function caseDe(noeud) {
+    while (noeud && noeud !== svg) {
+      if (noeud.hasAttribute && noeud.hasAttribute('data-case')) return +noeud.getAttribute('data-case');
+      noeud = noeud.parentNode;
+    }
+    return -1;
+  }
+
+  svg.addEventListener('click', function (e) {
+    var p = caseDe(e.target);
+    if (p >= 0) { curseur = p; toucher(p); }
+  });
+
+  svg.addEventListener('keydown', function (e) {
+    var p = caseDe(e.target);
+    if (p < 0) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat) return;
+      toucher(p);
+      return;
+    }
+    /* on se déplace dans le damier tel qu'il est affiché */
+    var r = retourne(), l = Math.floor(p / 10), c = p % 10;
+    if (r) { l = 9 - l; c = 9 - c; }
+    var nl = l, nc = c;
+    if (e.key === 'ArrowLeft') nc = c - 2;
+    else if (e.key === 'ArrowRight') nc = c + 2;
+    else if (e.key === 'ArrowUp') { nl = l - 1; nc = 2 * Math.floor(c / 2) + (nl % 2 === 0 ? 1 : 0); }
+    else if (e.key === 'ArrowDown') { nl = l + 1; nc = 2 * Math.floor(c / 2) + (nl % 2 === 0 ? 1 : 0); }
+    else return;
+    e.preventDefault();
+    if (nl < 0 || nl > 9 || nc < 0 || nc > 9) return;
+    if (r) { nl = 9 - nl; nc = 9 - nc; }
+    curseur = nl * 10 + nc;
+    peindre();
+    var cible = svg.querySelector('[data-case="' + curseur + '"]');
+    if (cible) cible.focus();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var dans = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '');
+    if (e.key === 'Escape' && selection) {
+      e.preventDefault();
+      selection = null; peindre(); annoncer('Pièce reposée.');
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && !dans) {
+      e.preventDefault();
+      if (!e.repeat) annuler();
+    }
+  });
+
+  $('btnAnnuler').addEventListener('click', annuler);
+  $('btnPartie').addEventListener('click', function () { nouvellePartie(); annoncer('Nouvelle partie.'); });
+  $('btnZero').addEventListener('click', function () {
+    score = { '1': 0, '2': 0, n: 0 };
+    if (etat.fini) etat.compte = '';
+    peindre(); sauver(); annoncer('Scores remis à zéro.');
+  });
+  $('selMode').addEventListener('change', function () {
+    if (this.value !== 'ia' && this.value !== 'duo') return;
+    mode = this.value;
+    score = { '1': 0, '2': 0, n: 0 };
+    nouvellePartie();
+  });
+  $('selNiveau').addEventListener('change', function () {
+    if (this.value === 'facile' || this.value === 'moyen' || this.value === 'fort') { niveau = this.value; sauver(); }
+  });
+  $('selCouleur').addEventListener('change', function () {
+    couleur = this.value === '-1' ? NOIR : BLANC;
+    nouvellePartie();
+  });
+
+  /* ====================================================================
+     Démarrage
+     ==================================================================== */
+
+  charger();
+  $('selMode').value = mode;
+  $('selNiveau').value = niveau;
+  $('selCouleur').value = String(couleur);
+  curseur = retourne() ? SOMBRES[17] : SOMBRES[32];
+  rafraichir();
+  construire();
+  peindre();
+  if (!etat.fini && !humain(etat.trait)) tourMachine();
+
+  window.__dames = {
+    etat: function () {
+      return { p: etat.p.slice(), trait: etat.trait, fini: etat.fini, vainqueur: etat.vainqueur, raison: etat.raison,
+               sansProgres: etat.sansProgres, finale: etat.finale, finaleClasse: etat.finaleClasse,
+               mode: mode, niveau: niveau, couleur: couleur, score: JSON.parse(JSON.stringify(score)),
+               selection: selection ? { de: selection.de, prefixe: selection.prefixe.slice() } : null,
+               historique: historique.length, pense: pense, coups: coups.length };
+    },
+    coupsLegaux: function (p, trait) { return coupsLegaux(p.slice(), trait); },
+    jouerCoup: jouerCoup,
+    etatInitial: etatInitial,
+    evaluer: evaluer,
+    choisirCoup: choisirCoup,
+    bilan: function () { return bilan; },
+    numero: function (p) { return NUMERO[p]; },
+    caseNumero: function (n) { return SOMBRES[n - 1]; },
+    toucher: toucher,
+    annuler: annuler,
+    /* pour les essais : pose une position et le trait */
+    poser: function (pieces, trait, extra) {
+      generation++;
+      var e = etatInitial(), k;
+      for (k = 0; k < 100; k++) e.p[k] = 0;
+      for (k in pieces) if (Object.prototype.hasOwnProperty.call(pieces, k)) e.p[SOMBRES[+k - 1]] = pieces[k];
+      e.trait = trait; e.vus = {}; e.vus[cle(e.p, trait)] = 1;
+      e.finaleClasse = classeFinale(e.p);
+      if (extra) for (k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) e[k] = extra[k];
+      etat = e; historique = []; selection = null; pense = false;
+      rafraichir(); $('fantomes').textContent = ''; peindre();
+    }
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>
