@@ -415,3 +415,61 @@ plus faible, au-delà du bruit. Changer sans gain mesurable n'est pas justifié.
 (c'est pourtant là que l'asymétrie pèse en théorie), et le corpus tactique coup par coup. La mesure est rendue seule
 sur ces deux points.
 
+### F2 au morpion 11×11 : variante symétrique contre l'actuelle [E]
+
+Variante : la ligne `s -= (…) * 1.15` devient `s -= (…)` (copie hors dépôt :
+`/tmp/claude-0/s/713657618418/scratchpad/ef/morpion-sym.html`). B = variante symétrique.
+
+| niveau | adversaire A | graine | parties | B gagne | nulles | A gagne | score de B |
+|---|---|---|---|---|---|---|---|
+| fort | actuel | 9 | 60 | 43 | 0 | 17 | 71,7 % ± 11,4 |
+| fort | actuel | 10 | 100 | 42 | 7 | 51 | 45,5 % ± 9,4 |
+| fort | actuel | 11 | 100 | 52 | 1 | 47 | 52,5 % ± 9,7 |
+| **fort, cumul** | actuel | | **260** | **137** | **8** | **115** | **54,2 %** |
+| fort | avant | 12 | 60 | 26 | 4 | 30 | 46,7 % ± 12,2 |
+| moyen | actuel | 9 | 600 | 318 | 0 | 282 | 53,0 % ± 4,0 |
+| moyen | actuel | 21 | 600 | 307 | 0 | 293 | 51,2 % ± 4,0 |
+
+Le premier tournoi (71,7 %) aurait fait adopter la variante ; les deux répliques sur d'autres graines ne le confirment
+pas (45,5 % et 52,5 %). **Évaluation inchangée.** Leçon de méthode, valable pour TOUS les tournois de ce rapport : les
+ouvertures sont appariées et les moteurs presque déterministes (le hasard ne joue qu'entre coups à égalité), les
+parties ne sont donc pas indépendantes et les intervalles « ± » affichés, calculés comme si elles l'étaient, sont trop
+étroits. L'écart entre graines (45 % à 72 %) en donne la vraie mesure au morpion fort. Les conclusions tirées plus
+haut n'en dépendent pas : le gain F1 du Puissance 4 (76 % à 97 % sur cinq tournois) est très au-delà de ce bruit ; pour
+F3 la conclusion est seulement « pas de forte régression », et l'identité des ensembles de coups est prouvée par le banc F1.
+
+## État final et relance
+
+Dernier passage complet sur l'état final des deux fichiers [E] : `node jeux-qualite/tests/morpion/tout.js` → tous les
+bancs passent ; `node jeux-qualite/tests/puissance4/tout.js` → tous les bancs passent. Le banc F1 du morpion a été
+relancé APRÈS le changement F3 (nouvelle racine) : 60/60, 60/60, 40/40, 12/12.
+Aucun commit, aucun push. `jeux-serveur/serveur.js` n'a pas été touché. ES5 : aucun `let`, `const`, fonction fléchée
+ni gabarit dans les deux pages (recherché) ; repères `<!--ARTIFACT-START-->` / `<!--ARTIFACT-END-->` en place.
+
+Fichiers modifiés : `morpion/index.html`, `puissance4/index.html`.
+
+Fichiers créés :
+- `jeux-qualite/tests/RAPPORT-MORPION-P4.md` (ce rapport)
+- `jeux-qualite/tests/outils/page-grille.js` (sonde greffée, fausse WebSocket, façade HTTP, lancement du serveur)
+- `jeux-qualite/tests/outils/banc-ligne.js`, `jeux-qualite/tests/outils/banc-transitions.js` (bancs communs aux deux jeux)
+- `jeux-qualite/tests/morpion/` : `outils.js`, `f1-bornes.js`, `f2-antisymetrie.js`, `f3-latence.js`, `tournoi.js`, `ligne.js`, `transitions.js`, `tout.js`
+- `jeux-qualite/tests/puissance4/` : `outils.js`, `f1-bornes.js`, `f2-antisymetrie.js`, `tournoi.js`, `ligne.js`, `transitions.js`, `tout.js`
+
+Tout relancer, depuis la racine du dépôt (le port 3871 doit être libre ; `BANC_PORT=…` pour en changer) :
+
+```sh
+node jeux-qualite/tests/morpion/tout.js          # ~3 min ; --long ajoute le tournoi fort 11x11 (60 parties)
+node jeux-qualite/tests/puissance4/tout.js       # ~4 min ; --long ajoute le tournoi expert (60 parties, ~12 min)
+```
+
+Constats « avant / après » : ajouter `--avant` à `f1-bornes.js`, `ligne.js`, `transitions.js` (la version de
+référence est lue par `git show fc945a8:…`). Les variantes d'évaluation F2 ne sont pas dans le dépôt : copies dans
+`/tmp/claude-0/s/713657618418/scratchpad/ef/` (`p4-s60.html`, `p4-s63.html`, `p4-s66.html`, `p4-inv.html`, `morpion-sym.html`).
+
+## Ce qui reste ouvert
+
+- F2 : tournoi au niveau expert du Puissance 4 et corpus tactique coup par coup non faits.
+- F3 : le fil principal reste bloqué pendant le calcul (≤ 250 ms au morpion fort ; 900 ms au Puissance 4 expert, non traité).
+- Niveaux « moyen » et « difficile » du Puissance 4 nettement plus forts qu'avant (F1) : à valider côté produit.
+- Serveur : `ouvreur` absent de l'état envoyé aux clients (voir E2).
+- Les intervalles de confiance des tournois sont sous-estimés (parties appariées, moteurs presque déterministes).
