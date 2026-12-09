@@ -1671,7 +1671,14 @@
     accueilLigne();
   }
 
+  /* Le prénom vit d'abord dans une variable, écrite à chaque saisie : quand
+     localStorage est refusé (navigation privée stricte), il ne tenait nulle
+     part et le joueur partait sans nom. localStorage ne sert qu'à le retrouver
+     à la visite suivante. */
+  var prenomSaisi = null;
+
   function monNom() {
+    if (prenomSaisi !== null) return prenomSaisi;
     try { return (window.localStorage.getItem('bataille.nom') || '').trim().slice(0, 18); }
     catch (e) { return ''; }
   }
@@ -1917,7 +1924,8 @@
     prenom.setAttribute('aria-label', 'Votre prénom');
     prenom.value = monNom();
     prenom.addEventListener('input', function () {
-      try { window.localStorage.setItem('bataille.nom', prenom.value.trim().slice(0, 18)); } catch (e) {}
+      prenomSaisi = prenom.value.trim().slice(0, 18);
+      try { window.localStorage.setItem('bataille.nom', prenomSaisi); } catch (e) {}
     });
     bloc.appendChild(prenom);
 

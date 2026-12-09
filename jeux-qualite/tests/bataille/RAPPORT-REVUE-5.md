@@ -161,3 +161,13 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   `#champCode`.
 - **Après** : L6a à L6c passent (L6b : Entrée dans le champ envoie toujours `rejoindre`, code en majuscules).
   L'effet sur un vrai clavier de téléphone n'est pas vérifiable ici : seuls les attributs le sont.
+
+## L7 — prénom perdu quand `localStorage` est indisponible
+
+- **La bataille avait bien le défaut du morpion (exécuté)** : `localStorage` rendu inaccessible dans le banc,
+  prénom « Zoé » saisi : `ECHEC L7b le prénom saisi arrive au serveur : l’adversaire voit « Joueur 1 »`,
+  `ECHEC L7c de retour à l’accueil, le champ garde le prénom : «  »`.
+- **Changement** : variable `prenomSaisi`, écrite à chaque saisie et lue d'abord par `monNom()` ; `localStorage` ne
+  sert plus qu'à retrouver le prénom à la visite suivante.
+- **Après** : L7a à L7e passent (L7d : avec `localStorage`, le prénom survit toujours au rechargement).
+- **Reste** : sans `localStorage`, ni le prénom ni la place dans le salon ne survivent à un rechargement.
