@@ -249,6 +249,14 @@
     opacity: 1; transform: scale(1); visibility: visible;
     transition: opacity .11s ease, transform .11s ease, visibility 0s;
   }
+  /* Mouvement reduit : ni fondu ni mise a l'echelle. La palette, la loupe et
+     le voile apparaissent et disparaissent d'un coup, et il n'y a plus de
+     fondu de fermeture pendant lequel une palette presque invisible resterait
+     sous le pointeur. */
+  @media (prefers-reduced-motion: reduce) {
+    .visee, .palette, .palette[data-actif="true"] { transition: none; }
+    .voile { animation: none; }
+  }
   .palette-btn[data-refuse="true"] { opacity: .34; }
   /* Pendant le glissement, le doigt est capturé par la toile et le métier visé
      est calculé géométriquement ; mais dans la phase de choix délibéré (doigt
@@ -754,6 +762,9 @@
     $('verdict').hidden = true;
     $('voile').hidden = true;
     $('palette').setAttribute('data-actif', 'false');
+    /* charger() ne passe pas par fermerVisee : relancer ou changer de niveau
+       pendant le choix d'un metier laissait la palette marquee « en choix ». */
+    $('palette').setAttribute('data-choix', 'false');
     majPause();
     peindreOutils();
     construirePalette();
@@ -1746,7 +1757,9 @@
     cibleClavier = null;
     geleParClavier = false;
     survol = null;
-    annoncer('Sélection abandonnée, le jeu reprend.');
+    /* Abandonner la selection ne leve pas une pause voulue : l'annonce ne doit
+       pas dire le contraire a qui ne voit pas l'ecran. */
+    annoncer(enPause ? 'Sélection abandonnée, le jeu reste en pause.' : 'Sélection abandonnée, le jeu reprend.');
   }
 
   toile.addEventListener('keydown', function (e) {
