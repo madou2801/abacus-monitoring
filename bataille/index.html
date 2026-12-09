@@ -578,6 +578,10 @@
      joueur sur un accueil « à distance » qu'il n'a pas demandé. */
   var repriseAuDepart = false;
   var modeLocal = 'ia';         /* le mode local enregistré, pour y revenir */
+  /* Reconnexion automatique : quand la page redevient visible ou que le réseau
+     revient, trois essais espacés, puis le panneau habituel. */
+  var DELAIS_RELANCE = [1000, 3000, 8000];
+  var relance = null;           /* { essai, minuterie } pendant une série d'essais */
 
   var $ = function (id) { return document.getElementById(id); };
   var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1379,7 +1383,7 @@
       gardeOuverture = null;
       if (ws !== socket || ouvert) return;
       fermerConnexion();
-      if (mode === 'ligne') panneauInjoignable();
+      if (mode === 'ligne') echecOuverture();
     }, DELAI_OUVERTURE);
 
     socket.onopen = function () {
@@ -1401,7 +1405,8 @@
       ws = null; intention = null; demandeEnCours = false; dansSalon = false;
       annulerGarde();
       if (mode !== 'ligne') return;
-      if (!ouvert) { panneauInjoignable(); return; }
+      if (!ouvert) { echecOuverture(); return; }
+      arreterRelance();
       var code = ev && ev.code;
       /* 1008 : le serveur a coupé après trop de codes refusés. On le dit, et on
          ne rouvre rien de soi-même : la prochaine connexion sera un geste du joueur. */
@@ -1444,6 +1449,51 @@
     }
   }
 
+  /* ---- Reconnexion automatique ---- */
+
+  function arreterRelance() {
+    if (!relance) return;
+    if (relance.minuterie) window.clearTimeout(relance.minuterie);
+    relance = null;
+  }
+
+  /* Une connexion n'a pas pu s'ouvrir : essai suivant de la série en cours,
+     ou le panneau si personne ne relance. */
+  function echecOuverture() {
+    if (relance) essaiSuivant();
+    else panneauInjoignable();
+  }
+
+  function essaiSuivant() {
+    if (!relance) return;
+    if (mode !== 'ligne') { arreterRelance(); return; }
+    if (relance.essai >= DELAIS_RELANCE.length) { arreterRelance(); panneauInjoignable(); return; }
+    var delai = DELAIS_RELANCE[relance.essai++];
+    ouvrirPanneau('Reconnexion en cours',
+      'Essai ' + relance.essai + ' sur ' + DELAIS_RELANCE.length + '. Votre place dans le salon est gardée.',
+      null, 'Revenir à la machine', function () { revenirAuLocal(false); });
+    relance.minuterie = window.setTimeout(function () {
+      if (!relance) return;
+      relance.minuterie = null;
+      if (mode !== 'ligne') { arreterRelance(); return; }
+      reprendre();
+    }, delai);
+  }
+
+  /* Le téléphone a rallumé l'écran ou retrouvé le réseau : si l'on jouait en
+     ligne, qu'une place est mémorisée et que la connexion est fermée, on la
+     reprend sans attendre un geste du joueur. */
+  function relancer() {
+    if (mode !== 'ligne' || relance) return;
+    if (ws && ws.readyState <= 1) return;          /* ouverte, ou en train de s'ouvrir */
+    var garde = salon || salonMemorise();
+    if (!garde || !garde.code || !garde.jeton) return;
+    if (ws) fermerConnexion();
+    relance = { essai: 0, minuterie: null };
+    annoncer('Connexion perdue. Reconnexion en cours.');
+    essaiSuivant();
+  }
+
   function panneauInjoignable() {
     var retour = function () { revenirAuLocal(false); };
     /* Une place mémorisée prouve que cette page a déjà parlé au serveur de
@@ -1467,6 +1517,7 @@
        oublier : la place mémorisée dans le salon est abandonnée. */
   function revenirAuLocal(oublier) {
     repriseAuDepart = false;
+    arreterRelance();
     if (oublier) libererPlace();
     fermerConnexion();
     salon = null;
@@ -1481,6 +1532,7 @@
      d'annonce ne se voit pas). */
   function retourAuLocalAnnonce(message) {
     repriseAuDepart = false;
+    arreterRelance();
     fermerConnexion();
     salon = null;
     mode = modeLocal; $('selMode').value = mode;
@@ -1552,6 +1604,7 @@
   }
 
   function quitterSalon() {
+    arreterRelance();
     libererPlace();
     salon = null;
     memoriserSalon();
@@ -1565,6 +1618,7 @@
   }
 
   function recevoir(m) {
+    arreterRelance();
     if (m.type === 'erreur') {
       demandeEnCours = false;
       annoncer(m.message);
@@ -1929,6 +1983,7 @@
     mode = this.value;
     if (avant === 'ligne' && mode !== 'ligne') {
       repriseAuDepart = false;
+      arreterRelance();
       libererPlace();
       fermerConnexion();
       salon = null; memoriserSalon();
@@ -1979,6 +2034,11 @@
   });
 
   window.addEventListener('beforeunload', sauver);
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) relancer();
+  });
+  window.addEventListener('online', relancer);
 
   /* ---------------- Démarrage ---------------- */
 

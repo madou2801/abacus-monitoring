@@ -97,3 +97,22 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   d'origine `8f64860` aussi. Le banc comptait les éléments `.marque-touche` ; une touche en dessine deux (la croix).
   Quand la flotte tirée au hasard couvre A1, le contrôle échouait.
 - **Changement (banc seulement)** : le contrôle compte `.marque-rate` et `.halo` (un halo par touche).
+
+## L3 — aucune reconnexion automatique
+
+- **Avant (exécuté, constat seulement « lu »)** : connexion coupée par le relais, puis événement `online` :
+  `ECHEC L3c « online » : un premier essai après 1 s (0 connexion), panneau « Connexion perdue »` ; de même pour
+  `visibilitychange` (L3f : 0 essai en 16 s).
+- **Changement** : `relancer()` sur `visibilitychange` (page visible) et `online`, si le mode est en ligne, qu'une
+  place est mémorisée et que la socket est fermée : trois essais de reprise après 1 s, 3 s puis 8 s
+  (`DELAIS_RELANCE`), panneau « Reconnexion en cours — Essai n sur 3 » avec « Revenir à la machine », puis le panneau
+  « Le serveur de jeu ne répond pas » (Réessayer / Revenir). Toute réponse du serveur arrête la série ; sortir du jeu
+  en ligne aussi.
+- **Après** : L3a à L3k passent (reprise au deuxième essai, trois essais en 12 s puis panneau, pas de quatrième,
+  rien en jeu local ni connexion ouverte).
+- **Décision** : une coupure constatée page visible et réseau présent affiche toujours « Connexion perdue » avec le
+  bouton « Reprendre » (c'est l'acceptation de B2) ; la série automatique ne part que sur les deux événements du
+  constat, ou sur une socket morte détectée (L4).
+- **Outil de banc** : `revue5-outils.js` fait désormais quitter leur salon aux pages encore en ligne à la fin d'un
+  banc. Sans cela les bancs laissaient leurs salons au serveur, qui en refuse plus de 60 par réseau
+  (« Trop de salons ouverts depuis ce réseau », rencontré sur mon serveur après une vingtaine d'exécutions).

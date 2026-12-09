@@ -35,6 +35,17 @@ async function executer(corps) {
   const menage = [];
   try { await corps(nav, c, menage); }
   catch (e) { c.dire(false, 'le banc s’est arrêté sur une exception : ' + String(e && e.message || e).split('\n')[0]); }
+  /* Les pages encore en ligne rendent leur place avant de fermer : sans cela
+     chaque banc laisserait ses salons au serveur (60 au plus par réseau). */
+  for (const page of pagesOuvertes) {
+    try {
+      if (page.isClosed()) continue;
+      if (await page.evaluate(() => window.__bataille && window.__bataille.etat().mode === 'ligne')) {
+        await page.selectOption('#selMode', 'ia', { timeout: 1000 });
+      }
+    } catch (e) {}
+  }
+  await new Promise((res) => setTimeout(res, 150));
   for (const f of menage.reverse()) { try { await f(); } catch (e) {} }
   await c.finir(nav);
 }
@@ -104,9 +115,11 @@ function relais(portEcoute, portCible) {
 }
 
 /* Ouvre la page du jeu dans un contexte neuf (ou celui qu'on lui donne). */
+const pagesOuvertes = [];
 async function ouvrir(nav, url, opts, erreurs, ctxExistant) {
   const ctx = ctxExistant || await nav.newContext(opts || {});
   const page = await ctx.newPage();
+  pagesOuvertes.push(page);
   page.setDefaultTimeout(6000);
   if (erreurs) page.on('pageerror', (e) => erreurs.push(e.message.split('\n')[0]));
   suivreWs(page);
