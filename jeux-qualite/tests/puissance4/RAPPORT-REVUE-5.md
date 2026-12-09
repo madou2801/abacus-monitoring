@@ -110,3 +110,16 @@ apres  ok    E1 largeur 320 px, 12 situations (modes, grilles, panneaux) : aucun
 apres  ok    E1 largeur 340 px, 12 situations : aucun debordement (page = 340 px partout)
 apres  ok    E1 largeur 360 px, 12 situations : aucun debordement (page = 360 px partout)
 ```
+
+## E2 — reproduit, corrigé
+
+```
+avant  ECHEC E2 paysage 740 × 360, 9 situations avec plateau : 9 en defaut — a deux, grille 7x6 : bas du plateau a 392 px pour 360, reglages (12) ou score (12) pas a droite du plateau (492), titre affiche | machine + chrono, grille 7x6 : bas du plateau a 424 px pour 360 … | a deux, grille 6x5 : bas du plateau a 392 px pour 360 …
+avant  ECHEC E2 paysage 667 × 375, 844 × 390, 568 × 320 (bas du plateau a 399, 417 et 357 px ; 431, 449 et 460 avec le chrono)
+apres  ok    E2 paysage 740 × 360, 9 situations avec plateau : le plateau tient dans la fenetre (hauteur minimale 340 px), reglages et score a sa droite, titre masque
+apres  ok    E2 paysage 667 × 375 (356 px), 844 × 390 (369 px), 915 × 412 (390 px), 568 × 320 (303 px)
+apres  ok    E2 hors paysage serre : portrait 360 × 740 et 1280 × 800 inchanges
+```
+
+Propre au Puissance 4 : `geometry()` publie `--board-ratio` pour que la feuille de style calcule la largeur du plateau
+(non carré) à partir de la hauteur disponible.

@@ -277,3 +277,38 @@ de 18 signes, connexion perdue.
 
 **Reste** : les largeurs sont mesurées avec les polices que Chromium charge ici ; marge de 17 px à 320 px si une
 police de repli est plus large. La hauteur des boutons au doigt (46 px) n'est pas touchée.
+
+## E2 — téléphone en paysage — reproduit [E], corrigé
+
+**Avant** (contexte « téléphone », page non défilée) :
+
+```
+ECHEC E2 paysage 740 × 360, 6 situations avec plateau : 6 en defaut — a deux, grille 3 : bas du plateau a 389 px pour 360, reglages (12) ou score (12) pas a droite du plateau (492), titre affiche | machine + chrono, grille 3 : bas du plateau a 421 px pour 360 … | a deux, grille 11 : bas du plateau a 389 px pour 360 …
+ECHEC E2 paysage 667 × 375 … bas du plateau a 396 px pour 375 (428 avec le chrono)
+ECHEC E2 paysage 844 × 390 … (446 avec le chrono) ; ECHEC E2 paysage 568 × 320 … bas du plateau a 355 px pour 320 (458 avec le chrono)
+ok    E2 hors paysage serre : portrait 360 × 740, titre affiche, reglages au-dessus du plateau ; 1280 × 800, titre affiche, reglages au-dessus du plateau
+```
+
+**Changement** (CSS, plus une ligne de script au Puissance 4) : bloc
+`@media (orientation: landscape) and (max-height: 500px)` en fin de feuille de style.
+- `.shell` devient une grille à deux colonnes ; `.play` et `.board-col` passent en `display: contents`, si bien que
+  le plateau (ou le panneau du jeu à distance) occupe la colonne de gauche, et que les réglages, la barre du chrono
+  et le rail (tour, score, verdict, boutons) s'empilent à droite ; la règle du jeu reste dessous, sur toute la largeur ;
+- côté du plateau : `min(60vw, (100dvh − 2 marges) × rapport)`, avec repli sur `100vh` sans `dvh` ;
+- le titre (`.wordmark`) est rogné à 1 px : plus affiché, toujours lu par les lecteurs d'écran ;
+- les boutons se rangent par `repeat(auto-fit, minmax(7rem, 1fr))` : trois, deux ou un par ligne selon la place ;
+- Puissance 4 : `geometry()` publie `--board-ratio` (largeur / hauteur du plateau, qui n'est pas carré) ; le morpion
+  garde la valeur par défaut 1.
+
+**Décidé seul** : la barre du chrono passe dans la colonne de droite au lieu de rester au-dessus du plateau (elle lui
+prenait 32 px de hauteur) ; cinq tailles sont essayées et non la seule 740 × 360 ; le premier essai échouait à 667 et
+568 px de large (boutons trop larges pour la colonne de droite), d'où l'`auto-fit`.
+
+**Après** : à 740 × 360, 667 × 375, 844 × 390, 915 × 412 et 568 × 320, pour chaque grille, à deux, contre la machine
+avec chrono et en ligne : bas du plateau ≤ hauteur de fenêtre (plateau de 340 px à 740 × 360), réglages et score à
+droite, titre masqué, aucune largeur de page supérieure à la fenêtre. Portrait et grand écran inchangés.
+Captures regardées à 740 × 360 (morpion 11 × 11 avec chrono, Puissance 4 8 × 7 en ligne, panneau d'attente).
+
+**Reste** : la colonne de droite dépasse la hauteur de la fenêtre (réglages + score + boutons) : la page défile pour
+atteindre les boutons du bas et la règle. Mesuré dans Chromium émulé seulement ; pas d'essai sur téléphone (barres du
+navigateur, `100dvh` réel).

@@ -962,6 +962,56 @@ function executer(jeu) {
     return r;
   };
 
+  /* Geometrie du plateau et de ses voisins, page non defilee. */
+  function ecran(p) {
+    return p.page.evaluate(function () {
+      window.scrollTo(0, 0);
+      var boite = function (sel) { var e = document.querySelector(sel); if (!e) return null; var b = e.getBoundingClientRect(); return { g: b.left, d: b.right, h: b.top, b: b.bottom, l: b.width, ht: b.height }; };
+      var titre = document.querySelector('h1'), bt = titre.getBoundingClientRect(), style = getComputedStyle(titre);
+      /* Affiche = l'element qu'on trouve a l'ecran, au centre de sa boite, est bien lui
+         (un titre rogne par son enveloppe garde une boite, mais n'est plus sous le doigt). */
+      var auCentre = document.elementFromPoint(bt.left + bt.width / 2, bt.top + bt.height / 2);
+      var titreVu = style.display !== 'none' && style.visibility !== 'hidden' && bt.width > 2 && bt.height > 2 && !!auCentre && (auCentre === titre || titre.contains(auCentre));
+      return { vue: { l: window.innerWidth, h: window.innerHeight }, page: document.documentElement.scrollWidth,
+        plateau: boite('.board-wrap'), reglages: boite('.settings'), score: boite('.score'), tour: boite('.turn'), titreVu: titreVu,
+        panneau: !document.getElementById('panneau').hidden };
+    });
+  }
+
+  /* E2 — telephone en paysage : le plateau tient dans la fenetre, reglages et score a droite. */
+  CONSTATS.E2 = async function () {
+    var r = [], vues = [{ width: 740, height: 360 }, { width: 667, height: 375 }, { width: 844, height: 390 }, { width: 915, height: 412 }, { width: 568, height: 320 }];
+    for (var k = 0; k < vues.length; k++) {
+      var fautes = [], nb = 0, petit = 1e9, V = vues[k];
+      await situations(V, async function (p, nom) {
+        var m = await ecran(p);
+        if (m.panneau) return;                  /* le panneau remplace le plateau : rien a mesurer */
+        nb++;
+        var pl = m.plateau, f = [];
+        if (pl.b > V.height + 0.5) f.push('bas du plateau a ' + Math.round(pl.b) + ' px pour ' + V.height);
+        if (pl.h < -0.5) f.push('haut du plateau a ' + Math.round(pl.h) + ' px');
+        if (pl.ht < V.height * 0.6) f.push('plateau reduit a ' + Math.round(pl.ht) + ' px de haut');
+        if (m.page !== V.width || m.vue.l !== V.width) f.push('page large de ' + m.page + ' px');
+        if (!(m.reglages.g >= pl.d - 0.5 && m.score.g >= pl.d - 0.5 && m.tour.g >= pl.d - 0.5)) f.push('reglages (' + Math.round(m.reglages.g) + ') ou score (' + Math.round(m.score.g) + ') pas a droite du plateau (' + Math.round(pl.d) + ')');
+        if (m.titreVu) f.push('titre affiche');
+        if (pl.ht < petit) petit = pl.ht;
+        if (f.length) fautes.push(nom + ' : ' + f.join(', '));
+      });
+      r.push({ ok: fautes.length === 0 && nb >= 2 * GRILLES.length,
+        texte: 'E2 paysage ' + V.width + ' × ' + V.height + ', ' + nb + ' situations avec plateau : ' +
+          (fautes.length ? fautes.length + ' en defaut — ' + fautes.slice(0, 3).join(' | ') : 'le plateau tient dans la fenetre (hauteur minimale ' + Math.round(petit) + ' px), reglages et score a sa droite, titre masque') });
+    }
+    /* Non-regression : en portrait et sur grand ecran, la mise en page ne passe pas en paysage serre. */
+    var p = await ouvrir({ vue: { width: 360, height: 740 }, telephone: true });
+    var m = await ecran(p); await p.fermer();
+    var q = await ouvrir({ vue: { width: 1280, height: 800 } });
+    var n = await ecran(q); await q.fermer();
+    r.push({ ok: m.titreVu && m.reglages.b <= m.plateau.h + 0.5 && n.titreVu && n.score.g >= n.plateau.d - 0.5 && n.reglages.b <= n.plateau.h + 0.5,
+      texte: 'E2 hors paysage serre : portrait 360 × 740, titre ' + (m.titreVu ? 'affiche' : 'MASQUE') + ', reglages ' + (m.reglages.b <= m.plateau.h + 0.5 ? 'au-dessus du plateau' : 'DEPLACES') +
+        ' ; 1280 × 800, titre ' + (n.titreVu ? 'affiche' : 'MASQUE') + ', reglages ' + (n.reglages.b <= n.plateau.h + 0.5 ? 'au-dessus du plateau' : 'DEPLACES') });
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

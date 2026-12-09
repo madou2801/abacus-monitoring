@@ -421,6 +421,43 @@
     .field select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .field::after { bottom: 1.12rem; }
   }
+
+  /* ---------- Téléphone en paysage ----------
+     Fenêtre large mais basse : empilés, le titre, les réglages et le plateau
+     dépassaient la hauteur, et le bas du plateau sortait de l'écran. Le plateau
+     passe à gauche, dimensionné sur la hauteur disponible (60 % de la largeur
+     au plus) ; réglages, chrono, tour, score et boutons se rangent à droite ;
+     le titre n'est plus affiché (il reste lu par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .shell {
+      --haut: 100vh;
+      --marge-v: calc(var(--step) * .8);
+      --ecart: calc(var(--step) * .7);
+      --cote: min(60vw, calc((var(--haut) - 2 * var(--marge-v)) * var(--board-ratio, 1)));
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      column-gap: calc(var(--step) * 1.1);
+      row-gap: 0;
+      align-items: start;
+      padding-top: var(--marge-v);
+      padding-bottom: var(--marge-v);
+    }
+    @supports (height: 100dvh) { .shell { --haut: 100dvh; } }
+    .wordmark {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    /* Les deux enveloppes s'effacent : leurs enfants se placent dans la grille. */
+    .play, .board-col { display: contents; }
+    header { grid-column: 2; grid-row: 1; margin-bottom: var(--ecart); }
+    .pace { grid-column: 2; grid-row: 2; max-width: none; margin-bottom: var(--ecart); }
+    .rail { grid-column: 2; grid-row: 3; gap: var(--ecart); }
+    .board-wrap, .panneau { grid-column: 1; grid-row: 1 / span 3; width: 100%; max-width: none; }
+    details.rules { grid-column: 1 / -1; grid-row: 4; margin-top: var(--ecart); }
+    /* Autant de boutons par ligne que la colonne de droite en contient. */
+    .controls { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+  }
 </style>
 
 <div class="shell">
@@ -895,6 +932,8 @@
     svg.setAttribute('viewBox', '-24 -132 ' + vw + ' ' + vh);
     document.documentElement.style.setProperty('--board-w', 'min(100%, 68dvh)');
     $('board').parentNode.style.aspectRatio = vw + ' / ' + vh;
+    /* Lu par la mise en page « paysage » : largeur du plateau = hauteur disponible x rapport. */
+    document.documentElement.style.setProperty('--board-ratio', (vw / vh).toFixed(4));
 
     $('plateEdge').setAttribute('x', -12); $('plateEdge').setAttribute('y', -8);
     $('plateEdge').setAttribute('width', W * CELL + 24); $('plateEdge').setAttribute('height', H * CELL + 20);
