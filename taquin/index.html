@@ -469,7 +469,8 @@
     $('libelleTaille').textContent = TAILLES[cle].libelle;
     var r = records[cle];
     $('recCoups').textContent = r && r.coups ? r.coups : '—';
-    $('recTemps').textContent = r && r.temps ? duree(r.temps) : '—';
+    /* zéro seconde est un temps : seule l'absence de nombre vaut « pas de record » */
+    $('recTemps').textContent = r && typeof r.temps === 'number' ? duree(r.temps) : '—';
   }
 
   function duree(s) {
@@ -524,7 +525,7 @@
       secondes = Math.floor((Date.now() - debut) / 1000);
       var r = records[cle] || {};
       var mieuxCoups = !r.coups || coups < r.coups;
-      var mieuxTemps = !r.temps || secondes < r.temps;
+      var mieuxTemps = typeof r.temps !== 'number' || secondes < r.temps;
       if (mieuxCoups) r.coups = coups;
       if (mieuxTemps) r.temps = secondes;
       records[cle] = r;
@@ -581,7 +582,12 @@
         if (!sienne(TAILLES, k)) continue;
         var r = sienne(d.records, k) ? d.records[k] : null;
         if (r && typeof r === 'object') {
-          records[k] = { coups: entier(r.coups, 1e6), temps: entier(r.temps, 1e6) };
+          records[k] = { coups: entier(r.coups, 1e6) };
+          /* le temps n'est repris que s'il est un nombre valable : entier()
+             rend 0 pour une valeur absente ou fausse, et 0 est un vrai record */
+          if (typeof r.temps === 'number' && isFinite(r.temps) && r.temps >= 0 && r.temps <= 1e6) {
+            records[k].temps = Math.floor(r.temps);
+          }
         }
       }
     }
