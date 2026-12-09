@@ -2078,18 +2078,27 @@
   /* ---------------- Sauvegarde ---------------- */
 
   function save() {
+    var donnees = {
+      variant: variant, pace: pace, palette: palette, custom: custom,
+      mode: mode === 'defi' ? 'libre' : mode, temps: temps,
+      diagonals: diagonals, hints: hints, records: records
+    };
+    /* Un défi ne se reprend pas : on n'en garde que les réglages et les
+       records. Enregistrer son plateau sous le mode « libre » rouvrait, après
+       un rechargement, une partie libre au milieu du tour. Sans plateau dans
+       la sauvegarde, load() ne reprend que les réglages. */
+    if (mode !== 'defi') {
+      donnees.cells = cells;
+      donnees.history = history.map(function (m) { return [m.from, m.over, m.to]; });
+      donnees.elapsed = elapsed;
+      donnees.ecoule = Math.round(tempsMs());
+      /* l'état du temps : sans lui, recharger la page effaçait une défaite
+         au chronomètre et offrait un temps de réflexion illimité */
+      donnees.finRaison = finRaison === 'temps' ? 'temps' : null;
+      donnees.resteMs = compteArme ? Math.round(ticking ? Math.max(0, deadline - Date.now()) : leftMs) : null;
+    }
     try {
-      window.localStorage.setItem(STORE, JSON.stringify({
-        variant: variant, pace: pace, palette: palette, custom: custom,
-        mode: mode === 'defi' ? 'libre' : mode, temps: temps,
-        diagonals: diagonals, cells: cells,
-        history: history.map(function (m) { return [m.from, m.over, m.to]; }),
-        elapsed: elapsed, ecoule: Math.round(tempsMs()), hints: hints, records: records,
-        /* l'état du temps : sans lui, recharger la page effaçait une défaite
-           au chronomètre et offrait un temps de réflexion illimité */
-        finRaison: finRaison === 'temps' ? 'temps' : null,
-        resteMs: compteArme ? Math.round(ticking ? Math.max(0, deadline - Date.now()) : leftMs) : null
-      }));
+      window.localStorage.setItem(STORE, JSON.stringify(donnees));
     } catch (e) {}
   }
 
