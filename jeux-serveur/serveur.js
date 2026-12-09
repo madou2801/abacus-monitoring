@@ -927,8 +927,12 @@ function attacher(conn) {
         if (j.conn === conn) j.conn = null;
         s.joueurs = s.joueurs.filter((x) => x !== j);
       }
-      /* Manche entamée et personne pour la remporter : on repart à zéro. */
-      if (!s.etat.fini && s.etat.coups.length) manchesuivante(s);
+      /* Toute manche non finie repart à zéro quand un joueur s'en va, coups
+         joués ou non. À la bataille navale, le placement ne compte aucun
+         coup : la flotte du partant restait en place, son remplaçant en
+         héritait sans pouvoir poser la sienne, et le partant en connaissait
+         chaque case. */
+      if (!s.etat.fini) manchesuivante(s);
 
       moi = null;
       /* On detache la place du joueur, mais pas le menage du registre des
