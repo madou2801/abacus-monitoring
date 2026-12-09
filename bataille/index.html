@@ -584,6 +584,7 @@
      demandee }. « ancienne » est la place mémorisée dans un AUTRE salon : elle
      n'est rendue que si le lien aboutit, et reprise s'il est refusé. */
   var invitation = null;
+  var scoreDuSalon = false;     /* le score affiché est celui d'un salon, pas du jeu local */
   /* Reconnexion automatique : quand la page redevient visible ou que le réseau
      revient, trois essais espacés, puis le panneau habituel. */
   var DELAIS_RELANCE = [1000, 3000, 8000];
@@ -1379,6 +1380,9 @@
     ws = null; intention = null; demandeEnCours = false; dansSalon = false;
     annulerGarde();
     annulerVeille();
+    /* Les noms sont ceux du salon qu'on quitte : ils ne doivent pas resservir. */
+    nomsLigne = { 1: 'Joueur 1', 2: 'Joueur 2' };
+    presents = { 1: false, 2: false };
     if (s) {
       s.onopen = s.onmessage = s.onerror = s.onclose = null;
       try { s.close(); } catch (e) {}
@@ -1571,9 +1575,18 @@
     fermerConnexion();
     salon = null;
     if (oublier) memoriserSalon();
+    oublierScoreDuSalon();
     mode = 'ia'; $('selMode').value = 'ia';
     fermerPanneau();
     nouvelleManche();
+  }
+
+  /* Le score d'un salon n'est pas celui du jeu local : sans cela il suivait le
+     joueur contre la machine et finissait dans sa sauvegarde. */
+  function oublierScoreDuSalon() {
+    if (!scoreDuSalon) return;
+    scoreDuSalon = false;
+    score = { 1: 0, 2: 0 };
   }
 
   /* La reprise automatique du chargement a été refusée : le salon n'existe
@@ -1597,15 +1610,13 @@
     generation++;
     occupe = false;
     salon = null;
+    var garde = salonMemorise();
     if (invitation && !invitation.demandee) {
       invitation.demandee = true;
       ouvrirPanneau('Invitation au salon ' + invitation.code, 'Connexion au serveur…', null,
         'Revenir à la machine', function () { revenirAuLocal(false); });
       demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
-      return;
-    }
-    var garde = salonMemorise();
-    if (garde && garde.code && garde.jeton) {
+    } else if (garde && garde.code && garde.jeton) {
       ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
         'Revenir à la machine', function () { revenirAuLocal(false); });
       reprendre();
@@ -1613,6 +1624,9 @@
       accueilLigne();
       ouvrirConnexion();
     }
+    /* Le tableau de bord montrait encore la partie d'avant (trait, score et
+       noms du salon quitté ou du jeu local) à côté du panneau d'accueil. */
+    majInterface();
   }
 
   function reprendre() {
@@ -1668,7 +1682,10 @@
     salon = null;
     memoriserSalon();
     fermerConnexion();
-    accueilLigne();
+    oublierScoreDuSalon();
+    /* Toujours en ligne : la manche repart de zéro (plus rien de l'ancien
+       salon à l'écran) et l'accueil du jeu à distance s'affiche. */
+    nouvelleManche();
   }
 
   /* Le prénom vit d'abord dans une variable, écrite à chaque saisie : quand
@@ -1781,6 +1798,7 @@
     trait = p.trait;
     fini = p.fini || 0;
     score = { 1: m.score[1], 2: m.score[2] };
+    scoreDuSalon = true;
     occupe = false;
 
     if (!(presents[1] && presents[2])) { attendreAdversaire(); majInterface(); return; }
@@ -2177,6 +2195,7 @@
       fermerPanneau();
     }
     score = { 1: 0, 2: 0 };
+    scoreDuSalon = false;
     ouvreurSuivant = 1;
     nouvelleManche();
   });

@@ -171,3 +171,23 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   sert plus qu'à retrouver le prénom à la visite suivante.
 - **Après** : L7a à L7e passent (L7d : avec `localStorage`, le prénom survit toujours au rechargement).
 - **Reste** : sans `localStorage`, ni le prénom ni la place dans le salon ne survivent à un rechargement.
+
+## L8 — anciens noms affichés au changement de salon
+
+- **La bataille avait le défaut, sous une forme plus large (exécuté)** : après « Remettre à zéro » (qui quitte le
+  salon), l'accueil du jeu à distance s'affichait à côté du tableau de bord de l'ancienne partie :
+  `ECHEC L8b à l’accueil, après avoir quitté : traitNom = « Bob » ; scoreNom1 = « Zoé » ; scoreNom2 = « Bob » — trait
+  affiché, score affiché, commandes de partie affichées`. De même en passant d'une bataille locale au jeu en ligne
+  (L8f). Et le score du salon devenait le score local : `ECHEC L8d retour à la machine : le score du salon (1-0) ne
+  devient pas le score local (1-0)`.
+- **Changement** :
+  - `fermerConnexion` vide `nomsLigne` et `presents` (ce que demandait le constat) ;
+  - `entrerEnLigne` finit par `majInterface()` : le tableau de bord est redessiné à l'entrée dans le jeu en ligne ;
+  - `quitterSalon` repart par `nouvelleManche()` (remise à zéro de la manche, puis accueil) au lieu d'ouvrir seulement
+    le panneau d'accueil ;
+  - `scoreDuSalon` / `oublierScoreDuSalon()` : en quittant un salon ou en revenant à la machine, le score d'un salon
+    est remis à zéro au lieu d'être repris (et enregistré) comme score local.
+- **Après** : L8a à L8g passent.
+- **Décision** : le dernier point (score) dépasse la lettre du constat ; il vient du même défaut (des données du
+  salon qui survivent à sa sortie). Le score local d'avant l'entrée en ligne n'est pas restauré : comme avant, tout
+  changement de mode par le sélecteur le remet à zéro.
