@@ -18,7 +18,10 @@ const sortie = process.argv[2];
 if (!sortie) { console.error('usage : node jeux-qualite/paquets-revue.js <dossier de sortie>'); process.exit(2); }
 fs.mkdirSync(sortie, { recursive: true });
 
-const lire = (f) => fs.readFileSync(path.join(RACINE, f), 'utf8');
+/* Un paquet part chez un tiers : l'adresse du serveur de production n'a pas à
+   y figurer. Toute adresse IPv4 autre que la boucle locale est masquée. */
+const masquer = (t) => t.replace(/\b(?!127\.0\.0\.1\b)(\d{1,3}\.){3}\d{1,3}\b/g, 'ADRESSE-MASQUEE');
+const lire = (f) => masquer(fs.readFileSync(path.join(RACINE, f), 'utf8'));
 const brief = lire('jeux-qualite/BRIEF-REVUE-5.md');
 let version = '';
 try { version = execSync('git rev-parse --short HEAD', { cwd: RACINE }).toString().trim(); } catch (e) {}
