@@ -90,7 +90,7 @@ const ip = (a) => ({ 'X-Real-IP': a });
   cx = await connecter(A, '127.0.0.1', ip('10.5.5.5'));
   const voisin = await essayer(cx, codeOuvert);
   dire(total === 120 && bloque && bloque.code === 'TROP_DE_TENTATIVES' && creeQuandMeme.type === 'salon' && voisin && voisin.type === 'salon',
-    'par réseau : après 120 codes refusés en dix minutes, le réseau 10.4.4.4 ne peut plus rejoindre (' + (bloque && bloque.code) + ') mais peut encore créer ; le réseau 10.5.5.5 rejoint normalement');
+    'par réseau : après 120 codes refusés en dix minutes, le réseau 10.4.4.4 passe au ralenti — l’essai qui suit aussitôt est écarté (' + (bloque && bloque.code) + ') — mais peut encore créer ; le réseau 10.5.5.5 rejoint normalement (suite : reseau-partage.js)');
 
   /* ---------- message périmé ---------- */
   const etat = await attendre(cx, 'etat');

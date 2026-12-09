@@ -68,6 +68,11 @@ const MAX_CONNEXIONS_PAR_IP = reglage('MAX_CONNEXIONS_PAR_IP', 100);
 const MAX_ECHECS_PAR_CONNEXION = reglage('MAX_ECHECS_PAR_CONNEXION', 20);
 const MAX_ECHECS_PAR_IP = reglage('MAX_ECHECS_PAR_IP', 120);
 const FENETRE_ECHECS_MS = reglage('FENETRE_ECHECS_MS', 10 * 60 * 1000);
+/* Plafond atteint, le réseau n'est pas coupé : il passe au ralenti, un code
+   examiné par seconde pour tout le réseau. Une école ou un opérateur mobile
+   partagent une adresse entre des centaines de joueurs ; les bloquer dix
+   minutes pour les essais d'un seul les punissait tous. */
+const RALENTI_MS = reglage('RALENTI_MS', 1000);
 const MAX_IPS_SUIVIES = reglage('MAX_IPS_SUIVIES', 20000);   /* le compteur lui-même reste borné */
 
 const FRAGMENTS_MS = reglage('FRAGMENTS_MS', 15 * 1000);     /* un message entamé doit se finir */
@@ -769,6 +774,18 @@ function noterEchec(cle) {
     if (echecsParReseau.size > MAX_IPS_SUIVIES) echecsParReseau.delete(echecsParReseau.keys().next().value);
   }
   e.n++;
+  if (e.n >= MAX_ECHECS_PAR_IP) e.prochain = maintenant + RALENTI_MS;
+}
+
+/* Plafond atteint : ce réseau a-t-il droit à un essai maintenant ? Si oui,
+   le créneau est pris, et le suivant s'ouvre dans RALENTI_MS. */
+function creneauRalenti(cle) {
+  const maintenant = Date.now();
+  if (echecsDe(cle, maintenant) < MAX_ECHECS_PAR_IP) return true;
+  const e = echecsParReseau.get(cle);
+  if (maintenant < (e.prochain || 0)) return false;
+  e.prochain = maintenant + RALENTI_MS;
+  return true;
 }
 
 function attacher(conn) {
@@ -788,11 +805,9 @@ function attacher(conn) {
     erreur(message, code);
     if (++essaisSalon >= MAX_ECHECS_PAR_CONNEXION) conn.fermer(1008);
   };
-  const reseauBloque = () => {
-    if (echecsDe(reseau, Date.now()) < MAX_ECHECS_PAR_IP) return false;
-    erreur('Trop de codes essayés depuis ce réseau. Réessayez dans quelques minutes.', 'TROP_DE_TENTATIVES');
-    return true;
-  };
+  const auPlafond = () => echecsDe(reseau, Date.now()) >= MAX_ECHECS_PAR_IP;
+  const tropDEssais = () =>
+    erreur('Trop de codes essayés depuis ce réseau. Réessayez dans un instant.', 'TROP_DE_TENTATIVES');
   const entrer = (salon, place, jeton) => {
     moi = { salon: salon, place: place, jeton: jeton };
     conn.sansSalonDepuis = 0;
@@ -845,8 +860,10 @@ function attacher(conn) {
     if (msg.type === 'rejoindre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
       /* Un code tient sur quatre caracteres : sans plafond, on pouvait les
-         essayer en rafale jusqu'a tomber sur un salon ouvert. */
-      if (reseauBloque()) return;
+         essayer en rafale jusqu'a tomber sur un salon ouvert. Plafond atteint,
+         le réseau n'a plus qu'un essai par seconde, tous joueurs confondus :
+         l'essai écarté n'examine pas le code et ne compte pas comme un échec. */
+      if (!creneauRalenti(reseau)) return tropDEssais();
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
       if (!salon) return echec('Aucun salon ne porte ce code.', 'SALON_INCONNU');
@@ -867,15 +884,23 @@ function attacher(conn) {
 
     if (msg.type === 'reprendre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      if (reseauBloque()) return;
+      /* Le salon et le jeton sont cherchés AVANT de regarder le plafond du
+         réseau : un jeton valide passe toujours, c'est un joueur qui retrouve
+         sa partie, pas quelqu'un qui devine. Le jeton fait 128 bits : le
+         laisser examiner ne rouvre aucun balayage. Plafond atteint, une
+         reprise fausse est refusée sans dire ce qui clochait. */
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return echec('Ce salon n’existe plus.', 'SALON_EXPIRE');
-      if (msg.jeu && msg.jeu !== salon.jeu) {
-        return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+      const j = salon && typeof msg.jeton === 'string' && (!msg.jeu || msg.jeu === salon.jeu)
+        ? salon.joueurs.find((x) => x.jeton === msg.jeton) : null;
+      if (!j) {
+        if (auPlafond()) return tropDEssais();
+        if (!salon) return echec('Ce salon n’existe plus.', 'SALON_EXPIRE');
+        if (msg.jeu && msg.jeu !== salon.jeu) {
+          return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+        }
+        return echec('Place introuvable dans ce salon.', 'JETON_INVALIDE');
       }
-      const j = salon.joueurs.find((x) => x.jeton === msg.jeton);
-      if (!j) return echec('Place introuvable dans ce salon.', 'JETON_INVALIDE');
       if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(1000);
       j.conn = conn;
       entrer(salon, j.place, j.jeton);
