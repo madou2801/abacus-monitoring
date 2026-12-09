@@ -630,6 +630,67 @@ function executer(jeu) {
     return r;
   };
 
+  /* Les noms que la page affiche (etiquettes du score, joueur au trait) et ceux qu'elle garde en memoire. */
+  async function nomsVus(p) {
+    var a = await p.page.evaluate(function (ids) {
+      return { e1: document.getElementById(ids[0]).textContent, e2: document.getElementById(ids[1]).textContent, trait: document.getElementById('turnName').textContent };
+    }, [G.score1 + 'Label', G.score2 + 'Label']);
+    var s = await sonde(p);
+    a.m1 = s.noms[1]; a.m2 = s.noms[2]; a.presents = s.presents;
+    a.texte = 'etiquettes « ' + a.e1 + ' » / « ' + a.e2 + ' », au trait « ' + a.trait + ' », en memoire « ' + a.m1 + ' » / « ' + a.m2 + ' », presents ' + a.presents[1] + '/' + a.presents[2];
+    a.anciens = /Alice|Bob/.test([a.e1, a.e2, a.trait, a.m1, a.m2].join(' ')) || a.presents[1] || a.presents[2];
+    return a;
+  }
+
+  /* L8 — les noms de l'ancien salon ne survivent pas a la sortie du salon. */
+  CONSTATS.L8 = async function () {
+    var r = [], p, v, pan;
+
+    /* a) salon quitte : sur l'accueil du jeu a distance, plus de trace d'Alice ni de Bob */
+    p = await dansUnSalonFaux({}, {});
+    var avant = await nomsVus(p);
+    await p.page.click('#resetBtn');                             /* « Quitter le salon » */
+    v = await nomsVus(p); pan = await panneau(p);
+    r.push({ ok: /Alice/.test(avant.e1) && /Bob/.test(avant.e2) && pan.titre === 'Jouer à distance' && !v.anciens && v.e1 === G.noms[0] && v.e2 === G.noms[1],
+      texte: 'L8-a salon quitte (en salon : « ' + avant.e1 + ' » / « ' + avant.e2 + ' ») ; sur l\'accueil : ' + v.texte + ' (attendu ' + G.noms.join(' / ') + ', absents)' });
+
+    /* b) nouveau salon, place confirmee mais etat pas encore recu : toujours pas d'anciens noms */
+    await p.page.getByRole('button', { name: 'Créer un salon' }).click();
+    var k = (await F.nb(p)) - 1;
+    await F.ouvrir(p, k);
+    await F.recevoir(p, k, o.fusion(o.fusion({}, MSG_SALON), { code: 'WXYZ', jeton: 'jeton-b' }));
+    v = await nomsVus(p);
+    await F.recevoir(p, k, etatFaux({ code: 'WXYZ', joueurs: [{ place: 1, nom: 'Chloe', present: true }, { place: 2, nom: null, present: false }] }));
+    var apres = await nomsVus(p);
+    r.push({ ok: !v.anciens && apres.e1 === 'Chloe' && apres.e2 === G.noms[1] && apres.presents[1] && !apres.presents[2],
+      texte: 'L8-b changement de salon : avant le premier etat du nouveau salon, ' + v.texte + ' ; apres : « ' + apres.e1 + ' » / « ' + apres.e2 + ' » (attendu Chloe / ' + G.noms[1] + ')' });
+    await p.fermer();
+
+    /* c) salon disparu a la reprise : meme chose sur l'accueil */
+    p = await dansUnSalonFaux({}, {});
+    await F.couper(p, 0, 1006);
+    await p.page.getByRole('button', { name: 'Reprendre' }).click();
+    await F.ouvrir(p, 1);
+    await F.recevoir(p, 1, { type: 'erreur', code: 'SALON_EXPIRE', message: 'Ce salon n’existe plus.' });
+    v = await nomsVus(p); pan = await panneau(p);
+    r.push({ ok: pan.titre === 'Jouer à distance' && !v.anciens,
+      texte: 'L8-c salon disparu a la reprise, retour a l\'accueil : ' + v.texte });
+    await p.fermer();
+
+    /* d) non-regression : une reprise reussie retrouve les noms du salon */
+    p = await dansUnSalonFaux({}, {});
+    await F.couper(p, 0, 1006);
+    await p.page.getByRole('button', { name: 'Reprendre' }).click();
+    await F.ouvrir(p, 1);
+    await F.recevoir(p, 1, MSG_SALON);
+    await F.recevoir(p, 1, etatFaux({}));
+    v = await nomsVus(p);
+    r.push({ ok: v.e1 === 'Alice' && v.e2 === 'Bob' && v.presents[1] && v.presents[2] && p.erreurs.length === 0,
+      texte: 'L8-d reprise reussie du meme salon : ' + v.texte + ' (attendu Alice / Bob, presents) ; erreurs de script ' + JSON.stringify(p.erreurs) });
+    await p.fermer();
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

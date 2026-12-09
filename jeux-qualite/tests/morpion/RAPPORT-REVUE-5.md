@@ -143,3 +143,29 @@ ECHEC L4-h vrai serveur : 0 ping envoye en 20 s (attendu 1) ; …
 
 **Reste** : la minuterie d'un onglet en arrière-plan est ralentie par le navigateur ; si la page est cachée entre le
 ping et son délai, la fermeture peut tomber à tort — la reprise suit au retour de la page. Non essayé sur téléphone.
+
+## L8 — anciens noms affichés au changement de salon (R2-24) — reproduit [E], corrigé
+
+**Avant** (fausse socket ; salon Alice / Bob, puis sortie) :
+
+```
+ECHEC L8-a salon quitte (en salon : « Alice » / « Bob ») ; sur l'accueil : etiquettes « Alice » / « Bob », au trait « Alice », en memoire « Alice » / « Bob », presents true/true (attendu Croix / Rond, absents)
+ECHEC L8-b changement de salon : avant le premier etat du nouveau salon, etiquettes « Alice » / « Bob », au trait « Alice », en memoire « Alice » / « Bob », presents true/true ; apres : « Chloe » / « Rond » (attendu Chloe / Rond)
+ECHEC L8-c salon disparu a la reprise, retour a l'accueil : etiquettes « Alice » / « Bob », … presents true/true
+ok    L8-d reprise reussie du meme salon : etiquettes « Alice » / « Bob » … (attendu Alice / Bob, presents)
+```
+
+Précision sur le constat : une fois le premier état du nouveau salon reçu, les noms étaient déjà justes (le serveur
+envoie toujours les deux places). Ce qui se voyait, c'est l'intervalle : l'accueil du jeu à distance, puis le nouveau
+salon jusqu'à son premier état, gardaient les étiquettes de l'ancien.
+
+**Changement** : `oublierNoms()` remet `nomsLigne` et `presents` à leurs valeurs de départ. Elle est appelée dans
+`fermerConnexion()` (la correction demandée) et dans `accueilLigne()`, qui repeint ensuite les étiquettes par
+`refresh()`.
+
+**Décidé seul** : l'appel dans `accueilLigne()`. Vider les variables dans `fermerConnexion()` seulement ne changeait
+rien à l'écran (rien ne repeint les étiquettes avant le prochain état), et ne couvrait pas le salon disparu à la
+reprise, où la connexion reste ouverte (L8-c).
+
+**Reste** : sur l'accueil, le rail montre encore le score et le trait du dernier salon (ou de la partie locale)
+jusqu'au prochain état ; seuls les noms étaient visés.

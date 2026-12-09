@@ -1302,6 +1302,14 @@
     programmerReprise();
   }
 
+  /* Les noms et les presences appartiennent a un salon : hors salon ils ne
+     valent plus rien, et les garder les faisait reparaitre a l'ecran d'accueil
+     puis dans le salon suivant, jusqu'a son premier etat. */
+  function oublierNoms() {
+    nomsLigne = { 1: 'Croix', 2: 'Rond' };
+    presents = { 1: false, 2: false };
+  }
+
   function arreterVeille() {
     if (veille.battement) { window.clearInterval(veille.battement); veille.battement = null; }
     if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
@@ -1341,6 +1349,7 @@
     ws = null; intention = null; demandeEnCours = false; dansSalon = false;
     annulerGarde();
     arreterVeille();
+    oublierNoms();
     if (s) {
       s.onopen = s.onmessage = s.onerror = s.onclose = null;
       try { s.close(); } catch (e) {}
@@ -1581,6 +1590,10 @@
 
   function accueilLigne(message) {
     repriseDemarrage = null;
+    /* L'accueil, c'est « aucun salon » : les etiquettes sont repeintes sans
+       les noms du salon precedent (la connexion peut etre restee ouverte). */
+    oublierNoms();
+    refresh();
     var bloc = document.createElement('div');
     bloc.className = 'panneau-actions';
 

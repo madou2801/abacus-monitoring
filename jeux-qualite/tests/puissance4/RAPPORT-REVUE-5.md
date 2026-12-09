@@ -59,3 +59,14 @@ apres  ok    L4-b … fermee par la page a 8,2 s ; panneau « Connexion perdue �
 apres  ok    L4-c 3 ping(s) en 65 s ; L4-d 0 ping page cachee, 1 au retour ; L4-e fermee a 5,2 s ; L4-f ; L4-g
 apres  ok    L4-h vrai serveur : 1 ping envoye en 20 s ; 9 s plus tard : 1 connexion(s) ouverte(s) en tout, socket ouverte, place tenue
 ```
+
+## L8 — reproduit, corrigé
+
+```
+avant  ECHEC L8-a salon quitte (en salon : « Alice » / « Bob ») ; sur l'accueil : etiquettes « Alice » / « Bob », au trait « Alice », en memoire « Alice » / « Bob », presents true/true (attendu Rouge / Jaune, absents)
+avant  ECHEC L8-b changement de salon : avant le premier etat du nouveau salon, etiquettes « Alice » / « Bob » … ; apres : « Chloe » / « Jaune »
+avant  ECHEC L8-c salon disparu a la reprise, retour a l'accueil : etiquettes « Alice » / « Bob » …
+avant  ok    L8-d reprise reussie du meme salon
+apres  ok    L8-a … sur l'accueil : etiquettes « Rouge » / « Jaune », au trait « Rouge », en memoire « Rouge » / « Jaune », presents false/false
+apres  ok    L8-b, L8-c, L8-d
+```
