@@ -166,7 +166,7 @@ Bancs : `serveur/lot-c.js` (14 contrôles), `serveur/salons.js` (11).
 5. **Le contrôle d'`Origin`** compare à l'en-tête `Host` : contournable ?
 6. Le compteur de connexions par réseau peut-il se désynchroniser du registre
    (fermetures concurrentes, `menageRegistre` appelé deux fois) ?
-7. Les codes de salon font toujours **quatre caractères** (voir section 6).
+7. Les codes de salon font toujours **quatre caractères** (question Q1, section 6).
 
 ### `morpion/index.html` et `puissance4/index.html`
 
@@ -278,19 +278,151 @@ Jamais relus. Ce qui est établi par leurs bancs figure dans
 - **`opacity: 0` pris pour « retiré »**.
 - **Une valeur bornée pour l'affichage réutilisée pour la détection.**
 
-## 6. Arbitrages en attente du propriétaire
+## 6. Sept questions fermées — une réponse nette, s'il vous plaît
 
-Ce ne sont pas des bugs ; votre avis argumenté est bienvenu.
+Ce ne sont pas des bugs mais des décisions que le propriétaire doit prendre. Il
+veut **votre recommandation**, pas un panorama.
 
-1. Codes de salon à **six caractères** au lieu de quatre.
-2. **Niveau 1 des Taupes** : élargir la fenêtre de 8 px à 16–20 px (trois
-   ajustements chiffrés dans le rapport) ou laisser.
-3. **Niveau 3 des Taupes** : quota ou cadence à revoir.
-4. Sortie des Taupes comptée même sans sol sous la taupe.
-5. Polices Google Fonts, ou autonomie stricte hors ligne.
-6. Force des niveaux moyen et difficile du Puissance 4, relevée par la
-   correction des bornes : la garder ou réajuster le bruit.
-7. Les Dames ne se jouent pas à distance.
+**Format de réponse attendu, pour chaque question :**
+
+> **Q3 — B.** Une phrase de justification. Le cas où je changerais d'avis.
+
+Répondez au moins à celles qui portent sur le fichier que vous relisez (indiqué
+entre crochets). Répondez aux autres seulement si vous avez un argument ; sinon
+écrivez « sans avis ». Si aucune option ne vous convient, répondez « D » et
+décrivez la vôtre en trois lignes au plus. Les chiffres donnés sont mesurés par
+les bancs du dépôt, sauf mention contraire.
+
+### Q1 — Longueur des codes de salon [`serveur.js`]
+
+Un salon s'ouvre par un code que les deux joueurs se dictent. Alphabet de 32
+caractères sans lettres ambiguës.
+
+- Aujourd'hui : **4 caractères**, soit 1 048 576 codes.
+- Garde-fous en place : 20 codes refusés par connexion, 120 par réseau sur dix
+  minutes ; 2 000 salons au plus.
+- À ce rythme, un seul réseau met environ 60 jours à balayer tout l'espace.
+  Avec *K* salons ouverts en attente d'un second joueur, il en trouve un après
+  1 048 576 / *K* essais en moyenne : 6 jours pour *K* = 10. Un attaquant qui
+  dispose de *N* réseaux divise ces durées par *N*.
+- Ce que gagne l'attaquant : la place libre d'un salon, donc gâcher une partie
+  entre deux amis. Aucune donnée personnelle n'est en jeu.
+- 6 caractères : 1 073 741 824 codes, soit 1 024 fois plus.
+
+**A.** Rester à 4 caractères : les plafonds suffisent pour un site de jeux.
+**B.** Passer à 6 caractères partout.
+**C.** Passer à 5 caractères (33 554 432 codes, 32 fois plus).
+
+### Q2 — Niveau 1 des Taupes, la fenêtre du pont [`taupes`]
+
+C'est le premier niveau, celui qui apprend le jeu. Il faut donner le métier de
+bâtisseuse à une taupe qui marche vers un fossé de 20 px.
+
+- Fenêtre de réussite mesurée au pixel : **x de 192 à 199, soit 8 px**. La
+  taupe marche à 30 px/s : la fenêtre dure **267 ms**. À 191, zéro sauvée.
+- Sur un téléphone de 360 px de large, 8 px logiques font environ 5,5 px
+  d'écran. Le jeu se fige pendant que le doigt vise.
+- La bâtisseuse seule sauve 9 taupes sur 10, pour un quota de 7.
+- Le joueur a trois passages : donnée à la 1re taupe elle sauve 9, à la 2e 8,
+  à la 3e 7. Les passages sont espacés de 467 ms.
+- Relancer une bâtisseuse arrivée en bout de stock élargit la fenêtre à 32 px
+  (de 168 à 199), mais un débutant ne le sait pas.
+- Trois ajustements simulés sur copie, le reste du niveau inchangé (pont
+  toujours obligatoire, même durée, même quota) :
+
+| Variante | Fenêtre simple | Avec relance | Aspect |
+|---|---|---|---|
+| actuel, fossé de 20 px | 8 px, 267 ms | 32 px | — |
+| fossé réduit à 10 px | 18 px, 600 ms | 42 px | fossé deux fois plus étroit |
+| fossé réduit à 12 px | 16 px, 533 ms | 40 px | fossé plus étroit |
+| banquette de 12 px au bord, 6 px plus bas | 20 px, 667 ms | 44 px | fossé toujours large |
+
+**A.** Ne rien changer : trois passages et la relance suffisent.
+**B.** Ajouter la banquette (20 px).
+**C.** Réduire le fossé à 10 ou 12 px.
+
+### Q3 — Niveau 3 des Taupes, une solution sans marge [`taupes`]
+
+- Quatorze taupes, quota de 10. La seule solution connue (bâtisseuse au pas
+  238, relancée aux pas 282 et 326) en sauve exactement 10.
+- Chaque attribution a été décalée seule de −6, −3, −1, +1, +3 et +6 pas
+  (un pas = 33 ms) : **12 décalages sur 18 font tomber à 9**, y compris ±1 pas
+  sur la première. Le niveau est alors perdu.
+- Aucune solution plus robuste n'a été cherchée : c'est une lacune de l'essai,
+  pas la preuve qu'il n'en existe pas.
+
+**A.** Ne rien changer tant qu'une recherche de solution robuste n'a pas été
+faite ; la demander.
+**B.** Abaisser le quota à 9 : les 12 décalages qui échouent réussiraient.
+**C.** Garder le quota, ralentir la cadence de sortie ou ajouter une taupe de
+marge.
+
+### Q4 — Une taupe qui passe sous la sortie est-elle sauvée ? [`taupes`]
+
+- La sortie compte toute taupe qui traverse sa zone, sans vérifier qu'elle a
+  le sol sous les pieds ni qu'elle marche : un tunnel creusé **sous** la sortie
+  sauve les taupes qui y passent, une taupe en chute qui la traverse aussi.
+- Aucun des trois niveaux n'exige ce raccourci. L'interdire durcirait les
+  trois, d'une quantité non mesurée.
+
+**A.** Laisser : c'est une astuce de joueur, dans l'esprit du genre.
+**B.** Exiger que la taupe marche sur un sol solide au moment d'entrer.
+
+### Q5 — Polices externes [les onze pages]
+
+- Chaque page charge deux polices depuis Google Fonts : ce sont ses deux
+  seules requêtes externes. Tout le reste est dans le fichier.
+- Hors ligne, les jeux s'ouvrent et se jouent (vérifié), avec la police du
+  système à la place : l'aspect change, rien ne casse.
+- Les intégrer au fichier ajouterait de l'ordre de 100 à 200 Ko par page
+  (estimation, non mesurée), pour des fichiers de 26 à 85 Ko aujourd'hui.
+
+**A.** Garder Google Fonts.
+**B.** Polices du système seulement : zéro requête externe, identité
+graphique affaiblie.
+**C.** Intégrer les polices dans chaque fichier.
+
+### Q6 — Force du Puissance 4 après correction [`puissance4`]
+
+- Un défaut faisait tirer la machine au sort parmi toutes les colonnes, coups
+  perdants compris, dès qu'elle avait trouvé un gain forcé. Il est corrigé.
+- Nouvelle machine contre ancienne, 60 parties par ligne, couleurs alternées :
+
+| Niveau, grille | Score de la nouvelle |
+|---|---|
+| moyen, 7 × 6 | 85,8 % |
+| difficile, 7 × 6 | 85,8 % |
+| expert, 7 × 6 | 97,5 % |
+| moyen, 6 × 5 | 76,7 % |
+| moyen, 8 × 7 | 90,0 % |
+
+- Réglages actuels : moyen, profondeur 4 et bruit 24 ; difficile, profondeur 6
+  et bruit 6 ; expert, profondeur 8 sans bruit. Le « bruit » est l'écart de
+  note en deçà duquel un coup reste tirable.
+- Aucune mesure contre des joueurs humains n'existe. Le niveau facile, qui
+  joue presque au hasard, n'a pas changé.
+
+**A.** Garder : c'est l'ancienne machine qui était fausse, les niveaux font
+enfin ce que leur nom annonce.
+**B.** Garder difficile et expert, adoucir le moyen (bruit plus large ou
+profondeur 3) pour qu'il reste une marche entre facile et difficile.
+**C.** Ajouter un niveau intermédiaire entre facile et moyen.
+
+### Q7 — Les Dames à distance [`dames`, `serveur.js`]
+
+- Morpion, Puissance 4 et bataille navale se jouent à distance, arbitrés par
+  le serveur. Les Dames se jouent à deux sur le même écran ou contre la
+  machine.
+- Il faudrait porter les règles côté serveur (prise obligatoire, rafle
+  majoritaire, dames volantes, nulles : environ 250 lignes à tenir à
+  l'identique en deux endroits) et la connexion côté page.
+- Les règles de la page sont vérifiées contre les nombres publiés (perft 1 à
+  6) et contre une implémentation de référence sur 40 422 positions.
+
+**A.** Ne pas le faire : le jeu se suffit, et deux copies des règles sont un
+risque de divergence.
+**B.** Le faire, avec un banc qui compare serveur et page position par
+position.
 
 ## 7. Ce qui n'a pas été fait
 
