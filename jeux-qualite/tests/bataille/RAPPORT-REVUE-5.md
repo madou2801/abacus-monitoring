@@ -15,3 +15,17 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Après** : B1a à B1h passent. B1g (autre salon → brouillon vide) a été vérifié par mutation : sans la remise à zéro,
   il échoue avec « 5 navire(s) ».
 - **Reste** : le brouillon ne survit pas à un rechargement de la page (il n'est pas enregistré).
+
+## B2 — coupure non signalée après « Quitter le salon » ; « creer » multiples
+
+- **Avant (exécuté)** : `ECHEC B2e serveur coupé après quitter puis recréer : « En attente de votre adversaire »` ;
+  `ECHEC B2a … trois clics sur « Créer » : 3 message(s) creer` (connexion ouverte) et `B2b … 3 message(s)` (connexion en
+  cours d'ouverture) ; les codes 1012 et 1008 donnaient tous deux « Le serveur ne répond plus » (B2f, B2h).
+- **Changement** : le bloc de connexion du morpion est porté tel quel (`intention`, `demander`, `ouvrirConnexion`,
+  `fermerConnexion`, `DELAI_OUVERTURE`, `demandeEnCours`, `dansSalon`, `dejaJoint`, traitement de 1008 et 1012,
+  `panneauInjoignable`, `reprendre`, `revenirAuLocal`). `connecter`, `enAttente`, `fermetureVoulue`, `panneauHorsPortee`
+  et `reprendreOuCreer` disparaissent.
+- **Après** : B2a à B2i passent ; le banc lance ses propres serveurs (port 3912) et les arrête par leur PID.
+- **Décisions** : l'accueil du jeu à distance s'affiche dès l'entrée dans le mode (avant, seulement une fois la socket
+  ouverte) ; « Revenir à la machine » depuis un panneau « serveur injoignable » garde la place mémorisée (comme le
+  morpion), alors que l'ancien code l'effaçait.

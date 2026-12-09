@@ -560,10 +560,18 @@
   var presents = { 1: false, 2: false };
 
   /* Partie à distance */
-  var ws = null, enAttente = [], salon = null;
+  var ws = null, salon = null;
   var JEU = 'bataille';
   var CLE_SALON = 'bataille.salon';
-  var fermetureVoulue = false;
+  /* Une connexion ne porte qu'UNE intention : la demande d'entrée (créer,
+     rejoindre ou reprendre) à envoyer à l'ouverture. La dernière demande
+     remplace la précédente ; elle disparaît avec la connexion. */
+  var intention = null;
+  var demandeEnCours = false;   /* une demande d'entrée attend la réponse du serveur */
+  var dansSalon = false;        /* le serveur a confirmé notre place sur CETTE connexion */
+  var dejaJoint = false;        /* une connexion a déjà abouti depuis cette page */
+  var gardeOuverture = null;    /* minuterie du délai maximal d'ouverture */
+  var DELAI_OUVERTURE = 10000;
 
   var $ = function (id) { return document.getElementById(id); };
   var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1320,71 +1328,156 @@
     } catch (e) { return null; }
   }
 
-  /* Chaque connexion garde son identité dans ses rappels, et rien ne part tant
-     que le socket n'est pas ouvert. */
-  function connecter(apresOuverture) {
-    if (ws && ws.readyState === 1) { apresOuverture(); return; }
-    if (ws && ws.readyState === 0) { enAttente.push(apresOuverture); return; }
+  function annulerGarde() {
+    if (gardeOuverture) { window.clearTimeout(gardeOuverture); gardeOuverture = null; }
+  }
 
+  /* Fermeture choisie. La socket est détachée AVANT d'être fermée : aucun de
+     ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
+     drapeau global « fermetureVoulue » survivait à la socket qu'il visait et
+     faisait taire la coupure, bien réelle, de la connexion suivante. */
+  function fermerConnexion() {
+    var s = ws;
+    ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+    annulerGarde();
+    if (s) {
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+  }
+
+  function ouvrirConnexion() {
+    if (ws) return;
     var socket;
     try { socket = new WebSocket(adresseWs()); }
-    catch (e) { panneauHorsPortee(); return; }
+    catch (e) { intention = null; panneauInjoignable(); return; }
     ws = socket;
-    enAttente = [apresOuverture];
     var ouvert = false;
+
+    /* Une socket qui ne s'ouvre jamais laisserait le joueur devant un panneau
+       figé, sans un mot : passé ce délai, on y renonce et on le dit. */
+    annulerGarde();
+    gardeOuverture = window.setTimeout(function () {
+      gardeOuverture = null;
+      if (ws !== socket || ouvert) return;
+      fermerConnexion();
+      if (mode === 'ligne') panneauInjoignable();
+    }, DELAI_OUVERTURE);
 
     socket.onopen = function () {
       if (ws !== socket) return;
-      ouvert = true;
-      var file = enAttente; enAttente = [];
-      for (var i = 0; i < file.length; i++) file[i]();
+      ouvert = true; dejaJoint = true;
+      annulerGarde();
+      var demande = intention; intention = null;
+      if (demande) { demandeEnCours = true; socket.send(JSON.stringify(demande)); }
     };
     socket.onmessage = function (ev) {
-      if (ws !== socket) return;
+      if (ws !== socket || mode !== 'ligne') return;
       var m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       recevoir(m);
     };
-    socket.onerror = function () { if (ws === socket && !ouvert) panneauHorsPortee(); };
-    socket.onclose = function () {
+    socket.onclose = function (ev) {
       if (ws !== socket) return;
-      ws = null; enAttente = [];
-      if (fermetureVoulue) { fermetureVoulue = false; return; }
+      var etait = dansSalon, attendait = demandeEnCours || !!intention;
+      ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+      annulerGarde();
       if (mode !== 'ligne') return;
-      if (!ouvert) { panneauHorsPortee(); return; }
-      ouvrirPanneau('Connexion perdue',
-        'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
-        null, 'Reprendre', function () { connecter(function () { reprendreOuCreer(); }); });
+      if (!ouvert) { panneauInjoignable(); return; }
+      var code = ev && ev.code;
+      /* 1008 : le serveur a coupé après trop de codes refusés. On le dit, et on
+         ne rouvre rien de soi-même : la prochaine connexion sera un geste du joueur. */
+      if (code === 1008) {
+        salon = null;
+        accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
+        return;
+      }
+      if (etait || (attendait && salon)) {
+        ouvrirPanneau('Connexion perdue',
+          code === 1012
+            ? 'Le serveur redémarre. Patientez quelques secondes, puis reprenez : si la partie n’a pas survécu au redémarrage, vous reviendrez à l’accueil du jeu à distance.'
+            : 'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+          null, 'Reprendre', reprendre);
+        return;
+      }
+      /* Sur l'accueil, sans salon : rien n'est perdu. Une demande restée sans
+         réponse est signalée ; sinon la prochaine demande rouvrira une connexion. */
+      if (attendait) accueilLigne('La connexion a été coupée avant la réponse du serveur. Réessayez.');
     };
   }
 
-  function panneauHorsPortee() {
-    ws = null;
+  /* Demande d'entrée dans un salon : envoyée tout de suite si la connexion est
+     ouverte, sinon gardée comme intention unique de la connexion à venir. Des
+     clics répétés ne créent donc ni file ni salons en série. */
+  function demander(objet) {
+    if (mode !== 'ligne') return;
+    if (ws && ws.readyState === 1) {
+      if (dansSalon || demandeEnCours) return;
+      demandeEnCours = true;
+      ws.send(JSON.stringify(objet));
+      return;
+    }
+    if (ws && ws.readyState > 1) fermerConnexion();
+    intention = objet;
+    if (!ws) ouvrirConnexion();
+    if ($('panneau').hidden === false) {
+      $('panTexte').textContent = 'Connexion au serveur…';
+      $('panTexte').hidden = false;
+    }
+  }
+
+  function panneauInjoignable() {
+    var retour = function () { revenirAuLocal(false); };
+    if (dejaJoint) {
+      ouvrirPanneau('Le serveur de jeu ne répond pas',
+        'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
+        (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
+        null, 'Réessayer', reprendre, 'Revenir à la machine', retour);
+      return;
+    }
     ouvrirPanneau('Le jeu à distance n’est pas disponible ici',
       'Cette page doit être servie par le serveur de jeu pour qu’une partie à distance soit possible. ' +
       'Depuis un lien partagé, la page est enfermée dans un bac à sable qui bloque toute connexion sortante. ' +
       'Le jeu à deux sur le même écran et contre la machine fonctionnent normalement.',
-      null, 'Revenir à la machine', function () {
-        mode = 'ia'; $('selMode').value = 'ia';
-        salon = null; memoriserSalon();
-        fermerPanneau(); nouvelleManche();
-      });
+      null, 'Revenir à la machine', retour);
+  }
+
+  /* Sortie du jeu à distance par un panneau : la connexion est fermée (son
+     intention avec elle) et l'on revient à la machine.
+       oublier : la place mémorisée dans le salon est abandonnée. */
+  function revenirAuLocal(oublier) {
+    fermerConnexion();
+    salon = null;
+    if (oublier) memoriserSalon();
+    mode = 'ia'; $('selMode').value = 'ia';
+    fermerPanneau();
+    nouvelleManche();
   }
 
   function entrerEnLigne() {
     generation++;
     occupe = false;
     salon = null;
-    connecter(function () { reprendreOuCreer(); });
+    var garde = salonMemorise();
+    if (garde && garde.code && garde.jeton) {
+      ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+        'Revenir à la machine', function () { revenirAuLocal(false); });
+      reprendre();
+    } else {
+      accueilLigne();
+      ouvrirConnexion();
+    }
   }
 
-  function reprendreOuCreer() {
+  function reprendre() {
     var garde = salon || salonMemorise();
     if (garde && garde.code && garde.jeton) {
       salon = garde;
-      envoyer({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
+      demander({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
     } else {
+      salon = null;
       accueilLigne();
+      if (!ws) ouvrirConnexion();
     }
   }
 
@@ -1392,7 +1485,7 @@
     envoyer({ type: 'quitter' });
     salon = null;
     memoriserSalon();
-    if (ws) { fermetureVoulue = true; try { ws.close(); } catch (e) {} ws = null; }
+    fermerConnexion();
     accueilLigne();
   }
 
@@ -1403,17 +1496,20 @@
 
   function recevoir(m) {
     if (m.type === 'erreur') {
+      demandeEnCours = false;
       annoncer(m.message);
       var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
-      if (perdu) { salon = null; memoriserSalon(); accueilLigne(m.message); return; }
+      if (perdu) { salon = null; dansSalon = false; memoriserSalon(); accueilLigne(m.message); return; }
       /* Tant qu'on n'est dans aucun salon, tout refus se lit à l'écran : salon
-         complet, trop de codes essayés, serveur plein. */
-      if (!salon) accueilLigne(m.message);
+         complet, trop de codes essayés, serveur plein. La place mémorisée,
+         elle, n'est pas oubliée pour autant. */
+      if (!dansSalon) { salon = null; accueilLigne(m.message); }
       return;
     }
     if (m.type === 'salon') {
       salon = { code: m.code, place: m.place, jeton: m.jeton };
+      dansSalon = true; demandeEnCours = false;
       memoriserSalon();
       return;
     }
@@ -1537,7 +1633,7 @@
     rejoindre.onclick = function () {
       var code = (champ.value || '').trim().toUpperCase();
       if (code.length !== 4) { annoncer('Un code de salon compte quatre lettres.'); champ.focus(); return; }
-      connecter(function () { envoyer({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() }); });
+      demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
     };
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
     bloc.appendChild(champ);
@@ -1547,15 +1643,9 @@
       message || 'Créez un salon et donnez son code à votre adversaire, ou entrez le code qu’on vous a donné.',
       bloc,
       'Créer un salon', function () {
-        connecter(function () {
-          envoyer({ type: 'creer', jeu: JEU, options: { mer: cleMer }, nom: monNom() });
-        });
+        demander({ type: 'creer', jeu: JEU, options: { mer: cleMer }, nom: monNom() });
       },
-      'Revenir à la machine', function () {
-        mode = 'ia'; $('selMode').value = 'ia';
-        salon = null; memoriserSalon();
-        fermerPanneau(); nouvelleManche();
-      });
+      'Revenir à la machine', function () { revenirAuLocal(true); });
   }
 
   /* ---------------- Sauvegarde ---------------- */
@@ -1757,9 +1847,9 @@
     var avant = mode;
     mode = this.value;
     if (avant === 'ligne' && mode !== 'ligne') {
-      if (salon) quitterSalon();
+      if (salon) envoyer({ type: 'quitter' });
+      fermerConnexion();
       salon = null; memoriserSalon();
-      if (ws) { fermetureVoulue = true; try { ws.close(); } catch (e) {} ws = null; }
       fermerPanneau();
     }
     score = { 1: 0, 2: 0 };
