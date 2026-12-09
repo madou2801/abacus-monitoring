@@ -576,6 +576,13 @@
      de reprise, attendus 1 s, 3 s puis 8 s. « essai » vaut 0 hors serie. */
   var DELAIS_REPRISE = [1000, 3000, 8000];
   var repriseAuto = { essai: 0, minuterie: null };
+  /* Veille de la connexion. Sur mobile, une socket peut mourir sans que le
+     navigateur le signale : en salon, page visible, on envoie « ping » toutes
+     les 20 s et on attend 8 s une reponse, quelle qu'elle soit ; un coup envoye
+     doit recevoir sa reponse (etat ou refus) sous 5 s. Passe ce delai, la
+     socket est tenue pour morte. */
+  var PING_MS = 20000, PONG_MS = 8000, COUP_MS = 5000;
+  var veille = { battement: null, pong: null, coup: null };
   var JEU = 'morpion';         /* les codes de salon sont communs a tous les jeux */
   var salon = null;          /* { code, place, jeton } */
   var nomsLigne = { 1: 'Croix', 2: 'Rond' };
@@ -1040,6 +1047,7 @@
     if (mode === 'ligne') {
       if (!salon || turn !== salon.place) return;
       envoyer(avecManche({ type: 'coup', coup: idx }));
+      attendreReponseAuCoup();
       return;
     }
     /* Le coup etait enregistre, puis arbitre seulement a la fin de l'animation,
@@ -1294,6 +1302,36 @@
     programmerReprise();
   }
 
+  function arreterVeille() {
+    if (veille.battement) { window.clearInterval(veille.battement); veille.battement = null; }
+    if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
+    if (veille.coup) { window.clearTimeout(veille.coup); veille.coup = null; }
+  }
+
+  /* La socket ne repond plus : on la ferme nous-memes, on le dit, et la
+     reconnexion automatique prend la suite (si la page est visible). */
+  function socketMorte() {
+    fermerConnexion();
+    if (mode !== 'ligne') return;
+    ouvrirPanneau('Connexion perdue',
+      'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+      null, 'Reprendre', reprendre);
+    lancerReprise();
+  }
+
+  /* Hors salon, pas de ping : le serveur n'y repond que dans un salon. */
+  function sonder() {
+    if (!ws || ws.readyState !== 1 || !dansSalon || document.hidden || veille.pong) return;
+    envoyer({ type: 'ping' });
+    veille.pong = window.setTimeout(function () { veille.pong = null; socketMorte(); }, PONG_MS);
+  }
+
+  function attendreReponseAuCoup() {
+    if (!ws || ws.readyState !== 1) return;
+    if (veille.coup) window.clearTimeout(veille.coup);
+    veille.coup = window.setTimeout(function () { veille.coup = null; socketMorte(); }, COUP_MS);
+  }
+
   /* Fermeture choisie. La socket est detachee AVANT d'etre fermee : aucun de
      ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
      drapeau global « fermetureVoulue » survivait a la socket qu'il visait et
@@ -1302,6 +1340,7 @@
     var s = ws;
     ws = null; intention = null; demandeEnCours = false; dansSalon = false;
     annulerGarde();
+    arreterVeille();
     if (s) {
       s.onopen = s.onmessage = s.onerror = s.onclose = null;
       try { s.close(); } catch (e) {}
@@ -1332,6 +1371,8 @@
       if (ws !== socket) return;
       ouvert = true; dejaJoint = true;
       annulerGarde();
+      arreterVeille();
+      veille.battement = window.setInterval(sonder, PING_MS);
       var demande = intention; intention = null;
       if (demande) { demandeEnCours = true; socket.send(JSON.stringify(demande)); }
     };
@@ -1339,6 +1380,10 @@
       if (ws !== socket || mode !== 'ligne') return;
       var m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
+      /* Tout message prouve que la socket vit ; seuls un etat ou un refus
+         repondent au coup en attente. */
+      if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
+      if (veille.coup && (m.type === 'etat' || m.type === 'erreur')) { window.clearTimeout(veille.coup); veille.coup = null; }
       recevoir(m);
     };
     socket.onclose = function (ev) {
@@ -1346,6 +1391,7 @@
       var etait = dansSalon, attendait = demandeEnCours || !!intention;
       ws = null; intention = null; demandeEnCours = false; dansSalon = false;
       annulerGarde();
+      arreterVeille();
       if (mode !== 'ligne') return;
       var code = ev && ev.code;
       /* Essai de reconnexion automatique manque : on passe au suivant. */
@@ -1938,9 +1984,9 @@
 
   window.addEventListener('beforeunload', save);
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); lancerReprise(); }
+    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); lancerReprise(); sonder(); }
   });
-  window.addEventListener('online', lancerReprise);
+  window.addEventListener('online', function () { lancerReprise(); sonder(); });
 })();
 </script>
 <!--ARTIFACT-END-->

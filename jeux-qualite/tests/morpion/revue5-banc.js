@@ -531,6 +531,105 @@ function executer(jeu) {
     return r;
   };
 
+  /* L4 — socket morte : ping toutes les 20 s, pong attendu 8 s, coup sans etat 5 s. */
+  CONSTATS.L4 = async function () {
+    var r = [], p, env, res, pan, s, nb;
+    var pings = function (l) { return types(l, 'ping').length; };
+
+    /* a) + b) un ping part au bout de 20 s ; sans pong sous 8 s, la socket est fermee et la reprise part */
+    p = await salonHorloge({});
+    await avancer(p, 19900); var avant = pings(await F.envois(p, 0));
+    await avancer(p, 200); var apres = pings(await F.envois(p, 0));
+    r.push({ ok: avant === 0 && apres === 1,
+      texte: 'L4-a en salon, page visible : ' + avant + ' ping a 19,9 s, ' + apres + ' a 20,1 s (attendu 0 puis 1)' });
+    await avancer(p, 7700); res = await F.resume(p); var tenue = !res[0].fermee;
+    await avancer(p, 400); res = await F.resume(p); pan = await panneau(p);
+    var coupee = res[0].fermee;
+    await avancer(p, 1100); nb = await F.nb(p);
+    await F.ouvrir(p, 1); env = (await F.envois(p, 1)) || [];
+    r.push({ ok: tenue && coupee && pan.visible && /perdue/i.test(pan.titre) && nb === 2 && types(env, 'reprendre').length === 1,
+      texte: 'L4-b aucun pong : socket ' + (tenue ? 'encore ouverte' : 'DEJA fermee') + ' 7,8 s apres le ping, ' + (coupee ? 'fermee par la page' : 'TOUJOURS ouverte') +
+        ' a 8,2 s ; panneau ' + (pan.visible ? '« ' + pan.titre + ' »' : 'absent') + ' ; ' + nb + ' connexion(s) une seconde plus tard (attendu 2), demande : ' + JSON.stringify(env.map(function (m) { return m.type; })) });
+    await p.fermer();
+
+    /* c) le serveur repond : rien ne se ferme, un ping toutes les 20 s */
+    p = await salonHorloge({});
+    await pongAuto(p);
+    await avancer(p, 65000);
+    res = await F.resume(p); s = await sonde(p); pan = await panneau(p);
+    r.push({ ok: res.length === 1 && !res[0].fermee && pings(res[0].envois) === 3 && s.dansSalon && !pan.visible,
+      texte: 'L4-c pong recu a chaque fois : ' + pings(res[0].envois) + ' ping(s) en 65 s (attendu 3), ' + res.length + ' connexion(s), socket ' + (res[0].fermee ? 'FERMEE' : 'ouverte') + ', panneau ' + (pan.visible ? 'ouvert' : 'ferme') });
+    await p.fermer();
+
+    /* d) page cachee : aucun ping ; au retour, un ping tout de suite */
+    p = await salonHorloge({});
+    await pongAuto(p);
+    await evenement.cachee(p);
+    await avancer(p, 65000); avant = pings(await F.envois(p, 0));
+    await evenement.visible(p); apres = pings(await F.envois(p, 0));
+    res = await F.resume(p);
+    r.push({ ok: avant === 0 && apres === 1 && !res[0].fermee,
+      texte: 'L4-d page cachee 65 s : ' + avant + ' ping (attendu 0) ; au retour de la page : ' + apres + ' ping aussitot (attendu 1), socket ' + (res[0].fermee ? 'FERMEE' : 'ouverte') });
+    await p.fermer();
+
+    /* e) un coup reste sans etat : 5 s, puis meme traitement */
+    p = await salonHorloge({});
+    await p.page.click(caseJeu(0));
+    env = (await F.envois(p, 0)) || [];
+    await avancer(p, 4800); res = await F.resume(p); tenue = !res[0].fermee;
+    await avancer(p, 400); res = await F.resume(p); coupee = res[0].fermee; pan = await panneau(p);
+    await avancer(p, 1100); nb = await F.nb(p);
+    r.push({ ok: types(env, 'coup').length === 1 && tenue && coupee && pan.visible && nb === 2,
+      texte: 'L4-e coup envoye (' + types(env, 'coup').length + ') et reste sans etat : socket ' + (tenue ? 'ouverte' : 'DEJA fermee') + ' a 4,8 s, ' + (coupee ? 'fermee par la page' : 'TOUJOURS ouverte') +
+        ' a 5,2 s ; panneau ' + (pan.visible ? '« ' + pan.titre + ' »' : 'absent') + ' ; ' + nb + ' connexion(s) une seconde plus tard (attendu 2)' });
+    await p.fermer();
+
+    /* f) le coup recoit sa reponse (etat, ou refus) : rien ne se ferme */
+    p = await salonHorloge({});
+    await p.page.click(caseJeu(0));
+    await avancer(p, 1000);
+    var cases = G.etat().cases.slice(); cases[jeu === 'morpion' ? 0 : cases.length - G.etat().largeur] = 1;
+    await F.recevoir(p, 0, etatFaux({ partie: { cases: cases, trait: 2, coups: 1 } }));
+    await avancer(p, 9000);
+    res = await F.resume(p); var okEtat = !res[0].fermee && res.length === 1;
+    await p.fermer();
+    p = await salonHorloge({});
+    await p.page.click(caseJeu(0));
+    await avancer(p, 1000);
+    await F.recevoir(p, 0, { type: 'erreur', code: 'COUP_REFUSE', message: 'Coup refusé.' });
+    await avancer(p, 9000);
+    res = await F.resume(p); var okRefus = !res[0].fermee && res.length === 1;
+    r.push({ ok: okEtat && okRefus,
+      texte: 'L4-f coup suivi de sa reponse : apres un etat, socket ' + (okEtat ? 'ouverte' : 'FERMEE') + ' 10 s plus tard ; apres un refus, socket ' + (okRefus ? 'ouverte' : 'FERMEE') });
+    await p.fermer();
+
+    /* g) hors salon (accueil) : pas de ping, le serveur le refuserait */
+    p = await ouvrir({ fausse: true, horloge: true, init: INIT_CACHEE });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await F.ouvrir(p, 0);
+    await avancer(p, 65000);
+    res = await F.resume(p);
+    r.push({ ok: res.length === 1 && res[0].envois.length === 0 && !res[0].fermee,
+      texte: 'L4-g sur l\'accueil, connexion ouverte sans salon : ' + res[0].envois.length + ' message(s) en 65 s (attendu 0)' });
+    await p.fermer();
+
+    /* h) vrai serveur : il repond « pong », la connexion tient */
+    p = await ouvrir({ horloge: true, init: INIT_CACHEE });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await jusqua(async function () { return (await sonde(p)).socket === 1; }, 3000);
+    await creerVrai(p);
+    await avancer(p, 20100);
+    await pause(400);                         /* le pong voyage en temps reel */
+    await avancer(p, 9000);
+    s = await sonde(p);
+    var vrais = await p.page.evaluate(function () { return { n: window.__ws.vraies, envois: window.__ws.envoisVrais }; });
+    r.push({ ok: pings(vrais.envois) === 1 && vrais.n === 1 && s.socket === 1 && s.dansSalon && p.erreurs.length === 0,
+      texte: 'L4-h vrai serveur : ' + pings(vrais.envois) + ' ping envoye en 20 s (attendu 1) ; 9 s plus tard : ' + vrais.n + ' connexion(s) ouverte(s) en tout (attendu 1), socket ' +
+        (s.socket === 1 ? 'ouverte' : 'fermee') + ', place ' + (s.dansSalon ? 'tenue' : 'perdue') + ' ; erreurs de script ' + JSON.stringify(p.erreurs) });
+    await p.fermer();
+    return r;
+  };
+
   /* ------------------------------------------------------------------ */
 
   async function tout() {

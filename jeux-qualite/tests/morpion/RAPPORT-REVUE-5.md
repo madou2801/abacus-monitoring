@@ -110,3 +110,36 @@ s'arrête dès que le serveur répond (place confirmée ou refus), sur une ferme
 
 **Reste** : exécuté sur fausse socket et événements synthétiques uniquement ; pas d'essai sur un vrai téléphone ni
 avec une vraie coupure réseau.
+
+## L4 — socket morte non détectée par la page — reproduit [E], corrigé
+
+**Avant** (aucun `ping` n'est jamais envoyé ; une socket muette reste « ouverte » indéfiniment) :
+
+```
+ECHEC L4-a en salon, page visible : 0 ping a 19,9 s, 0 a 20,1 s (attendu 0 puis 1)
+ECHEC L4-b aucun pong : socket encore ouverte 7,8 s apres le ping, TOUJOURS ouverte a 8,2 s ; panneau absent ; 1 connexion(s) une seconde plus tard (attendu 2), demande : []
+ECHEC L4-c pong recu a chaque fois : 0 ping(s) en 65 s (attendu 3), 1 connexion(s), socket ouverte, panneau ferme
+ECHEC L4-d page cachee 65 s : 0 ping (attendu 0) ; au retour de la page : 0 ping aussitot (attendu 1), socket ouverte
+ECHEC L4-e coup envoye (1) et reste sans etat : socket ouverte a 4,8 s, TOUJOURS ouverte a 5,2 s ; panneau absent ; 1 connexion(s) une seconde plus tard (attendu 2)
+ok    L4-f coup suivi de sa reponse : apres un etat, socket ouverte 10 s plus tard ; apres un refus, socket ouverte
+ok    L4-g sur l'accueil, connexion ouverte sans salon : 0 message(s) en 65 s (attendu 0)
+ECHEC L4-h vrai serveur : 0 ping envoye en 20 s (attendu 1) ; …
+```
+
+**Changement** :
+- `sonder()` : toutes les 20 s (minuterie posée à l'ouverture de la socket), si la socket est ouverte, la place
+  confirmée et la page visible, envoi de `{type:'ping'}` et attente de 8 s. Tout message reçu annule l'attente ;
+- `attendreReponseAuCoup()` : après l'envoi d'un coup, 5 s pour recevoir un `etat` ou une `erreur` (un refus du
+  serveur est une réponse : la socket vit) ;
+- délai dépassé → `socketMorte()` : `fermerConnexion()`, panneau « Connexion perdue », puis `lancerReprise()` (L3) ;
+- au retour de la page et du réseau, `sonder()` est appelée tout de suite : une socket restée « ouverte » mais morte
+  pendant le sommeil du téléphone est détectée en 8 s au lieu de 28.
+
+**Décidé seul** :
+- pas de `ping` hors salon : le serveur n'y répond que pour un joueur assis (ailleurs il rend l'erreur « Rejoignez
+  d'abord un salon », que la page afficherait sur l'accueil) [L, `jeux-serveur/serveur.js`] ; L4-g le vérifie côté page ;
+- un refus (`erreur`) solde l'attente du coup, pas seulement un `etat` : sinon un coup refusé (case prise, manche
+  périmée) couperait une connexion saine.
+
+**Reste** : la minuterie d'un onglet en arrière-plan est ralentie par le navigateur ; si la page est cachée entre le
+ping et son délai, la fermeture peut tomber à tort — la reprise suit au retour de la page. Non essayé sur téléphone.

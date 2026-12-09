@@ -47,3 +47,15 @@ apres  ok    L3-b … = 1,2,2,3,3,4,4 ; apres le troisieme echec : panneau « Le
 apres  ok    L3-c … = 2,2,3
 apres  ok    L3-d, L3-e, L3-f, L3-g
 ```
+
+## L4 — reproduit, corrigé
+
+```
+avant  ECHEC L4-a en salon, page visible : 0 ping a 19,9 s, 0 a 20,1 s (attendu 0 puis 1)
+avant  ECHEC L4-b aucun pong : socket encore ouverte 7,8 s apres le ping, TOUJOURS ouverte a 8,2 s ; panneau absent ; 1 connexion(s) une seconde plus tard (attendu 2), demande : []
+avant  ECHEC L4-c, L4-d, L4-e, L4-h (aucun ping) ; ok L4-f, L4-g
+apres  ok    L4-a … 0 ping a 19,9 s, 1 a 20,1 s
+apres  ok    L4-b … fermee par la page a 8,2 s ; panneau « Connexion perdue » ; 2 connexion(s) une seconde plus tard, demande : ["reprendre"]
+apres  ok    L4-c 3 ping(s) en 65 s ; L4-d 0 ping page cachee, 1 au retour ; L4-e fermee a 5,2 s ; L4-f ; L4-g
+apres  ok    L4-h vrai serveur : 1 ping envoye en 20 s ; 9 s plus tard : 1 connexion(s) ouverte(s) en tout, socket ouverte, place tenue
+```
