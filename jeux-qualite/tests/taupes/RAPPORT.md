@@ -2,7 +2,9 @@
 
 Fichier éprouvé : `taupes/index.html`. Version de référence des bancs « avant » : `af273e3`
 (option `--avant`, le crochet de test actuel y est greffé en mémoire).
-Rien n'est committé. Seul `taupes/index.html` a été modifié dans le dépôt, plus ce dossier de bancs.
+Je n'ai fait aucun commit ni aucune écriture git. Seul `taupes/index.html` a été modifié, plus ce dossier de bancs.
+(Des commits « Point d'étape » faits par ailleurs pendant ce travail contiennent déjà ces fichiers : l'écart complet se lit par
+`git diff af273e3 -- taupes/index.html` — 7 blocs, 63 lignes ajoutées, 6 retirées.)
 
 Convention : **[EXÉCUTÉ]** = constaté par un banc de ce dossier ; **[LU]** = déduit à la lecture du code, non exécuté.
 
@@ -195,3 +197,54 @@ Banc : `d7-palette.js` (16 contrôles, tout passe ; `--avant` : 2 échecs). Les 
 
 **[LU, non exécuté]** Après un métier donné au clavier depuis la palette (Tab + Entrée sur un bouton), `construirePalette()` détruit le bouton focalisé : le focus retombe sur `body`. Les autres transitions de la page (`.outil`, flèche du `<details>`) ne sont pas couvertes par M6.
 
+## Bloqueuse (correction 341d4af : elle tombe si le sol disparaît)
+
+Banc : `d3b-bloqueuse.js` (5 contrôles, tout passe, y compris `--avant`). **[EXÉCUTÉ]** Tant que le sol tient : immobile, renvoie la marcheuse. Sol retiré : CHUTE dès le pas suivant ; 40 px → atterrit vivante et **redevient marcheuse** (elle ne bloque plus) ; 80 px → morte (seuil 64) ; rien dessous → morte. La correction tient.
+
+## D5 — Solutions des niveaux 2 et 3 sous décalage (PARTIEL)
+
+Banc : `d5-decalages.js` (7 contrôles exigés, tout passe ; les décalages sont des lignes « constat », `--strict` en fait des échecs). Enregistrement complet (séquences, rangs, pas, stocks, 60 rejeux décalés) : `d5-enregistrement.json`.
+Fait : enregistrement, rejeu identique, décalage de chaque attribution seule puis de toutes ensemble, à −6, −3, −1, +1, +3, +6 pas. **Non fait** : recherche d'une solution plus robuste pour le niveau 3 ; cartographie au pixel des niveaux 2 et 3 comme en D4.
+
+**[EXÉCUTÉ]** Résultats identiques sur la version de référence et sur le fichier corrigé (M1 à M6 ne changent aucune des trois solutions).
+
+| Niveau | Séquence enregistrée (taupe, pas) | Résultat | Stock restant utile | Décalage d'une attribution | Toutes ensemble |
+|---|---|---|---|---|---|
+| 1 (non-régression) | bâtisseuse (1re, pas 149, x=194) ; bloqueuse (5e, 157) ; bombe (5e, 201) | 8 / quota 7, 794 pas | bâtisseuse 5, bloqueuse 1, bombe 1 | bâtisseuse : −1, +1, +3 → 8 ; **−3, −6 → 0 ; +6 → 0 (refus : en chute)** ; bloqueuse et bombe : 8 partout | perdu à −6, −3, +6 |
+| 2 | perceuse (1re, pas 195, x=224) | **12 / quota 9**, 966 pas | perceuse 3 | −6 à +3 → 12 ; **+6 → 0** (la taupe a déjà fait demi-tour contre la dalle) | idem |
+| 3 | bâtisseuse (1re, pas 238) ; relance (282) ; relance (326) | **10 / quota 10**, 612 pas | bâtisseuse 5 | 1re : −6, −3, −1, +1 → **9** ; +3, +6 → 10. 2e : **9 pour les six décalages**. 3e : −1 et +3 → **9**, sinon 10 | −6 → 0 ; −3 → 9 ; −1 à +6 → 10 |
+
+- **Niveau 2 : la solution tient** de −6 à +3 pas, avec 3 taupes de marge sur le quota et 3 perceuses de rechange. Elle est déclenchée à 5 px du bord tardif de sa fenêtre (D1 : 15 px, soit x = 215..229) ; la viser vers x = 220 la centrerait.
+- **Niveau 3 : la solution enregistrée ne tient pas.** Elle atteint le quota sans aucune marge (10 pour 10) et 12 des 18 décalages d'une seule attribution, y compris ±1 pas (33 ms), font tomber à 9 : le niveau est alors perdu. Elle ne prouve donc que la faisabilité, pas la jouabilité. Les 2 bloqueuses, 2 bombes et 5 bâtisseuses restantes laissent de quoi construire une solution plus sûre, **non cherchée ici**.
+
+## Fichiers créés (tous dans `jeux-qualite/tests/taupes/`)
+
+| Fichier | Rôle |
+|---|---|
+| `outils.js` | ouverture de la page (travail / `--avant` / copie transformée), bibliothèque injectée, compte rendu ok / ECHEC |
+| `d1-perceuse.js`, `d1-perceuse-constantes.js` | D1 |
+| `d2-mineuse.js` | D2 |
+| `d3-batisseuse.js`, `d3b-bloqueuse.js` | D3 et bloqueuse |
+| `d4-niveau1.js` | D4 |
+| `d5-decalages.js`, `d5-enregistrement.json` | D5 |
+| `d6-gel.js` | D6 |
+| `d7-palette.js` | D7 |
+| `nr-interface.js`, `nr-tactile-verdict.js` | non-régression : copies adaptées de `verif-taupes2.js`, `t13t24.js`, `t24bis.js` |
+| `tout.js` | lance les 11 bancs à la suite |
+| `RAPPORT.md` | ce rapport |
+
+Tout relancer, depuis la racine du dépôt : `node jeux-qualite/tests/taupes/tout.js` (durée non chronométrée, de l'ordre de quelques minutes ; dernier passage : 11 bancs sur 11).
+Un banc seul : `node jeux-qualite/tests/taupes/<nom>.js` ; état avant correction : ajouter `--avant` (d1, d2, d3, d3b, d5, d6, d7).
+
+## Arbitrages produit laissés ouverts
+
+1. **Niveau 1** : élargir la fenêtre (V1 fossé 10 px → 18 px ; V2 → 16 px ; V3 banquette → 20 px) ou garder le terrain et changer la solution de référence (bâtisseuse seule : 9 sauvées, trois passages, relance possible sur 32 px).
+2. **Niveau 3** : quota 10/14 atteint sans marge par la solution connue, perdu pour ±1 pas → chercher une solution robuste, ou revoir quota / cadence.
+3. **Niveau 2** : mineuses et creuseuses en stock sont des pièges mortels sur un sol plein jusqu'en bas (12 mortes sur 12 mesurées avec une mineuse).
+4. **Bâtisseuse en fin de stock** : elle repart en sens inverse. Voulu ?
+5. **Marches peintes dans la roche** contre une paroi (6 cases, visuel seulement) : corriger `poserRect` ou non.
+6. **Palette** : fondu de fermeture de 110 ms pendant lequel elle avale encore le clic — le garder, le supprimer, ou la rendre traversante.
+7. **Perceuse** : nommer les constantes (9 dérivable = 10 − 1 ; 14 = réglage de portée) — utile à la lecture, sans effet.
+8. **Gel** : extraire `simulationTourne()` par principe (aucune incohérence mesurée ne l'impose).
+9. **M3** (plafond de la bâtisseuse) touche à la règle d'un métier : c'est la correction la plus discutable du lot, bien qu'elle répare une taupe coincée à vie sur deux niveaux réels. À relire en priorité.
+10. Focus : un clic sur la toile ne lui donne pas le focus clavier ; après un métier donné au clavier dans la palette, le focus retombe sur `body` (ce dernier point lu, non exécuté).
