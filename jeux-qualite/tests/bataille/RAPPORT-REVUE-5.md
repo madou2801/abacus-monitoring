@@ -90,3 +90,10 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   sans place mémorisée, aucun changement ni aucune connexion).
 - **Reste** : deux onglets du même navigateur partagent la place mémorisée : le second reprend la place et le premier
   affiche « Connexion perdue ». Le brouillon de placement non validé ne survit pas au rechargement.
+
+## Banc existant `en-ligne.js` — contrôle 1d instable (hors constats)
+
+- **Observé (exécuté)** : `ECHEC 1d le tir arrive sur la mer de l’adversaire : 2 marque`, une fois sur huit sur le code
+  d'origine `8f64860` aussi. Le banc comptait les éléments `.marque-touche` ; une touche en dessine deux (la croix).
+  Quand la flotte tirée au hasard couvre A1, le contrôle échouait.
+- **Changement (banc seulement)** : le contrôle compte `.marque-rate` et `.halo` (un halo par touche).

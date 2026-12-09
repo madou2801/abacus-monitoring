@@ -68,7 +68,9 @@ const B = 'http://127.0.0.1:' + (process.env.JEUX_ESSAI_PORT || 3860) + '/batail
   const vuTireur = await tireur.evaluate(() => { const e = window.__bataille.etat(); return { mien: e.tirs[e.trait === 1 ? 2 : 1][0], trait: e.trait }; });
   const vuCible = await cible.evaluate(() => {
     const e = window.__bataille.etat();
-    return { marques: document.querySelectorAll('#grilleMoi .marque-rate, #grilleMoi .marque-touche').length, trait: e.trait };
+    /* Une touche se dessine en deux traits (.marque-touche) autour d'un halo :
+       on compte le halo, sinon un coup au but en A1 valait « 2 marques ». */
+    return { marques: document.querySelectorAll('#grilleMoi .marque-rate, #grilleMoi .halo').length, trait: e.trait };
   });
   dire(vuCible.marques === 1, '1d le tir arrive sur la mer de l’adversaire : ' + vuCible.marques + ' marque');
   dire(vuTireur.trait === vuCible.trait, '1e les deux voient le même joueur au trait : ' + vuTireur.trait);
