@@ -33,8 +33,8 @@
     --panel:       #F0F2ED;
     --panel-edge:  #C6CCC3;
     --ink:         #1F2622;
-    --ink-soft:    #5C6660;
-    --ink-faint:   #8A948D;
+    --ink-soft:    #48514C;
+    --ink-faint:   #59635D;
 
     --wood-hi:     #E0BA88;
     --wood:        #CE9F63;
@@ -66,8 +66,8 @@
       --panel:       #212724;
       --panel-edge:  #333B37;
       --ink:         #E6EBE7;
-      --ink-soft:    #9BA79F;
-      --ink-faint:   #6E7A73;
+      --ink-soft:    #A8B3AC;
+      --ink-faint:   #8D9991;
 
       --wood-hi:     #C79A64;
       --wood:        #B0844B;
@@ -92,8 +92,8 @@
     --panel:       #212724;
     --panel-edge:  #333B37;
     --ink:         #E6EBE7;
-    --ink-soft:    #9BA79F;
-    --ink-faint:   #6E7A73;
+    --ink-soft:    #A8B3AC;
+    --ink-faint:   #8D9991;
 
     --wood-hi:     #C79A64;
     --wood:        #B0844B;
@@ -202,6 +202,7 @@
   }
   .field select:hover { border-color: var(--ink-faint); }
   .field select:focus-visible { outline: 2.5px solid var(--brass); outline-offset: 2px; }
+  .field select:disabled { opacity: .5; cursor: not-allowed; }
 
   .field::after {
     content: "";
@@ -281,6 +282,9 @@
   .toggle input:checked + .track { background: var(--jade); }
   .toggle input:checked + .track::after { transform: translateX(13px); }
   .toggle:has(input:checked) { color: var(--ink); }
+  /* La case est invisible : c'est sa piste qui porte le contour du focus. */
+  .toggle input:focus-visible + .track { outline: 2.5px solid var(--brass); outline-offset: 3px; }
+  .toggle:has(input:disabled) { opacity: .45; cursor: not-allowed; }
 
   /* ---------- Zone de jeu ---------- */
   .play {
@@ -1006,12 +1010,20 @@
   var mode = 'libre';
   var temps = {};                 /* meilleurs temps du contre-la-montre, même clef que les records */
   var finAnnoncee = false;        /* la fin de partie n'est traitée qu'une fois */
-  var defi = { joueurs: [], tour: 0, actif: false };
+  /* Phases du défi : 'aucune', 'reglage' (formulaire), 'attente' (on passe
+     l'appareil), 'jeu', 'transition' (résultat inscrit, panneau à venir),
+     'classement'. `actif` vaut pour attente, jeu et transition. */
+  var defi = { joueurs: [], tour: 0, actif: false, phase: 'aucune', minuteur: null };
   /* Vrai quand la manche s'est terminée sur le chronomètre : « Annuler »
      ne doit pas pouvoir la ramener à la vie. */
-  var finChrono = false;
+  /* Pourquoi la partie est finie : null, 'bloque', 'gagne' (déduits de la
+     position), 'temps' ou 'passe' (décidés ailleurs : ils tiennent même si
+     des sauts restent possibles). */
+  var finRaison = null;
 
   var elapsed = 0, tickId = null, running = false;
+  var ecouleMs = 0, departMs = 0;     /* le temps se mesure à l'horloge, pas au nombre de battements */
+  var compteArme = false;             /* un compte à rebours est lancé, en marche ou en pause */
   var deadline = 0, leftMs = 0, rafId = null, ticking = false;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -1195,7 +1207,7 @@
       var hit = document.createElementNS(SVGNS, 'circle');
       hit.setAttribute('class', 'hit');
       hit.setAttribute('cx', px(i)); hit.setAttribute('cy', py(i));
-      hit.setAttribute('r', 46);
+      hit.setAttribute('r', 50);          /* toute la case : deux zones voisines se touchent sans se recouvrir */
       hit.setAttribute('data-idx', i);
       hit.setAttribute('tabindex', i === focusIdx ? '0' : '-1');
       hit.setAttribute('role', 'button');
@@ -1215,28 +1227,21 @@
   }
 
   function reset() {
+    cancelDrag();
     board = VARIANTS[variant].build(diagonals);
     cells = board.state.slice();
     history = [];
     selected = null;
     finished = false;
     finAnnoncee = false;
-    finChrono = false;
+    finRaison = null;
     focusIdx = board.perfect >= 0 ? board.perfect : firstEmpty();
-    elapsed = 0;
     stopClock();
+    elapsed = 0; ecouleMs = 0;
     stopCountdown();
     buildPlate();
     renderStatic();
     resetPegs();
-    refresh();
-  }
-
-  /* Recalcule les coups quand l'option diagonales change, sans toucher à la position. */
-  function relink() {
-    var keep = cells.slice();
-    board = VARIANTS[variant].build(diagonals);
-    cells = keep;
     refresh();
   }
 
@@ -1281,7 +1286,11 @@
     /* Une manche perdue au chronomètre ne se rattrape pas : sans ce refus,
        « Annuler » remettait finished à false et rendait le plateau jouable
        après « Temps écoulé », ce qui annulait la limite de temps. */
-    if (finChrono) { announce('Le temps est écoulé : cette manche est terminée.'); return; }
+    if (finRaison === 'temps') { announce('Le temps est écoulé : cette manche est terminée.'); return; }
+    /* En défi, on n'annule que pendant son propre tour : une fois le résultat
+       inscrit, le plateau ne bouge plus. */
+    if (mode === 'defi' && defi.phase !== 'jeu') { announce('Ce tour est terminé.'); return; }
+    cancelDrag();
     var m = history.pop();
     cells[m.from] = 1; cells[m.over] = 1; cells[m.to] = 0;
 
@@ -1298,11 +1307,14 @@
 
     selected = null;
     finished = false;
+    finRaison = null;
     finAnnoncee = false;
     focusIdx = m.from;
     refresh();
-    /* Le compte à rebours attend le prochain saut : on peut annuler plusieurs coups sans courir. */
-    if (!finished) stopCountdown();
+    /* En partie libre, le compte à rebours attend le prochain saut : on peut
+       annuler plusieurs coups sans courir. Au contre-la-montre et en défi il
+       repart aussitôt, sans quoi « Annuler » suspendrait la contrainte à volonté. */
+    if (!finished) { if (mode === 'libre') stopCountdown(); else restartCountdown(); }
     announce('Coup annulé. ' + pegCount() + ' pions restants.');
   }
 
@@ -1402,10 +1414,18 @@
   }
 
   function checkEnd(pegs) {
-    if (anyMove()) { $('verdict').setAttribute('data-show', 'false'); finAnnoncee = false; return; }
+    /* Une fin décidée par le chronomètre ou par « Passer la main » ne dépend
+       pas de la position : elle tient, et son verdict reste affiché. */
+    if (finRaison === 'temps' || finRaison === 'passe') return;
+    if (anyMove()) {
+      finished = false; finRaison = null;
+      $('verdict').setAttribute('data-show', 'false'); finAnnoncee = false;
+      return;
+    }
 
-    finished = true; stopClock(); stopCountdown();
     var obj = objective();
+    finished = true; finRaison = pegs > obj ? 'bloque' : 'gagne';
+    stopClock(); stopCountdown();
 
     if (pegs > obj) {
       show('stuck', 'Bloqué à ' + pions(pegs),
@@ -1435,7 +1455,7 @@
   /* ---------------- Contre-la-montre et défi ---------------- */
 
   function surFinDePartie(pegs) {
-    if (mode === 'defi' && defi.actif) { finirTourDefi(pegs); return; }
+    if (mode === 'defi') { if (defi.phase === 'jeu') finirTourDefi(pegs); return; }
     if (mode === 'chrono' && pegs <= objective()) {
       var clef = recordKey();
       var avant = temps[clef];
@@ -1532,8 +1552,37 @@
     return bloc;
   }
 
+  function reglesFigees() { return mode === 'defi' && defi.phase !== 'aucune' && defi.phase !== 'reglage'; }
+
+  /* Pendant un défi, tous jouent le même plateau aux mêmes règles : les
+     commandes qui les changeraient sont neutralisées du premier tour au
+     classement. « Passer la main » ne vaut que pendant un tour en cours. */
+  function syncReglages() {
+    var fige = reglesFigees();
+    $('variantSel').disabled = fige;
+    $('paceSel').disabled = fige;
+    var t = $('diagToggle');
+    t.disabled = fige || isTri();
+    t.closest('.toggle').title = isTri() ? 'Le triangle a déjà ses six directions de saut.'
+      : fige ? 'Les règles sont figées pendant le défi.' : '';
+    $('passerBtn').hidden = mode !== 'defi';
+    $('passerBtn').disabled = defi.phase !== 'jeu';
+  }
+
+  function phaseDefi(p) {
+    defi.phase = p;
+    defi.actif = p === 'attente' || p === 'jeu' || p === 'transition';
+    syncReglages();
+  }
+
+  function annulerDefi() {
+    if (defi.minuteur) { window.clearTimeout(defi.minuteur); defi.minuteur = null; }
+    phaseDefi('aucune');
+  }
+
   function reglerDefi() {
-    defi.actif = false;
+    if (defi.minuteur) { window.clearTimeout(defi.minuteur); defi.minuteur = null; }
+    phaseDefi('reglage');
     ouvrirPanneau('Défi à plusieurs',
       'Chacun joue le même plateau à son tour, sur cet appareil. Le gagnant est celui à qui il reste le moins de pions ; à égalité, le plus rapide l’emporte.',
       formulaireDefi(),
@@ -1559,35 +1608,48 @@
     syncDiagToggle();
 
     defi.joueurs = noms.slice(0, nombre).map(function (nom) {
-      return { nom: nom, pions: null, temps: null };
+      return { nom: nom, pions: null, temps: null, ms: null };
     });
     defi.tour = 0;
     tourDefi();
   }
 
   function tourDefi() {
-    defi.actif = true;
+    phaseDefi('attente');
     var j = defi.joueurs[defi.tour];
     ouvrirPanneau('Au tour de ' + j.nom,
       'Passez l’appareil. Le chronomètre démarre au premier saut.',
       null,
-      'Commencer', function () { fermerPanneau(); reset(); });
+      'Commencer', function () {
+        if (mode !== 'defi' || defi.phase !== 'attente') return;
+        fermerPanneau(); reset(); phaseDefi('jeu');
+      });
   }
 
   function finirTourDefi(pegs) {
+    if (defi.phase !== 'jeu') return;
     var j = defi.joueurs[defi.tour];
     j.pions = pegs;
     j.temps = elapsed;
+    j.ms = Math.round(tempsMs());       /* le départage se fait à la milliseconde */
     announce(j.nom + ' termine à ' + pions(pegs) + ' en ' + mmss(elapsed) + '.');
     defi.tour++;
-    window.setTimeout(defi.tour < defi.joueurs.length ? tourDefi : classementDefi, 1100);
+    phaseDefi('transition');
+    /* Le panneau suivant arrive après un temps de lecture. L'identifiant est
+       gardé pour l'annuler si l'on quitte le défi entre-temps, et le rappel
+       revérifie qu'il est toujours attendu. */
+    defi.minuteur = window.setTimeout(function () {
+      defi.minuteur = null;
+      if (mode !== 'defi' || defi.phase !== 'transition') return;
+      if (defi.tour < defi.joueurs.length) tourDefi(); else classementDefi();
+    }, 1100);
   }
 
   function classementDefi() {
-    defi.actif = false;
+    phaseDefi('classement');
     var ordre = defi.joueurs.slice().sort(function (a, b) {
       if (a.pions !== b.pions) return a.pions - b.pions;
-      return a.temps - b.temps;
+      return a.ms - b.ms;
     });
 
     var liste = document.createElement('div');
@@ -1616,15 +1678,14 @@
       liste,
       'Rejouer', function () {
         defi.tour = 0;
-        defi.joueurs.forEach(function (j) { j.pions = null; j.temps = null; });
+        defi.joueurs.forEach(function (j) { j.pions = null; j.temps = null; j.ms = null; });
         tourDefi();
       },
       'Nouveau défi', reglerDefi);
   }
 
   function syncMode() {
-    $('passerBtn').hidden = mode !== 'defi';
-    if (mode !== 'defi') defi.actif = false;
+    if (mode !== 'defi') annulerDefi(); else syncReglages();
     peindreRecord(pegCount());
   }
 
@@ -1633,14 +1694,22 @@
 
   /* ---------------- Chronomètre total ---------------- */
 
+  function maintenant() {
+    return (window.performance && typeof window.performance.now === 'function') ? window.performance.now() : Date.now();
+  }
+  function tempsMs() { return ecouleMs + (running ? maintenant() - departMs : 0); }
+
   function startClock() {
     if (running || finished) return;
     running = true;
-    tickId = window.setInterval(function () { elapsed++; paintClock(); }, 1000);
+    departMs = maintenant();
+    tickId = window.setInterval(function () { elapsed = Math.floor(tempsMs() / 1000); paintClock(); }, 250);
   }
   function stopClock() {
+    if (running) ecouleMs = tempsMs();
     running = false;
     if (tickId) { window.clearInterval(tickId); tickId = null; }
+    elapsed = Math.floor(ecouleMs / 1000);
     paintClock();
   }
   function paintClock() {
@@ -1659,7 +1728,7 @@
   }
 
   function stopCountdown() {
-    ticking = false;
+    ticking = false; compteArme = false;
     if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
     var bar = $('pace');
     if (!limitMs()) { bar.hidden = true; return; }
@@ -1680,7 +1749,7 @@
   function runCountdown() {
     $('pace').hidden = false;
     $('paceLabel').textContent = 'Ce coup';
-    ticking = true;
+    ticking = true; compteArme = true;
     if (rafId) window.cancelAnimationFrame(rafId);
     var step = function () {
       if (!ticking) return;
@@ -1705,21 +1774,30 @@
     runCountdown();
   }
 
-  function timeUp() {
-    ticking = false;
-    finChrono = true;
-    if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
-    finished = true;
-    selected = null;
-    stopClock();
+  /* Le verdict du chronomètre, tel qu'il s'affiche à l'expiration et tel
+     qu'il est remis après un rechargement. */
+  function verdictTemps() {
+    $('pace').hidden = false;
     paintCountdown(0);
     $('paceLabel').textContent = 'Fini';
-    buzz([40, 60, 120]);
     markerLayer.textContent = '';
     pegEls.forEach(function (el) { el.classList.remove('selected'); });
     show('timeout', 'Temps écoulé',
-      'Le coup n’est pas parti dans les ' + PACES[pace].secs + ' secondes. ' +
-      'Annulez un coup pour reprendre la partie, ou recommencez.');
+      'Le coup n’est pas parti dans les ' + PACES[pace].secs + ' secondes. La manche est terminée' +
+      (mode === 'defi' ? '.' : ' : recommencez pour retenter.'));
+  }
+
+  function timeUp() {
+    ticking = false; compteArme = false;
+    if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
+    /* Un pion tenu au bout du doigt revient à sa place avant que la manche se fige. */
+    cancelDrag();
+    finished = true;
+    finRaison = 'temps';
+    selected = null;
+    stopClock();
+    buzz([40, 60, 120]);
+    verdictTemps();
     announce('Temps écoulé.');
     save();
     if (!finAnnoncee) { finAnnoncee = true; surFinDePartie(pegCount()); }
@@ -1749,6 +1827,20 @@
 
   var drag = null;
 
+  /* Abandonne le glisser en cours, d'où qu'il soit interrompu : temps écoulé,
+     nouvelle partie, annulation, capture perdue. Le pion retrouve son trou. */
+  function cancelDrag() {
+    if (!drag) return;
+    var d = drag; drag = null;
+    try { hitLayer.releasePointerCapture(d.id); } catch (err) {}
+    if (d.peg) {
+      d.peg.classList.remove('dragging');
+      if (board && cells[d.idx] === 1 && pegEls.get(d.idx) === d.peg) {
+        d.peg.style.transform = 'translate(' + px(d.idx) + 'px,' + py(d.idx) + 'px)';
+      }
+    }
+  }
+
   function toUser(evt) {
     var ctm = svg.getScreenCTM();
     if (!ctm) return { x: 0, y: 0 };
@@ -1761,6 +1853,9 @@
 
   hitLayer.addEventListener('pointerdown', function (e) {
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-idx') || finished) return;
+    /* Un seul geste à la fois : un second doigt n'écrase pas le premier. */
+    if (drag || e.isPrimary === false) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     var idx = +e.target.getAttribute('data-idx');
     e.preventDefault();
     drag = { idx: idx, id: e.pointerId, start: toUser(e), moved: false, peg: null, armed: false, dead: false };
@@ -1803,20 +1898,14 @@
       var dist = Math.hypot(p.x - px(m.to), p.y - py(m.to));
       if (dist < bestDist) { bestDist = dist; best = m; }
     });
-    if (best && bestDist < 70) play(best);
+    if (best && bestDist < 70 && !finished) play(best);
     else if (d.peg) d.peg.style.transform = 'translate(' + px(d.idx) + 'px,' + py(d.idx) + 'px)';
   }
 
   hitLayer.addEventListener('pointerup', endDrag);
-  hitLayer.addEventListener('pointercancel', function (e) {
-    if (!drag || e.pointerId !== drag.id) return;
-    var d = drag; drag = null;
-    try { hitLayer.releasePointerCapture(e.pointerId); } catch (err) {}
-    if (d.peg) {
-      d.peg.classList.remove('dragging');
-      d.peg.style.transform = 'translate(' + px(d.idx) + 'px,' + py(d.idx) + 'px)';
-    }
-  });
+  hitLayer.addEventListener('pointercancel', function (e) { if (drag && e.pointerId === drag.id) cancelDrag(); });
+  /* Après un relâchement normal, le glisser est déjà clos et ceci ne fait rien. */
+  hitLayer.addEventListener('lostpointercapture', function (e) { if (drag && e.pointerId === drag.id) cancelDrag(); });
 
   /* ---------------- Clavier ---------------- */
 
@@ -1870,7 +1959,11 @@
   });
 
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    if (!(e.ctrlKey || e.metaKey) || e.shiftKey || typeof e.key !== 'string' || e.key.toLowerCase() !== 'z') return;
+    /* dans un champ de saisie, Ctrl+Z appartient au champ */
+    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '') && e.target.type !== 'checkbox') return;
+    e.preventDefault();
+    if (!e.repeat) undo();
   });
 
   /* ---------------- Commandes ---------------- */
@@ -1892,14 +1985,7 @@
     refresh();
   });
 
-  function syncDiagToggle() {
-    var t = $('diagToggle');
-    t.disabled = isTri();
-    t.closest('.toggle').style.opacity = isTri() ? '.45' : '';
-    t.closest('.toggle').title = isTri()
-      ? 'Le triangle a déjà ses six directions de saut.'
-      : '';
-  }
+  function syncDiagToggle() { syncReglages(); }
 
   $('modeSel').addEventListener('change', function () {
     mode = this.value;
@@ -1910,14 +1996,18 @@
   });
 
   $('passerBtn').addEventListener('click', function () {
-    if (mode !== 'defi' || !defi.actif || finAnnoncee) return;
+    if (mode !== 'defi' || defi.phase !== 'jeu' || finAnnoncee) return;
+    cancelDrag();
     finished = true;
+    finRaison = 'passe';
+    selected = null;
     stopClock(); stopCountdown();
     finAnnoncee = true;
     finirTourDefi(pegCount());
   });
 
   $('variantSel').addEventListener('change', function () {
+    if (!Object.prototype.hasOwnProperty.call(VARIANTS, this.value) || reglesFigees()) { this.value = variant; return; }
     variant = this.value;
     /* Sans les diagonales, le petit plateau plafonne à quatre pions : on les active. */
     if (variant === 'petit' && !diagonals) {
@@ -1929,10 +2019,15 @@
     reset();
   });
 
+  /* Les règles d'une partie sont celles de son premier coup : les changer en
+     cours de route ouvre une nouvelle partie. Sans cela, un record gagné avec
+     les diagonales ou sans limite de temps se rangeait dans une autre catégorie. */
   $('paceSel').addEventListener('change', function () {
+    if (!PACES[this.value] || reglesFigees()) { this.value = pace; return; }
+    var entamee = started();
     pace = this.value;
-    restartCountdown();
-    refresh();
+    reset();
+    if (entamee) announce('Rythme changé : nouvelle partie.');
   });
 
   $('paletteSel').addEventListener('change', function () {
@@ -1963,9 +2058,11 @@
   });
 
   $('diagToggle').addEventListener('change', function () {
+    if (reglesFigees()) { this.checked = diagonals; return; }
+    var entamee = started();
     diagonals = this.checked;
-    selected = null;
-    relink();
+    reset();
+    if (entamee) announce('Règle changée : nouvelle partie.');
   });
 
   function syncSwatches() {
@@ -1987,39 +2084,97 @@
         mode: mode === 'defi' ? 'libre' : mode, temps: temps,
         diagonals: diagonals, cells: cells,
         history: history.map(function (m) { return [m.from, m.over, m.to]; }),
-        elapsed: elapsed, hints: hints, records: records
+        elapsed: elapsed, ecoule: Math.round(tempsMs()), hints: hints, records: records,
+        /* l'état du temps : sans lui, recharger la page effaçait une défaite
+           au chronomètre et offrait un temps de réflexion illimité */
+        finRaison: finRaison === 'temps' ? 'temps' : null,
+        resteMs: compteArme ? Math.round(ticking ? Math.max(0, deadline - Date.now()) : leftMs) : null
       }));
     } catch (e) {}
   }
 
+  function sienne(table, clef) { return typeof clef === 'string' && Object.prototype.hasOwnProperty.call(table, clef); }
+  function nombreEntre(v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max; }
+  function couleur(v, defaut) { return (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? v : defaut; }
+
+  /* Records et meilleurs temps : seules les catégories qui existent, avec un
+     nombre plausible. Tout le reste d'une sauvegarde venue d'ailleurs est jeté. */
+  function tableNette(src, max) {
+    var out = {};
+    if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+    for (var v in VARIANTS) {
+      if (!sienne(VARIANTS, v)) continue;
+      for (var k = 0; k < 2; k++) {
+        for (var r in PACES) {
+          if (!sienne(PACES, r)) continue;
+          var clef = v + '|' + (k ? 'diag' : 'ortho') + '|' + r;
+          if (sienne(src, clef) && nombreEntre(src[clef], max)) out[clef] = Math.floor(src[clef]);
+        }
+      }
+    }
+    return out;
+  }
+
+  var resteCharge = null;         /* temps restant pour le coup, lu dans la sauvegarde */
+
+  /* Renvoie 0 si rien n'est repris, 1 si seuls les réglages le sont, 2 si la
+     partie l'est aussi. La partie n'est reprise que si elle se REJOUE : on
+     repart du plateau initial, on vérifie chaque saut de l'historique, et la
+     position obtenue doit être celle qui est enregistrée. */
   function load() {
     var raw = null;
-    try { raw = window.localStorage.getItem(STORE); } catch (e) { return false; }
-    if (!raw) return false;
+    try { raw = window.localStorage.getItem(STORE); } catch (e) { return 0; }
+    if (!raw) return 0;
     var data;
-    try { data = JSON.parse(raw); } catch (e) { return false; }
-    if (!data || !VARIANTS[data.variant] || !Array.isArray(data.cells)) return false;
+    try { data = JSON.parse(raw); } catch (e) { return 0; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return 0;
 
-    records = (data.records && typeof data.records === 'object') ? data.records : {};
-    variant = data.variant;
-    pace = PACES[data.pace] ? data.pace : 'libre';
+    if (sienne(VARIANTS, data.variant)) variant = data.variant;
+    if (sienne(PACES, data.pace)) pace = data.pace;
     mode = (data.mode === 'chrono') ? 'chrono' : 'libre';
-    temps = (data.temps && typeof data.temps === 'object') ? data.temps : {};
-    palette = PALETTES[data.palette] !== undefined ? data.palette : 'hetre';
-    if (data.custom && data.custom.board) custom = data.custom;
-    diagonals = !!data.diagonals;
-    hints = !!data.hints;
-    elapsed = typeof data.elapsed === 'number' ? data.elapsed : 0;
+    if (sienne(PALETTES, data.palette) || data.palette === 'perso') palette = data.palette;
+    if (data.custom && typeof data.custom === 'object') {
+      custom = { board: couleur(data.custom.board, custom.board), peg: couleur(data.custom.peg, custom.peg), accent: couleur(data.custom.accent, custom.accent) };
+    }
+    diagonals = data.diagonals === true;
+    if (variant === 'petit') diagonals = true;
+    hints = data.hints === true;
+    records = tableNette(data.records, 99);
+    temps = tableNette(data.temps, 359999);
 
     board = VARIANTS[variant].build(diagonals);
-    if (data.cells.length !== board.cells.length) return false;
+    var n = board.cells.length;
+    if (!sienne(VARIANTS, data.variant) || !Array.isArray(data.cells) || data.cells.length !== n ||
+        !Array.isArray(data.history) || data.history.length >= n) return 1;
 
-    cells = data.cells.map(function (v) { return v ? 1 : 0; });
-    history = (data.history || []).map(function (m) { return { from: m[0], over: m[1], to: m[2] }; });
+    var pos = board.state.slice(), rejoue = [], k, j, m, connu;
+    for (k = 0; k < data.history.length; k++) {
+      m = data.history[k];
+      if (!Array.isArray(m) || m.length !== 3) return 1;
+      connu = false;
+      for (j = 0; j < board.moves.length; j++) {
+        if (board.moves[j][0] === m[0] && board.moves[j][1] === m[1] && board.moves[j][2] === m[2]) { connu = true; break; }
+      }
+      if (!connu || pos[m[0]] !== 1 || pos[m[1]] !== 1 || pos[m[2]] !== 0) return 1;
+      pos[m[0]] = 0; pos[m[1]] = 0; pos[m[2]] = 1;
+      rejoue.push({ from: m[0], over: m[1], to: m[2] });
+    }
+    for (k = 0; k < n; k++) if ((data.cells[k] ? 1 : 0) !== pos[k]) return 1;
+
+    cells = pos;
+    history = rejoue;
     selected = null;
     finished = false;
+    finRaison = null;
+    ecouleMs = nombreEntre(data.ecoule, 359999000) ? data.ecoule
+      : nombreEntre(data.elapsed, 359999) ? data.elapsed * 1000 : 0;
+    elapsed = Math.floor(ecouleMs / 1000);
+    if (limitMs() && history.length) {
+      if (data.finRaison === 'temps') { finished = true; finRaison = 'temps'; }
+      else if (nombreEntre(data.resteMs, limitMs())) resteCharge = data.resteMs;
+    }
     focusIdx = board.perfect >= 0 ? board.perfect : firstEmpty();
-    return true;
+    return 2;
   }
 
   /* ---------------- Démarrage ---------------- */
@@ -2033,32 +2188,89 @@
   $('diagToggle').checked = diagonals;
   $('hintBtn').setAttribute('aria-pressed', hints ? 'true' : 'false');
   syncSwatches();
-  syncDiagToggle();
+  syncReglages();
   applyPalette();
-  $('passerBtn').hidden = mode !== 'defi';
 
-  if (restored) {
+  if (restored === 2) {
     buildPlate();
     renderStatic();
     resetPegs();
     refresh();
+    paintClock();
+    if (finRaison === 'temps') {
+      verdictTemps();
+    } else if (limitMs() && started() && !finished) {
+      /* Le compte à rebours reprend où il en était ; faute de valeur
+         enregistrée, le coup dispose du délai entier. */
+      leftMs = resteCharge !== null ? resteCharge : limitMs();
+      if (leftMs <= 0) timeUp();
+      else if (document.hidden) { compteArme = true; }
+      else { deadline = Date.now() + leftMs; runCountdown(); startClock(); }
+    } else {
+      stopCountdown();
+    }
   } else {
     reset();
+    paintClock();
   }
-  paintClock();
-  stopCountdown();
 
   window.addEventListener('beforeunload', save);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
       pauseCountdown();
-      if (running) { window.clearInterval(tickId); tickId = null; running = false; }
+      stopClock();
       save();
     } else {
       resumeCountdown();
       if (started() && !finished) startClock();
     }
   });
+
+  /* ---------------- Crochet d'essai ---------------- */
+  /* Lecture de l'état et pose de positions, pour les bancs de jeux-qualite/tests. */
+  window.__solitaire = {
+    etat: function () {
+      return {
+        variant: variant, diagonals: diagonals, pace: pace, mode: mode,
+        cells: cells.slice(), coups: history.length, finished: finished,
+        finRaison: typeof finRaison === 'undefined' ? undefined : finRaison,
+        defi: { tour: defi.tour, actif: defi.actif, phase: defi.phase, joueurs: JSON.parse(JSON.stringify(defi.joueurs)) },
+        elapsed: elapsed, ticking: ticking, glisse: !!drag,
+        reste: ticking ? Math.max(0, deadline - Date.now()) : null,
+        records: JSON.parse(JSON.stringify(records)), temps: JSON.parse(JSON.stringify(temps)),
+        objectif: objective()
+      };
+    },
+    plateau: function () {
+      return {
+        cells: board.cells.map(function (c) { return { r: c.r, c: c.c, x: c.x, y: c.y }; }),
+        moves: board.moves.map(function (m) { return m.slice(); }),
+        state: board.state.slice(), perfect: board.perfect
+      };
+    },
+    coupsPossibles: function () {
+      var out = [];
+      for (var i = 0; i < cells.length; i++) movesFrom(i).forEach(function (m) { out.push([m.from, m.over, m.to]); });
+      return out;
+    },
+    coup: function (from, to) {
+      var m = movesFrom(from).filter(function (x) { return x.to === to; })[0];
+      if (!m) return false;
+      var n = history.length;
+      play(m);
+      return history.length === n + 1;
+    },
+    /* Pose une position arbitraire. `entamee` la fait compter comme une partie
+       commencée ; l'historique est alors factice et ne doit pas être annulé. */
+    poser: function (position, entamee) {
+      cells = position.slice();
+      history = entamee ? [{ from: -1, over: -1, to: -1 }] : [];
+      selected = null; finished = false; finAnnoncee = false;
+      if (typeof finRaison !== 'undefined') finRaison = null;
+      resetPegs();
+      refresh();
+    }
+  };
 })();
 </script>
 <!--ARTIFACT-END-->
