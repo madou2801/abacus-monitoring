@@ -15,7 +15,7 @@ echo "=== Déploiement du site de jeux sur $VPS ==="
 # 1. Dossier distant
 ssh "$VPS" "mkdir -p $DISTANT"
 
-# 2. Copie du serveur et des quatre dossiers servis
+# 2. Copie du serveur et des dossiers servis
 scp jeux-serveur/serveur.js "$VPS:$DISTANT/"
 for dossier in site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames; do
   ssh "$VPS" "mkdir -p $DISTANT/$dossier"
@@ -26,17 +26,28 @@ done
 #    « pm2 start » échoue si le service tourne déjà, et set -e arrêterait tout :
 #    on redémarre si « jeux » existe, on démarre sinon. Le script est ainsi
 #    rejouable autant de fois qu'on veut.
-ssh "$VPS" "cd $DISTANT && JEUX_PORT=$PORT JEUX_RACINE=$DISTANT \
-  pm2 describe jeux > /dev/null 2>&1 \
-    && pm2 restart jeux --update-env \
-    || pm2 start serveur.js --name jeux --update-env --exp-backoff-restart-delay=200; \
+#    Les variables sont exportées : écrites en préfixe, elles ne valaient que
+#    pour « pm2 describe », et le serveur démarrait sans son dossier — tout le
+#    site répondait 404 pendant que /sante répondait 200.
+ssh "$VPS" "cd $DISTANT && export JEUX_PORT=$PORT JEUX_RACINE=$DISTANT && \
+  ( pm2 describe jeux > /dev/null 2>&1 \
+      && pm2 restart jeux --update-env \
+      || pm2 start serveur.js --name jeux --update-env --exp-backoff-restart-delay=200 ) && \
   pm2 save"
 
-# 4. Vérification
+# 4. Vérification : le serveur répond, ET il sert le site. /sante seul ne
+#    prouve rien, il répond même quand aucune page n'est trouvée.
 echo ""
 echo "--- /sante ---"
-ssh "$VPS" "curl -s http://127.0.0.1:$PORT/sante" || true
+ssh "$VPS" "sleep 1; curl -s http://127.0.0.1:$PORT/sante" || true
 echo ""
+if ssh "$VPS" "curl -sf -o /dev/null http://127.0.0.1:$PORT/site/"; then
+  echo "--- page d'accueil servie ---"
+else
+  echo "ÉCHEC : le serveur tourne mais ne sert pas la page d'accueil (/site/)." >&2
+  echo "Voir « pm2 logs jeux » : la ligne « Dossier servi » doit valoir $DISTANT." >&2
+  exit 1
+fi
 
 cat <<MANUEL
 
