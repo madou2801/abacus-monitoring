@@ -59,3 +59,18 @@ Quand un banc échoue, soupçonner le banc avant le jeu.
 Les pages exposent un crochet d'essai (`window.__solitaire`, `__dames`,
 `__awale`, `__mots`, `__memory`, `__taquin`, `__bataille`, `__taupes`) pour lire
 l'état et poser une position ; il ne sert qu'aux bancs.
+
+## Préparer une revue externe
+
+`BRIEF-REVUE-5.md` est le brief à remettre aux relecteurs. Pour ne pas avoir à
+copier le code à la main, un script assemble un paquet par conversation — le
+brief suivi des fichiers à relire ensemble :
+
+```
+node jeux-qualite/paquets-revue.js <dossier de sortie>
+```
+
+Il produit douze fichiers `revue-NN-<nom>.md` (60 à 120 Ko chacun). Un paquet
+par conversation neuve, en pièce jointe ou collé tel quel. Ce sont des copies :
+on ne les range pas dans le dépôt, on les refait après chaque changement.
+
