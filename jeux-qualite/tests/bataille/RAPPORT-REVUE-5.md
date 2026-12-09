@@ -152,3 +152,12 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
     « Joueur 2 ».
 - **Après** : L5a à L5l passent. **Lu seulement, non exécuté** : l'absence du bouton en `file:` (aucun salon ne peut
   y exister) et le repli `execCommand`.
+
+## L6 — champ du code sur clavier mobile
+
+- **Avant (exécuté)** : `ECHEC L6a attributs du champ du code : {"autocapitalize":null,"autocorrect":null,
+  "spellcheck":null,"enterkeyhint":null}`.
+- **Changement** : `autocapitalize="characters"`, `autocorrect="off"`, `spellcheck="false"`, `enterkeyhint="go"` sur
+  `#champCode`.
+- **Après** : L6a à L6c passent (L6b : Entrée dans le champ envoie toujours `rejoindre`, code en majuscules).
+  L'effet sur un vrai clavier de téléphone n'est pas vérifiable ici : seuls les attributs le sont.

@@ -1928,6 +1928,12 @@
     champ.maxLength = 4;
     champ.placeholder = 'CODE';
     champ.autocomplete = 'off';
+    /* Clavier mobile : majuscules d'office, ni correction ni soulignement, et
+       une touche « Aller » qui vaut « Rejoindre ». */
+    champ.setAttribute('autocapitalize', 'characters');
+    champ.setAttribute('autocorrect', 'off');
+    champ.setAttribute('spellcheck', 'false');
+    champ.setAttribute('enterkeyhint', 'go');
     champ.setAttribute('aria-label', 'Code du salon');
 
     var rejoindre = document.createElement('button');
