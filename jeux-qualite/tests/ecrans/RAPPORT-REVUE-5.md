@@ -83,3 +83,13 @@ large, les trois commandes perdent leur icône (sinon « Zéro » sortait de l'�
 La colonne de droite reste plus haute que l'écran sur les plus petits téléphones (443 px de page à 740 × 360) : la
 page défile de 83 px et le damier, en `position: sticky`, reste entier à l'écran.
 Banc : `mise-en-page.js dames e2`, 5 écrans × 2 modes, vert avec Archivo et en repli.
+
+### mots — reproduit, corrigé
+
+Avant : bas de la grille à 378,5 px à 740 × 360 ; à 844 × 390 elle tenait mais ne faisait que 232 px. Après : 344 px
+de côté, bas à 352 px. La grille est en `position: sticky`. Le sous-titre (thème, taille, nombre de mots : tout est
+déjà à droite) n'est plus affiché, et les deux listes sont resserrées pour tenir sur une rangée : à 740 × 360 la liste
+des seize mots d'une grille 12 × 12 est entièrement visible à côté de la grille, sans défiler.
+Le banc a été corrigé au passage : il comptait comme « dépassant à droite » un texte placé dans une boîte d'un pixel
+qui le rogne (le sous-titre masqué) ; il ignore maintenant tout élément dont un ancêtre est une telle boîte.
+Banc : `mise-en-page.js mots e2`, 5 écrans × 18 configurations (3 tailles × 6 thèmes), vert avec Archivo et en repli.

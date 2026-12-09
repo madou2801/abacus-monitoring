@@ -124,13 +124,21 @@ const mesurer = (page, jeu) => page.evaluate(({ sel, cartes }) => {
     const s = getComputedStyle(e);
     return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity) > 0;
   };
+  /* masqué aux yeux exprès : dans une boîte d'un pixel qui rogne son contenu
+     (.sr, ou le titre du téléphone couché) */
+  const masque = (e) => {
+    for (let n = e; n && n !== document.body; n = n.parentElement) {
+      if (n.clientWidth <= 2 && n.clientHeight <= 2 && getComputedStyle(n).overflow === 'hidden') return true;
+    }
+    return false;
+  };
   const nomDe = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '');
   /* l'élément HTML visible qui va le plus loin à droite (le SVG et ses enfants
      sont comptés par leur conteneur ; les textes cachés aux yeux sont ignorés) */
   let droite = 0, coupable = '';
   [].forEach.call(document.querySelectorAll('body *'), (e) => {
     if (e.namespaceURI !== 'http://www.w3.org/1999/xhtml' && e.tagName.toLowerCase() !== 'svg') return;
-    if (e.closest('.sr') || !visible(e)) return;
+    if (!visible(e) || masque(e)) return;
     const b = e.getBoundingClientRect();
     if (b.right > droite + 0.5) { droite = b.right; coupable = nomDe(e); }
   });
@@ -152,8 +160,7 @@ const mesurer = (page, jeu) => page.evaluate(({ sel, cartes }) => {
   /* les textes rognés par leur boîte (une cellule trop étroite cache la fin du mot) */
   const rognes = [];
   [].forEach.call(document.querySelectorAll('button, select, dt, dd, h1, h2, summary, label'), (e) => {
-    if (!visible(e) || e.closest('.sr') || !e.clientWidth) return;
-    if (e.clientWidth <= 2 && e.clientHeight <= 2) return;      /* masqué aux yeux exprès (titre du téléphone couché) */
+    if (!visible(e) || !e.clientWidth || masque(e)) return;
     if (e.scrollWidth > e.clientWidth + 1) rognes.push(nomDe(e) + ' (' + e.scrollWidth + ' > ' + e.clientWidth + ')');
   });
   let basCartes = null, nbCartes = 0;
