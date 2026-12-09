@@ -558,13 +558,22 @@
 
   /* Partie à distance : le serveur tient la vérité, le client ne fait qu'afficher. */
   var ws = null;
-  var enAttente = [];           /* commandes en attente de l'ouverture du socket */
+  /* Une connexion ne porte qu'UNE intention : la demande d'entree (creer,
+     rejoindre ou reprendre) a envoyer a l'ouverture. La derniere demande
+     remplace la precedente ; elle disparait avec la connexion. */
+  var intention = null;
+  var demandeEnCours = false;   /* une demande d'entree attend la reponse du serveur */
+  var dansSalon = false;        /* le serveur a confirme notre place sur CETTE connexion */
+  var dejaJoint = false;        /* une connexion a deja abouti depuis cette page */
+  var gardeOuverture = null;    /* minuterie du delai maximal d'ouverture */
+  var DELAI_OUVERTURE = 10000;
+  var mancheSalon = 0;          /* numero de manche du dernier etat recu */
+  var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
   var JEU = 'morpion';         /* les codes de salon sont communs a tous les jeux */
   var salon = null;          /* { code, place, jeton } */
   var nomsLigne = { 1: 'Croix', 2: 'Rond' };
   var presents = { 1: false, 2: false };
   var CLE_SALON = 'morpion.salon';
-  var fermetureVoulue = false;   /* distingue un départ choisi d'une vraie coupure */
   /* Chaque manche porte un numéro : une réponse différée née de la manche
      précédente s'abandonne au lieu de marquer sur la grille suivante. */
   var generation = 0;
@@ -675,9 +684,19 @@
 
   var WIN = 1000000;
 
+  /* Budget de temps du niveau fort en 11 x 11 (voir chooseMove). « echeance »
+     vaut 0 quand aucune passe interruptible n'est en cours. */
+  var reglages = { budget: 250 };
+  var echeance = 0, interrompue = false, noeuds = 0;
+  /* Derniere recherche menee (profondeur achevee, duree) : lue par les bancs. */
+  var derniereRecherche = null;
+
   function negamax(depth, alpha, beta, me, list) {
     var moves = list || candidates();
     if (!moves.length) return 0;
+    /* L'heure n'est lue qu'un noeud sur seize : un noeud coute bien plus qu'une
+       lecture d'horloge, et le depassement reste de l'ordre de la milliseconde. */
+    if (echeance && (++noeuds & 15) === 0 && Date.now() > echeance) { interrompue = true; return 0; }
 
     for (var i = 0; i < moves.length; i++) {
       cells[moves[i]] = me;
@@ -704,11 +723,57 @@
       cells[moves[j]] = me;
       var v2 = -negamax(depth - 1, -beta, -alpha, 3 - me, null);
       cells[moves[j]] = 0;
+      if (interrompue) return 0;      /* passe abandonnee : sa note ne sert plus */
       if (v2 > best) best = v2;
       if (best > alpha) alpha = best;
       if (alpha >= beta) break;
     }
     return best;
+  }
+
+  /* Une passe a la racine, a profondeur donnee. Chaque case est cherchee avec un
+     plancher place juste SOUS la meilleure note connue : une note au-dessus du
+     plancher est exacte, une note au-dessous n'est qu'une borne (« exacte »
+     faux) et ne peut pas etre a egalite avec la meilleure. Le tirage final ne
+     porte donc que sur des egalites etablies, comme avec la fenetre pleine,
+     mais sans chercher a fond les cases deja battues. Rend null si le budget
+     de temps a interrompu la passe. */
+  function passe(me, moves, depth) {
+    var notes = [], alpha = -Infinity;
+    for (var i = 0; i < moves.length; i++) {
+      var plancher = alpha - 1;
+      cells[moves[i]] = me;
+      var v = -negamax(depth - 1, -Infinity, -plancher, 3 - me, null);
+      cells[moves[i]] = 0;
+      if (interrompue) return null;
+      notes.push({ i: moves[i], v: v, exacte: v > plancher });
+      if (v > alpha) alpha = v;
+    }
+    return notes;
+  }
+
+  /* Niveau fort en 11 x 11 : approfondissement iteratif sous budget de temps.
+     Les passes 1, 2, 3 se suivent, chacune ordonnant les cases pour la
+     suivante ; seule une passe ACHEVEE compte. La passe 1 va toujours a son
+     terme : il y a donc toujours un coup. Le budget borne le pire cas ; il ne
+     libere pas le fil principal, qui reste occupe pendant tout le calcul. */
+  function chercherSousBudget(me, moves, depth) {
+    var debut = Date.now();
+    echeance = 0; interrompue = false; noeuds = 0;
+    var notes = passe(me, moves, 1), faite = 1;
+    echeance = reglages.budget ? debut + reglages.budget : 0;
+    for (var d = 2; d <= depth; d++) {
+      var ordre = notes.slice().sort(function (a, b) { return b.v - a.v; }).map(function (n) { return n.i; });
+      var suite = passe(me, ordre, d);
+      if (!suite) break;
+      notes = suite; faite = d;
+    }
+    echeance = 0; interrompue = false;
+    derniereRecherche = { profondeur: faite, visee: depth, ms: Date.now() - debut };
+    var top = -Infinity, best = [], k;
+    for (k = 0; k < notes.length; k++) if (notes[k].exacte && notes[k].v > top) top = notes[k].v;
+    for (k = 0; k < notes.length; k++) if (notes[k].exacte && notes[k].v === top) best.push(notes[k].i);
+    return best[(Math.random() * best.length) | 0];
   }
 
   function chooseMove(me) {
@@ -732,6 +797,8 @@
     var depth = N <= 5
       ? (level === 'fort' ? 9 : 3)
       : (level === 'fort' ? 3 : 1);
+
+    if (N > 5 && depth > 1) return chercherSousBudget(me, moves, depth);
 
     var best = [], bestV = -Infinity;
     for (i = 0; i < moves.length; i++) {
@@ -965,7 +1032,7 @@
     if (winner || busy || cells[idx]) return;
     if (mode === 'ligne') {
       if (!salon || turn !== salon.place) return;
-      envoyer({ type: 'coup', coup: idx });
+      envoyer(avecManche({ type: 'coup', coup: idx }));
       return;
     }
     /* Le coup etait enregistre, puis arbitre seulement a la fin de l'animation,
@@ -1092,6 +1159,10 @@
   function restartCountdown() {
     if (mode === 'ligne') { stopCountdown(); return; }
     if (!limitMs() || winner || !isHuman(turn)) { stopCountdown(); return; }
+    /* Page cachee (on a change d'onglet pendant l'animation du coup, ou pendant
+       que la machine jouait) : le compte a rebours partait quand meme, et le
+       joueur retrouvait sa manche perdue au temps. Il attend son retour. */
+    if (document.hidden) { stopCountdown(); leftMs = limitMs(); suspendu = true; return; }
     leftMs = limitMs();
     deadline = Date.now() + leftMs;
     runCountdown();
@@ -1152,6 +1223,14 @@
     if (ws && ws.readyState === 1) ws.send(JSON.stringify(objet));
   }
 
+  /* Le serveur numerote les manches. En renvoyant ce numero avec un coup ou une
+     demande de revanche, un message parti pour la manche precedente est refuse
+     (code PERIME) au lieu d'agir sur la suivante. */
+  function avecManche(objet) {
+    if (mancheSalon) objet.manche = mancheSalon;
+    return objet;
+  }
+
   function adresseWs() {
     return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   }
@@ -1170,72 +1249,127 @@
     } catch (e) { return null; }
   }
 
-  /* Chaque connexion garde son identite : les rappels d'une ancienne socket
-     pouvaient remettre « ws » a null alors qu'une nouvelle etait deja ouverte,
-     et le jeu perdait sa reference sans que la connexion soit fermee. Et on
-     n'appelle plus la suite tant que la socket est en etat CONNECTING : les
-     commandes envoyees alors etaient perdues en silence. */
-  function connecter(apresOuverture) {
-    if (ws && ws.readyState === 1) { apresOuverture(); return; }
-    if (ws && ws.readyState === 0) { enAttente.push(apresOuverture); return; }
+  function annulerGarde() {
+    if (gardeOuverture) { window.clearTimeout(gardeOuverture); gardeOuverture = null; }
+  }
 
+  /* Fermeture choisie. La socket est detachee AVANT d'etre fermee : aucun de
+     ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
+     drapeau global « fermetureVoulue » survivait a la socket qu'il visait et
+     faisait taire la coupure, bien reelle, de la connexion suivante. */
+  function fermerConnexion() {
+    var s = ws;
+    ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+    annulerGarde();
+    if (s) {
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+  }
+
+  function ouvrirConnexion() {
+    if (ws) return;
     var socket;
     try { socket = new WebSocket(adresseWs()); }
-    catch (e) { panneauHorsPortee(); return; }
+    catch (e) { intention = null; panneauInjoignable(); return; }
     ws = socket;
-    enAttente = [apresOuverture];
     var ouvert = false;
+
+    /* Une socket qui ne s'ouvre jamais laissait le joueur devant un plateau
+       fige, sans un mot : passe ce delai, on y renonce et on le dit. */
+    annulerGarde();
+    gardeOuverture = window.setTimeout(function () {
+      gardeOuverture = null;
+      if (ws !== socket || ouvert) return;
+      fermerConnexion();
+      if (mode === 'ligne') panneauInjoignable();
+    }, DELAI_OUVERTURE);
 
     socket.onopen = function () {
       if (ws !== socket) return;
-      ouvert = true;
-      var files = enAttente; enAttente = [];
-      for (var i = 0; i < files.length; i++) files[i]();
+      ouvert = true; dejaJoint = true;
+      annulerGarde();
+      var demande = intention; intention = null;
+      if (demande) { demandeEnCours = true; socket.send(JSON.stringify(demande)); }
     };
     socket.onmessage = function (ev) {
-      if (ws !== socket) return;
+      if (ws !== socket || mode !== 'ligne') return;
       var m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       recevoir(m);
     };
-    socket.onerror = function () {
+    socket.onclose = function (ev) {
       if (ws !== socket) return;
-      if (!ouvert) panneauHorsPortee();
-    };
-    socket.onclose = function () {
-      if (ws !== socket) return;
-      ws = null;
-      enAttente = [];
-      if (fermetureVoulue) { fermetureVoulue = false; return; }
+      var etait = dansSalon, attendait = demandeEnCours || !!intention;
+      ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+      annulerGarde();
       if (mode !== 'ligne') return;
-      if (!ouvert) { panneauHorsPortee(); return; }
-      ouvrirPanneau('Connexion perdue',
-        'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
-        null, 'Reprendre', function () { connecter(function () { reprendreOuCreer(); }); });
+      if (!ouvert) { panneauInjoignable(); return; }
+      var code = ev && ev.code;
+      /* 1008 : le serveur a coupe apres trop de codes refuses. On le dit, et on
+         ne rouvre rien de soi-meme : la prochaine connexion sera un geste du joueur. */
+      if (code === 1008) {
+        salon = null;
+        accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
+        return;
+      }
+      if (etait || (attendait && salon)) {
+        ouvrirPanneau('Connexion perdue',
+          code === 1012
+            ? 'Le serveur redémarre. Patientez quelques secondes, puis reprenez : si la partie n’a pas survécu au redémarrage, vous reviendrez à l’accueil du jeu à distance.'
+            : 'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+          null, 'Reprendre', reprendre);
+        return;
+      }
+      /* Sur l'accueil, sans salon : rien n'est perdu. Une demande restee sans
+         reponse est signalee ; sinon la prochaine demande rouvrira une connexion. */
+      if (attendait) accueilLigne('La connexion a été coupée avant la réponse du serveur. Réessayez.');
     };
   }
 
+  /* Demande d'entree dans un salon : envoyee tout de suite si la connexion est
+     ouverte, sinon gardee comme intention unique de la connexion a venir. Des
+     clics repetes ne creent donc ni file ni salons en serie. */
+  function demander(objet) {
+    if (mode !== 'ligne') return;
+    if (ws && ws.readyState === 1) {
+      if (dansSalon || demandeEnCours) return;
+      demandeEnCours = true;
+      ws.send(JSON.stringify(objet));
+      return;
+    }
+    if (ws && ws.readyState > 1) fermerConnexion();
+    intention = objet;
+    if (!ws) ouvrirConnexion();
+    if ($('panneau').hidden === false) {
+      $('panTexte').textContent = 'Connexion au serveur…';
+      $('panTexte').hidden = false;
+    }
+  }
 
-  function panneauHorsPortee() {
-    ws = null;
+  function panneauInjoignable() {
+    var retour = function () { revenirAuLocal('duo', false, false); };
+    if (dejaJoint) {
+      ouvrirPanneau('Le serveur de jeu ne répond pas',
+        'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
+        (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
+        null, 'Réessayer', reprendre, 'Revenir au jeu à deux', retour);
+      return;
+    }
     ouvrirPanneau('Le jeu à distance n’est pas disponible ici',
       'Cette page doit être servie par le serveur de jeu pour qu’une partie à distance soit possible. ' +
       'Depuis un lien partagé, la page est enfermée dans un bac à sable qui bloque toute connexion sortante. ' +
       'Le jeu à deux sur le même écran et contre la machine fonctionnent normalement.',
       null,
-      'Revenir au jeu à deux', function () {
-        mode = 'duo';
-        $('modeSel').value = 'duo';
-        salon = null;
-        memoriserSalon();
-        syncLigne();              /* sinon la grille restait verrouillee */
-        fermerPanneau();
-        newRound();
-      });
+      'Revenir au jeu à deux', retour);
   }
 
   function recevoir(m) {
     if (m.type === 'erreur') {
+      demandeEnCours = false;
+      /* Message parti pour une manche deja close : l'etat recu fait foi, il n'y
+         a rien a signaler au joueur. */
+      if (m.code === 'PERIME') return;
       announce(m.message);
       /* On lisait la nature de l'erreur dans la phrase francaise du serveur :
          une place memorisee devenue invalide n'etait alors jamais effacee et
@@ -1243,16 +1377,20 @@
       var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
       if (perdu) {
-        salon = null;
+        salon = null; dansSalon = false;
         memoriserSalon();
         accueilLigne(m.message);
         return;
       }
-      if (m.code === 'SALON_COMPLET' && !salon) accueilLigne(m.message);
+      /* Hors salon, tout refus doit se LIRE : la zone d'annonce ne se voit pas.
+         (Trop de tentatives, trop de salons, serveur plein, salon complet…)
+         La place memorisee, elle, n'est pas oubliee pour autant. */
+      if (!dansSalon) { salon = null; accueilLigne(m.message); }
       return;
     }
     if (m.type === 'salon') {
       salon = { code: m.code, place: m.place, jeton: m.jeton };
+      dansSalon = true; demandeEnCours = false;
       memoriserSalon();
       return;
     }
@@ -1269,6 +1407,7 @@
       return;
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    if (typeof m.manche === 'number') mancheSalon = m.manche;
 
     m.joueurs.forEach(function (j) {
       nomsLigne[j.place] = j.nom || (j.place === 1 ? 'Croix' : 'Rond');
@@ -1371,7 +1510,7 @@
     rejoindre.onclick = function () {
       var code = (champ.value || '').trim().toUpperCase();
       if (code.length !== 4) { announce('Un code de salon compte quatre lettres.'); champ.focus(); return; }
-      connecter(function () { envoyer({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() }); });
+      demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
     };
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
 
@@ -1382,27 +1521,24 @@
       message || 'Créez un salon et donnez son code à votre adversaire, ou entrez le code qu’on vous a donné.',
       bloc,
       'Créer un salon', function () {
-        connecter(function () {
-          envoyer({ type: 'creer', jeu: 'morpion', options: { grille: boardKey }, nom: monNom() });
-        });
+        demander({ type: 'creer', jeu: JEU, options: { grille: local ? local.boardKey : boardKey }, nom: monNom() });
       },
-      'Revenir au jeu à deux', function () {
-        mode = 'duo'; $('modeSel').value = 'duo'; salon = null; memoriserSalon();
-        fermerPanneau(); newRound();
-      });
+      'Revenir au jeu à deux', function () { revenirAuLocal('duo', true, false); });
   }
 
   function monNom() {
     try { return window.localStorage.getItem('morpion.nom') || ''; } catch (e) { return ''; }
   }
 
-  function reprendreOuCreer() {
+  function reprendre() {
     var garde = salon || salonMemorise();
     if (garde && garde.code && garde.jeton) {
       salon = garde;
-      envoyer({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
+      demander({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
     } else {
+      salon = null;
       accueilLigne();
+      if (!ws) ouvrirConnexion();
     }
   }
 
@@ -1410,7 +1546,7 @@
     envoyer({ type: 'quitter' });
     salon = null;
     memoriserSalon();
-    if (ws) { fermetureVoulue = true; try { ws.close(); } catch (e) {} ws = null; }
+    fermerConnexion();
     accueilLigne();
   }
 
@@ -1424,17 +1560,48 @@
     winner = 0; winCells = [];
     annulerGeste();
     strikeLayer.textContent = '';
-    salon = null;
+    /* Le salon imposera sa grille et son score : ceux du jeu local sont mis
+       de cote, pour revenir tels quels a la sortie. */
+    local = { boardKey: boardKey, score: { 1: score[1], 2: score[2], d: score.d }, ouvreur: ouvreurSuivant };
+    salon = null; mancheSalon = 0;
     stopCountdown();
     hideVerdict();
-    connecter(function () { reprendreOuCreer(); });
+    var garde = salonMemorise();
+    if (garde && garde.code && garde.jeton) {
+      ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+        'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+      reprendre();
+    } else {
+      accueilLigne();
+      ouvrirConnexion();
+    }
   }
 
-  function sortirDeLigne() {
-    if (ws) { fermetureVoulue = true; try { ws.close(); } catch (e) {} ws = null; }
-    salon = null;
-    memoriserSalon();
+  /* Sortie du jeu a distance, par quelque chemin que ce soit : la connexion est
+     fermee (son intention avec elle), et les reglages locaux reviennent. Le
+     score et la grille du salon ne doivent pas fuir dans la partie locale ni
+     dans sa sauvegarde.
+       oublier : la place memorisee dans le salon est abandonnee ;
+       aZero   : changement de mode par le selecteur, qui remet le score a zero
+                 comme tout changement de mode ; sinon le score local revient. */
+  function revenirAuLocal(versMode, oublier, aZero) {
+    fermerConnexion();
+    salon = null; mancheSalon = 0;
+    if (oublier) memoriserSalon();
+    mode = versMode;
+    $('modeSel').value = mode;
+    $('levelField').hidden = mode !== 'ia';
+    if (local) {
+      boardKey = local.boardKey;
+      $('boardSel').value = boardKey;
+      score = local.score;
+      ouvreurSuivant = local.ouvreur;
+      local = null;
+    }
+    if (aZero) { score = { 1: 0, 2: 0, d: 0 }; ouvreurSuivant = 1; }
+    syncLigne();
     fermerPanneau();
+    newRound();
   }
 
   /* ---------------- Entrées ---------------- */
@@ -1579,24 +1746,24 @@
   $('undoBtn').addEventListener('click', undo);
 
   $('newBtn').addEventListener('click', function () {
-    if (mode === 'ligne') { envoyer({ type: 'nouvelle' }); return; }
+    if (mode === 'ligne') { envoyer(avecManche({ type: 'nouvelle' })); return; }
     newRound();
     announce('Nouvelle manche.');
   });
 
   $('resetBtn').addEventListener('click', function () {
     if (mode === 'ligne') { quitterSalon(); return; }
-    score = { 1: 0, 2: 0, d: 0 }; opener = 1; ouvreurSuivant = 1; newRound(); announce('Score remis à zéro.');
+    score = { 1: 0, 2: 0, d: 0 }; ouvreurSuivant = 1; newRound(); announce('Score remis à zéro.');
   });
 
   $('modeSel').addEventListener('change', function () {
     var avant = mode;
+    if (avant === 'ligne' && this.value !== 'ligne') { revenirAuLocal(this.value, true, true); return; }
     mode = this.value;
     $('levelField').hidden = mode !== 'ia';
     syncLigne();
-    if (avant === 'ligne' && mode !== 'ligne') sortirDeLigne();
     if (mode === 'ligne') { entrerEnLigne(); return; }
-    score = { 1: 0, 2: 0, d: 0 }; opener = 1; ouvreurSuivant = 1; newRound();
+    score = { 1: 0, 2: 0, d: 0 }; ouvreurSuivant = 1; newRound();
   });
 
   /* En ligne, l'annulation et le chrono n'ont pas de sens : le serveur arbitre. */
@@ -1635,7 +1802,11 @@
     try {
       window.localStorage.setItem(STORE, JSON.stringify({
         boardKey: boardKey, mode: mode === 'ligne' ? 'duo' : mode, level: level,
-        pace: pace, score: score, opener: opener
+        /* L'ouvreur enregistre est celui de la PROCHAINE manche : apres une
+           manche gagnee, un rechargement rouvrait avec le meme ouvreur,
+           contre ce que le verdict venait d'annoncer. En cours de manche,
+           les deux sont egaux. */
+        pace: pace, score: score, opener: ouvreurSuivant
       }));
     } catch (e) {}
   }
