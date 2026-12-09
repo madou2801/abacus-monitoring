@@ -582,6 +582,13 @@
      revient, trois essais espacés, puis le panneau habituel. */
   var DELAIS_RELANCE = [1000, 3000, 8000];
   var relance = null;           /* { essai, minuterie } pendant une série d'essais */
+  /* Veille de la connexion : une socket peut rester « ouverte » pour le
+     navigateur alors que plus rien ne passe (changement de réseau, tunnel).
+     Le serveur répond « pong » à « ping » ; sans réponse, on la tient pour morte. */
+  var PING_MS = 20000;          /* un ping toutes les 20 s, page visible */
+  var DELAI_PONG = 8000;        /* sans nouvelle du serveur sous 8 s : socket morte */
+  var DELAI_COUP = 5000;        /* un coup resté 5 s sans réponse : socket morte */
+  var gardePong = null, gardeCoup = null;
 
   var $ = function (id) { return document.getElementById(id); };
   var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1329,7 +1336,10 @@
      après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
   function envoyer(objet) {
     if ((objet.type === 'coup' || objet.type === 'nouvelle') && typeof mancheLigne === 'number') objet.manche = mancheLigne;
-    if (ws && ws.readyState === 1) ws.send(JSON.stringify(objet));
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify(objet));
+      if (objet.type === 'coup' && !gardeCoup) gardeCoup = window.setTimeout(socketMorte, DELAI_COUP);
+    }
   }
 
   function adresseWs() {
@@ -1362,6 +1372,7 @@
     var s = ws;
     ws = null; intention = null; demandeEnCours = false; dansSalon = false;
     annulerGarde();
+    annulerVeille();
     if (s) {
       s.onopen = s.onmessage = s.onerror = s.onclose = null;
       try { s.close(); } catch (e) {}
@@ -1395,6 +1406,7 @@
     };
     socket.onmessage = function (ev) {
       if (ws !== socket || mode !== 'ligne') return;
+      annulerVeille();              /* tout message du serveur prouve que la socket vit */
       var m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       recevoir(m);
@@ -1404,6 +1416,7 @@
       var etait = dansSalon, attendait = demandeEnCours || !!intention;
       ws = null; intention = null; demandeEnCours = false; dansSalon = false;
       annulerGarde();
+      annulerVeille();
       if (mode !== 'ligne') return;
       if (!ouvert) { echecOuverture(); return; }
       arreterRelance();
@@ -1448,6 +1461,34 @@
       $('panTexte').hidden = false;
     }
   }
+
+  /* ---- Veille de la connexion ---- */
+
+  function annulerVeille() {
+    if (gardePong) { window.clearTimeout(gardePong); gardePong = null; }
+    if (gardeCoup) { window.clearTimeout(gardeCoup); gardeCoup = null; }
+  }
+
+  /* Le serveur ne répond « pong » qu'à un joueur assis dans un salon : on ne
+     l'interroge donc que là, et jamais deux fois à la fois. */
+  function envoyerPing() {
+    if (mode !== 'ligne' || !ws || ws.readyState !== 1 || !dansSalon || gardePong) return;
+    try { ws.send('{"type":"ping"}'); } catch (e) { return; }
+    gardePong = window.setTimeout(socketMorte, DELAI_PONG);
+  }
+
+  /* Ni pong ni état en retour : la socket est abandonnée (ses rappels avec
+     elle) et la reprise automatique prend la suite. */
+  function socketMorte() {
+    annulerVeille();
+    if (mode !== 'ligne') return;
+    fermerConnexion();
+    relancer();
+  }
+
+  window.setInterval(function () {
+    if (!document.hidden) envoyerPing();
+  }, PING_MS);
 
   /* ---- Reconnexion automatique ---- */
 
@@ -1619,6 +1660,7 @@
 
   function recevoir(m) {
     arreterRelance();
+    if (m.type === 'pong') return;
     if (m.type === 'erreur') {
       demandeEnCours = false;
       annoncer(m.message);
@@ -2036,7 +2078,11 @@
   window.addEventListener('beforeunload', sauver);
 
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) relancer();
+    if (document.hidden) return;
+    relancer();
+    /* Socket encore « ouverte » après une mise en veille : on la sonde tout de
+       suite plutôt que d'attendre le prochain ping. */
+    envoyerPing();
   });
   window.addEventListener('online', relancer);
 

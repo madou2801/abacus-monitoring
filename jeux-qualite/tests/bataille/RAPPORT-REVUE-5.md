@@ -116,3 +116,17 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Outil de banc** : `revue5-outils.js` fait désormais quitter leur salon aux pages encore en ligne à la fin d'un
   banc. Sans cela les bancs laissaient leurs salons au serveur, qui en refuse plus de 60 par réseau
   (« Trop de salons ouverts depuis ce réseau », rencontré sur mon serveur après une vingtaine d'exécutions).
+
+## L4 — socket morte non détectée par la page
+
+- **Avant (exécuté)** : `ECHEC L4a après 20 s page visible : 0 ping envoyé` ; relais gelé (connexion ouverte, plus rien
+  ne passe) : `ECHEC L4e 8 s sans pong : « aucun panneau »`, `ECHEC L4j 5 s sans état après un coup : « aucun panneau »`.
+- **Changement** : `envoyerPing` toutes les 20 s (`PING_MS`) quand la page est visible et que le joueur est dans un
+  salon ; `gardePong` (8 s) et `gardeCoup` (5 s après un `coup`, placement ou tir) ; tout message du serveur les
+  annule. À l'échéance, `socketMorte` abandonne la socket et lance la série de L3. Au retour de la page au premier
+  plan, une socket encore « ouverte » est sondée tout de suite.
+- **Après** : L4a à L4m passent (ping, pong, page masquée sans ping, socket gelée détectée puis reprise, coup normal
+  sans alerte, coup perdu détecté en 5 s, non joué côté serveur, rejoué après la reprise).
+- **Décisions** : le ping ne part que dans un salon, car le serveur répond « Rejoignez d'abord un salon » (une
+  erreur, pas un pong) à une connexion sans salon. Les délais sont ceux du constat ; le banc avance l'horloge de la
+  page avec `page.clock` au lieu d'attendre.
