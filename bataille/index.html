@@ -1293,6 +1293,7 @@
   /* ---------------- Partie à distance ---------------- */
 
   var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
+  var cleBrouillon = '';           /* salon, manche et place du placement en cours */
 
   /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
      après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
@@ -1442,10 +1443,20 @@
     }
 
     /* Le serveur n'envoie jamais la flotte d'en face : on ne connaît d'elle que
-       nos propres tirs et les navires qu'on y a coulés. */
-    flottes[moiP] = (p.maFlotte || []).map(function (n) {
-      return { cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases, touches: n.touches, sens: n.sens };
-    });
+       nos propres tirs et les navires qu'on y a coulés.
+       Tant que ma flotte n'est pas validée, il renvoie maFlotte à null : le
+       placement en cours n'existe qu'ici. On le garde donc d'un état à l'autre
+       (« Prêt » de l'adversaire, son départ, son retour) tant que le salon, la
+       manche et la place sont les mêmes ; il repart de zéro si l'un des trois change. */
+    var cle = salon.code + '/' + m.manche + '/' + moiP;
+    if (p.maFlotte) {
+      flottes[moiP] = p.maFlotte.map(function (n) {
+        return { cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases, touches: n.touches, sens: n.sens };
+      });
+    } else if (cle !== cleBrouillon) {
+      flottes[moiP] = [];
+    }
+    cleBrouillon = cle;
     flottes[adv] = [];
     tirs[moiP] = new Int8Array(p.mesTirs || new Array(N * N));
     tirs[adv] = new Int8Array(p.tirsRecus || new Array(N * N));
