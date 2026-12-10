@@ -21,7 +21,7 @@ const COURANTS = [
   'serveur/reseau-partage.js', 'serveur/redemarrage.js',
   'pwa/hors-ligne.js', 'site/accueil.js', 'site/hors-ligne.js',
   'solitaire/lot-j.js', 'solitaire/objectifs.js',
-  'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js',
+  'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
   'dames/regles.js', 'dames/interface.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js',
   /* ces trois-là sont eux-mêmes des lanceurs : ils enchaînent les bancs de leur jeu */
