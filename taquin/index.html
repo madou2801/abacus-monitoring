@@ -270,6 +270,34 @@
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .champ::after { bottom: 1.12rem; }
   }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le plateau passe à gauche, sur toute
+     la hauteur utile, la taille, les compteurs et les commandes à droite. Le
+     titre n'est plus affiché (il reste lu par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas: "plateau entete" "plateau rail" "regle regle";
+      align-items: start;
+      gap: .6rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .etabli { display: contents; }
+    .plateau { grid-area: plateau; width: var(--cote); max-width: none; margin: 0; }
+    .rail { grid-area: rail; gap: .6rem; }
+    .commandes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    details.regle { grid-area: regle; }
+    /* les chiffres des tuiles suivent la taille du plateau */
+    .bac { --unite: calc(var(--cote) / 100); }
+  }
 </style>
 
 <div class="coque">
@@ -438,7 +466,8 @@
       b.className = 'tuile';
       b.style.width = cote + '%';
       b.style.height = cote + '%';
-      b.style.fontSize = 'calc(' + (N === 3 ? 9.5 : N === 4 ? 7.2 : 5.6) + ' * min(1vw, 0.66dvh))';
+      /* --unite n'est définie que pour le téléphone couché, où le plateau n'est plus dimensionné sur 66dvh */
+      b.style.fontSize = 'calc(' + (N === 3 ? 9.5 : N === 4 ? 7.2 : 5.6) + ' * var(--unite, min(1vw, 0.66dvh)))';
       b.setAttribute('data-tuile', t);
       var s = document.createElement('span');
       s.textContent = String(t);
@@ -469,7 +498,8 @@
     $('libelleTaille').textContent = TAILLES[cle].libelle;
     var r = records[cle];
     $('recCoups').textContent = r && r.coups ? r.coups : '—';
-    $('recTemps').textContent = r && r.temps ? duree(r.temps) : '—';
+    /* zéro seconde est un temps : seule l'absence de nombre vaut « pas de record » */
+    $('recTemps').textContent = r && typeof r.temps === 'number' ? duree(r.temps) : '—';
   }
 
   function duree(s) {
@@ -524,7 +554,7 @@
       secondes = Math.floor((Date.now() - debut) / 1000);
       var r = records[cle] || {};
       var mieuxCoups = !r.coups || coups < r.coups;
-      var mieuxTemps = !r.temps || secondes < r.temps;
+      var mieuxTemps = typeof r.temps !== 'number' || secondes < r.temps;
       if (mieuxCoups) r.coups = coups;
       if (mieuxTemps) r.temps = secondes;
       records[cle] = r;
@@ -581,7 +611,12 @@
         if (!sienne(TAILLES, k)) continue;
         var r = sienne(d.records, k) ? d.records[k] : null;
         if (r && typeof r === 'object') {
-          records[k] = { coups: entier(r.coups, 1e6), temps: entier(r.temps, 1e6) };
+          records[k] = { coups: entier(r.coups, 1e6) };
+          /* le temps n'est repris que s'il est un nombre valable : entier()
+             rend 0 pour une valeur absente ou fausse, et 0 est un vrai record */
+          if (typeof r.temps === 'number' && isFinite(r.temps) && r.temps >= 0 && r.temps <= 1e6) {
+            records[k].temps = Math.floor(r.temps);
+          }
         }
       }
     }
@@ -621,6 +656,10 @@
     var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
     if (ou === 'input' || ou === 'textarea' || ou === 'select') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annuler(); return; }
+    /* Sur une commande (bouton, résumé de la règle, lien), les flèches ne
+       jouent pas : le joueur n'est pas sur le plateau. Les tuiles sont des
+       boutons elles aussi, mais dans le bac : elles gardent leurs flèches. */
+    if ((ou === 'button' || ou === 'summary' || ou === 'a') && !bac.contains(e.target)) return;
     var v = vide(), cible = -1;
     if (e.key === 'ArrowLeft' && col(v) < N - 1) cible = v + 1;
     else if (e.key === 'ArrowRight' && col(v) > 0) cible = v - 1;

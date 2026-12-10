@@ -149,6 +149,16 @@
   @media (min-width: 900px) { .table { grid-template-columns: minmax(0, 1fr) 280px; } }
 
   .plateau-zone { display: grid; gap: .35rem; width: 100%; max-width: min(100%, 74dvh); margin-inline: auto; }
+  /* Tablette couchée, portable : la page en partie tient dans l'écran. Les
+     marges verticales sont resserrées et le damier laisse 15 rem à l'en-tête,
+     aux deux camps et à la ligne « Règle du jeu », sans descendre pour cela
+     sous 30 rem de côté (écran plus bas : la règle d'avant, 74dvh, reste). */
+  @media (min-width: 900px) {
+    .plateau-zone { max-width: min(100%, 74dvh, max(100dvh - 15rem, 30rem)); }
+  }
+  @media (min-width: 900px) and (max-height: 860px) {
+    .coque { padding-block: calc(var(--pas) * .9) calc(var(--pas) * 1.1); gap: calc(var(--pas) * .8); }
+  }
   .camp {
     display: flex; align-items: baseline; justify-content: space-between; gap: .6rem;
     font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
@@ -258,6 +268,44 @@
     .btn { min-height: 46px; }
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .champ::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le damier passe à gauche, sur toute
+     la hauteur utile ; les réglages, les deux camps (nom et nombre de pièces)
+     et le tableau de bord passent à droite. Le titre et son sous-titre fixe ne
+     sont plus affichés (ils restent lus par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto auto 1fr auto;
+      grid-template-areas: "damier entete" "damier haut" "damier rail" "damier bas" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .table, .plateau-zone { display: contents; }
+    /* le damier reste à l'écran si la colonne de droite est plus haute que lui */
+    .cadre { grid-area: damier; width: var(--cote); position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    #campHaut { grid-area: haut; }
+    #campBas { grid-area: bas; }
+    .camp { padding-inline: .15rem; }
+    .rail { grid-area: rail; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .rail .commandes, .rail .verdict { grid-column: auto; }
+    .score { margin: 0; }
+    .commandes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    details.regle { grid-area: regle; }
+  }
+  /* colonne de droite étroite : les trois commandes gardent leur libellé seul */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+    .commandes .btn { padding-inline: .3rem; }
+    .commandes .btn svg { display: none; }
   }
 </style>
 

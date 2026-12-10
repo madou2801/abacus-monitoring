@@ -236,6 +236,42 @@
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .champ::after { bottom: 1.12rem; }
   }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : la grille passe à gauche, sur toute
+     la hauteur utile ; le thème, la taille, la liste des mots et les compteurs
+     passent à droite. Le titre n'est plus affiché (il reste lu par les
+     lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas: "feuille entete" "feuille rail" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    /* le sous-titre répète le thème, la taille et le nombre de mots, déjà visibles à droite */
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* les deux listes tiennent sur une rangée dès que la colonne le permet, pour laisser la place aux mots */
+    .reglages { width: 100%; }
+    .champ { flex: 1 1 auto; min-width: 0; }
+    .champ select { width: 100%; font-size: .8rem; padding-left: .5rem; padding-right: 1.5rem; }
+    .champ::after { right: .55rem; }
+    .cahier { display: contents; }
+    /* la grille reste à l'écran quand on fait défiler la liste des mots */
+    .feuille { grid-area: feuille; width: var(--cote); max-width: none; margin: 0; position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    .rail { grid-area: rail; gap: .5rem; }
+    .liste { padding: .5rem .7rem; }
+    .liste h2 { margin-bottom: .25rem; }
+    .compteurs { margin: 0; }
+    details.regle { grid-area: regle; }
+  }
 </style>
 
 <div class="coque">

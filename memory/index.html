@@ -167,6 +167,22 @@
     max-width: calc(var(--colonnes, 4) * 124px);
     margin-inline: auto;
   }
+  @media (min-width: 860px) {
+    /* Écran large et peu haut (portable, tablette couchée) : la grille est
+       bornée par la hauteur de l'écran pour que toutes ses rangées tiennent
+       au-dessus du pli. Une carte fait 5 de large pour 6 de haut ; 16,5 rem
+       couvrent l'en-tête, les marges, le bord du tapis et la ligne « Règle du
+       jeu ». --rangees est posée par le script, à côté de --colonnes. */
+    .cartes {
+      --ecart: .6rem;
+      --haut-cartes: calc(100vh - 16.5rem);
+      --haut-cartes: calc(100dvh - 16.5rem);
+      gap: var(--ecart);
+      max-width: min(calc(var(--colonnes, 4) * 124px),
+        calc((var(--haut-cartes) - (var(--rangees, 4) - 1) * var(--ecart)) * 5 * var(--colonnes, 4) / (6 * var(--rangees, 4))
+             + (var(--colonnes, 4) - 1) * var(--ecart)));
+    }
+  }
   .carte {
     appearance: none; border: 0; padding: 0; margin: 0;
     background: transparent; cursor: pointer;
@@ -283,6 +299,49 @@
     .btn { min-height: 46px; }
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .champ::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le tapis passe à gauche et toutes
+     les cartes tiennent dans la hauteur de l'écran ; les réglages, les scores
+     et le bouton passent à droite. Le titre n'est plus affiché (il reste lu
+     par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --haut: calc(100vh - 2 * var(--marge));
+      --haut: calc(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas: "tapis entete" "tapis rail" "regle regle";
+      align-items: start;
+      gap: .6rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .reglages { width: 100%; }
+    .champ { flex: 1 1 auto; min-width: 0; }
+    .champ select { width: 100%; }
+    .table { display: contents; }
+    /* le tapis reste à l'écran si la colonne de droite (quatre joueurs) est plus haute que lui */
+    .tapis { grid-area: tapis; padding: .5rem; position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    /* La largeur de la grille est celle qui fait tenir ses rangées dans la
+       hauteur : une carte fait 5 de large pour 6 de haut. Elle ne dépasse pas
+       60 % de la largeur de l'écran. --rangees est posée par le script. */
+    .cartes {
+      --ecart: .4rem;
+      --haut-cartes: calc(var(--haut) - 1rem);
+      gap: var(--ecart);
+      width: min(60vw - 1rem,
+        calc((var(--haut-cartes) - (var(--rangees, 4) - 1) * var(--ecart)) * 5 * var(--colonnes, 4) / (6 * var(--rangees, 4))
+             + (var(--colonnes, 4) - 1) * var(--ecart)));
+      max-width: none; margin: 0;
+    }
+    .rail { grid-area: rail; gap: .6rem; }
+    .joueurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    details.regle { grid-area: regle; }
   }
 </style>
 
@@ -427,9 +486,18 @@
     return window.innerWidth < 560 ? t.etroit : t.large;
   }
 
+  /* Le nombre de colonnes dépend de la largeur de l'écran ; le nombre de
+     rangées s'en déduit. La feuille de style en a besoin pour faire tenir la
+     grille dans la hauteur de l'écran. */
+  function poserGrille() {
+    var c = colonnes();
+    grille.style.setProperty('--colonnes', c);
+    grille.style.setProperty('--rangees', Math.ceil(paquet.length / c));
+  }
+
   function construire() {
     grille.textContent = '';
-    grille.style.setProperty('--colonnes', colonnes());
+    poserGrille();
     for (var i = 0; i < paquet.length; i++) {
       var b = document.createElement('button');
       b.type = 'button';
@@ -666,7 +734,7 @@
   var redim = null;
   window.addEventListener('resize', function () {
     if (redim) window.clearTimeout(redim);
-    redim = window.setTimeout(function () { grille.style.setProperty('--colonnes', colonnes()); }, 120);
+    redim = window.setTimeout(poserGrille, 120);
   });
 
   document.addEventListener('visibilitychange', function () {
