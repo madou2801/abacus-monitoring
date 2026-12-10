@@ -342,3 +342,42 @@ du banc ne connaît pas la commande d'émulation, E6-c et E6-d l'écrivent et ne
 
 **Reste** : seul le conteneur principal est traité ; il n'y a pas d'élément fixe (barre, bouton flottant) dans ces
 deux pages. Le fond de page continue de s'étendre sous l'encoche, comme le veut `viewport-fit=cover`.
+
+## Synthèse
+
+| Constat | Statut | Commit | Banc (`revue5.js <id>`) |
+|---|---|---|---|
+| L1 | reproduit puis corrigé | `e017d07` | L1-a à L1-c, vrai serveur |
+| L2 | reproduit puis corrigé | `9bdd2cb` | L2-a, L2-b vrai serveur ; L2-c à L2-e fausse socket |
+| L3 | reproduit puis corrigé | `2f7de68` | L3-a à L3-g, fausse socket, horloge figée |
+| L4 | reproduit puis corrigé | `e80dfb2` | L4-a à L4-g fausse socket ; L4-h vrai serveur |
+| L8 | reproduit puis corrigé | `90dc535` | L8-a à L8-d, fausse socket |
+| L7 | reproduit puis corrigé | `882ce92` | L7-a à L7-c, `localStorage` qui lève |
+| L6 | reproduit puis corrigé | `419494a` | L6, lecture des attributs |
+| L5 | fonction absente, ajoutée | `311f22e` | L5-a vrai serveur ; L5-b à L5-i fausse socket, doublures de partage |
+| E1 | reproduit puis corrigé (deux causes, dont une non signalée) | `6072744` | E1 à 320, 340, 360 px |
+| E2 | reproduit puis corrigé | `98838bb` | E2, cinq tailles en paysage + deux hors paysage |
+| E6 | reproduit avec des marges émulées, corrigé ; non vérifié sur iPhone | `b6a291e` | E6-a à E6-d |
+
+Le banc `revue5.js` compte 53 contrôles par jeu.
+
+### Exécuté, ou seulement lu
+
+- **Exécuté** : tout ce que citent les lignes de banc ci-dessus, dans le Chromium de Playwright (contexte
+  « téléphone » émulé pour E1, E2, E6), contre une instance du serveur lancée par le banc ou contre une fausse
+  socket ; les bancs existants (`ligne.js`, `transitions.js`) après chaque constat ; les deux `tout.js` complets
+  (tournois compris, sans `--long`) à la fin.
+- **Lu seulement** : le fait que le serveur ne répond à `ping` que pour un joueur assis (L4) ; le comportement dans
+  l'aperçu claude.ai (L5) ; l'effet réel des attributs du champ sur un clavier de téléphone (L6).
+- **Non vérifié** : aucun essai sur un vrai téléphone, ni dans Safari, ni avec une vraie coupure réseau ; la feuille
+  de partage et le presse-papiers sont des doublures ; les marges d'encoche sont émulées.
+
+### À savoir pour l'intégration
+
+- `jeux-qualite/tests/outils/banc-ligne.js` n'est plus appelé par ces deux jeux (copie adaptée dans
+  `tests/morpion/banc-ligne.js`) ; appelé directement, son essai b-4 échoue depuis L2. À supprimer ou à aligner.
+- `revue5-banc.js` et `banc-ligne.js` vivent dans `tests/morpion/` et servent aussi au Puissance 4 (ses `ligne.js`
+  et `revue5.js` les appellent par `../morpion/`). Ils dépendent, en lecture, de `outils/page-grille.js`
+  (`JEUX`, `lire`, `demarrerServeur`, `journal`, `fusion`, `RACINE`) et de `outils/ws.js` (`connecter`).
+- Les pages envoient désormais `{type:'ping'}` en salon : le serveur y répond déjà (`pong`). Elles lisent le
+  paramètre d'adresse `salon`.

@@ -2112,10 +2112,6 @@
   syncLigne();
   newRound();
 
-  /* Une partie a distance etait en cours quand la page a ete rechargee, ou
-     dechargee par le telephone : on y retourne au lieu de rouvrir, sans un
-     mot, un jeu local. Les reglages locaux charges ci-dessus sont mis de cote
-     par entrerEnLigne() et reviennent si le salon a disparu. */
   /* Lien d'invitation : « ?salon=CODE » dans l'adresse. Le parametre est retire
      aussitot lu, pour qu'un rechargement reprenne la place obtenue (ci-dessous)
      au lieu de rejoindre une seconde fois. « history » designe ici la liste des
@@ -2137,6 +2133,11 @@
     return /^[A-Z0-9]{4,8}$/.test(brut) ? brut : null;
   }
 
+  /* Une partie a distance etait en cours quand la page a ete rechargee, ou
+     dechargee par le telephone : on y retourne au lieu de rouvrir, sans un
+     mot, un jeu local. Les reglages locaux charges ci-dessus sont mis de cote
+     par entrerEnLigne() et reviennent si le salon a disparu. Une invitation
+     passe avant, sauf si elle designe le salon ou l'on tient deja une place. */
   (function () {
     var invitation = codeInvitation();
     var garde = salonMemorise();

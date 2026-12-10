@@ -135,3 +135,10 @@ apres  ok    E6-b marges de securite nulles : 4 tailles d'ecran, 8 blocs et les 
 apres  ok    E6-c … marges de la page 10.5568px 47px 21px 47px ; aucun bloc sous l'encoche, bas du plateau a 369 px pour 369 utiles
 apres  ok    E6-d … marges de la page 47px 9.92px 34px 9.92px ; aucun bloc sous l'encoche
 ```
+
+## Synthèse
+
+Les onze constats (L1 à L8, E1, E2, E6) sont traités dans les deux jeux par les mêmes commits ; tableau, part
+d'exécuté et de lu, points d'intégration : fin de `jeux-qualite/tests/morpion/RAPPORT-REVUE-5.md`.
+`node jeux-qualite/tests/puissance4/tout.js` passe en entier (tournois compris, sans `--long`) ; `revue5.js` y
+compte 53 contrôles.
