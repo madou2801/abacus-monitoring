@@ -165,3 +165,13 @@ trouver) : au-dessus de 900 px de large le damier laisse 15 rem au reste de la p
 passent de 1,6 / 2,4 / 1,15 pas à 0,9 / 1,1 / 0,8. À 1024 × 768 le damier passe de 568 à 528 px de côté (−7 %). Le
 plancher de 30 rem laisse les écrans plus bas comme avant : à 1366 × 650 le damier fait 480 px (481 avant) et la ligne
 « Règle du jeu » reste sous le pli, comme avant.
+
+### taupes — reproduit, corrigé
+
+Avant : `scrollHeight` de 821 px (doigt) et 796 px (souris) à 1024 × 768. Après : 768 px, dernier élément à 737 px
+(marge de 15 px au doigt, 40 px à la souris). Resserrer les marges gagnait 47 px sur les 53 à trouver : entre 740 et
+900 px de haut (et au-dessus de 900 px de large) les marges verticales sont resserrées **et** le terrain laisse
+23,5 rem au reste de la page. À 1024 × 768 le terrain passe de 990 × 412 à 941 × 392 px (−5 %) ; le canevas garde ses
+480 × 200 points, la géométrie des niveaux n'est pas touchée. Sous 740 px de haut rien ne change (à 1366 × 650 le
+terrain reste entier à l'écran, 555 px, et les outils sous le pli, comme avant) : y appliquer la même borne aurait
+réduit le terrain de 38 %, ce que le constat ne demandait pas. `taupes/tout.js` : 14 bancs verts.
