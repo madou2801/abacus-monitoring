@@ -394,6 +394,19 @@
   .pace[hidden] { display: none; }
   @media (min-width: 860px) { .pace { max-width: min(100%, 74dvh); } }
 
+  /* Tablette couchée, portable : la page en partie tient dans l'écran. Les
+     marges verticales sont resserrées et le plateau laisse 14,5 rem à
+     l'en-tête et à la ligne « Règle du jeu » (2 rem de plus quand la barre du
+     temps par coup est affichée), sans descendre pour cela sous 30 rem de côté
+     (écran plus bas : la règle d'avant, 74dvh, reste). */
+  @media (min-width: 860px) {
+    .board-wrap, .pace, .panneau { max-width: min(100%, 74dvh, max(100dvh - 14.5rem, 30rem)); }
+    .board-col:has(.pace:not([hidden])) .board-wrap { max-width: min(100%, 74dvh, max(100dvh - 16.5rem, 28rem)); }
+  }
+  @media (min-width: 860px) and (max-height: 860px) {
+    .shell { padding-block: calc(var(--step) * .9) calc(var(--step) * 1.1); gap: calc(var(--step) * .8); }
+  }
+
   .pace-label {
     font-size: .68rem;
     font-weight: 600;

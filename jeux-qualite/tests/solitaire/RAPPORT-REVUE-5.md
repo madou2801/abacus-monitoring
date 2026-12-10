@@ -61,3 +61,8 @@ deux lignes dans sa cellule).
 
 Détail dans `../ecrans/RAPPORT-REVUE-5.md` (section solitaire). Avant : bas du plateau à 427,5 px à 740 × 360. Après :
 352 px, plateau de 344 px, 30 configurations × 5 écrans couchés.
+
+## E3 — tablette et portable en paysage
+
+Détail dans `../ecrans/RAPPORT-REVUE-5.md` (section solitaire). Avant : page de 812 px à 1024 × 768 (844 avec la barre
+du temps par coup). Après : 768 px pour les 30 configurations ; plateau de 568 à 536 px.

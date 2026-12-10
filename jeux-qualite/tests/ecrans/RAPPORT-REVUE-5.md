@@ -175,3 +175,18 @@ Avant : `scrollHeight` de 821 px (doigt) et 796 px (souris) à 1024 × 768. Apr�
 480 × 200 points, la géométrie des niveaux n'est pas touchée. Sous 740 px de haut rien ne change (à 1366 × 650 le
 terrain reste entier à l'écran, 555 px, et les outils sous le pli, comme avant) : y appliquer la même borne aurait
 réduit le terrain de 38 %, ce que le constat ne demandait pas. `taupes/tout.js` : 14 bancs verts.
+
+### solitaire — reproduit, corrigé
+
+Avant : `scrollHeight` de 812 px (doigt) et 800 px (souris) à 1024 × 768, 844 et 832 px avec la barre du temps par
+coup ; à 1366 × 650 le bas du plateau passait à 660 px avec cette barre (12 configurations sur 30 ; non signalé par les
+relecteurs, vu au banc). Après : 768 px à 1024 × 768 pour les 30 configurations, bas du plateau à 611 px à 1366 × 650.
+Même principe que les dames : au-dessus de 860 px de large le plateau laisse 14,5 rem au reste de la page (16,5 rem
+quand la barre du temps est affichée, par `:has()`), avec un plancher de 30 rem (28 rem avec la barre), et les marges
+verticales sont resserrées sous 860 px de haut. À 1024 × 768 le plateau passe de 568 à 536 px (−6 %).
+Marge mesurée à 1024 × 768 au doigt : environ 14 px.
+
+**Bilan E3.** `node mise-en-page.js tous e3` : 21 lignes sur 21 (10 en échec au départ), avec Archivo et en repli.
+Taquin, mots et awalé n'ont pas été touchés. Les pages restent plus hautes que l'écran à 1366 × 650 pour les dames
+(696 px), les taupes (832 px) et l'awalé (752 px) : le plateau y est entier, le constat ne demandait que les cartes du
+memory à cette taille.
