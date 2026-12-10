@@ -243,3 +243,20 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   bataille et sur l'écran de passage, avant comme après ; aucun élément ne dépasse à droite. Rien à corriger.
 - **Non mesuré** : une vraie tablette (barres du navigateur, zoom du texte) ; la fin de manche avec son verdict
   affiché à 1024 × 768.
+
+## Tout relancer, et ce qui reste à d'autres
+
+- `JEUX_ESSAI_PORT=<port> node jeux-qualite/tests/bataille/revue5.js` enchaîne les quinze bancs de la revue 5
+  (159 contrôles, trois minutes environ). Dernière exécution complète : tous passent, ainsi que `jeu.js` (10),
+  `serveur.js` (18) et `en-ligne.js` (13).
+- `jeux-qualite/tests/tout.js` n'est pas de ma part : il ne lance pas encore `bataille/revue5.js`. Une ligne
+  `'bataille/revue5.js'` dans `COURANTS` suffit (c'est un lanceur, comme `taupes/tout.js`).
+- Ports : `revue5-b2.js` lance son propre serveur sur 3912 ; `revue5-l4.js`, `revue5-l3.js` et `revue5-l1.js` ouvrent
+  un relais TCP sur 3916, 3917 et 3918. Tous se changent par argument ou variable d'environnement (voir l'en-tête
+  de chaque banc).
+- Constats relevés hors de ma part, non touchés :
+  - `jeux-serveur/serveur.js` n'écoute pas `end` sur ses sockets : une connexion fermée par FIN sans trame de
+    fermeture reste « présente » jusqu'à la sonde de vie (voir L1) ;
+  - le serveur répond par une erreur, pas par `pong`, à un `ping` envoyé hors salon (voir L4) ;
+  - une flotte refusée par le serveur (`COUP_REFUSE` au placement) laisse la page sur « Flotte en place, en attente
+    de l'adversaire » : non reproduit par l'interface (elle ne peut pas produire de flotte invalide), seulement lu.
