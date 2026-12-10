@@ -66,3 +66,26 @@ Détail dans `../ecrans/RAPPORT-REVUE-5.md` (section solitaire). Avant : bas du 
 
 Détail dans `../ecrans/RAPPORT-REVUE-5.md` (section solitaire). Avant : page de 812 px à 1024 × 768 (844 avec la barre
 du temps par coup). Après : 768 px pour les 30 configurations ; plateau de 568 à 536 px.
+
+## E6 — encoche et barre d'accueil
+
+Banc : `e6-encoche.js` (30 contrôles, quatre écrans).
+
+**Avant (8f64860 + E1 à E3), exécuté avec des zones sûres simulées.** 8 échecs, par exemple
+
+    ECHEC debout 390 × 844 : rien en haut sous l’encart (premier contenu à 15.9 px, encart 47)
+    ECHEC couché 844 × 390, encoche à gauche : rien à gauche sous l’encart (premier contenu à 13.2 px, encart 47)
+    ECHEC couché 844 × 390, encoche à gauche : rien à droite sous l’encart (dernier contenu à 830.8 px sur 844, encart 47)
+
+**Changé.** Les quatre marges de `.shell` valent `max(valeur d'avant, env(safe-area-inset-…, 0px))`, la déclaration
+d'avant restant en repli pour un navigateur qui ignore `max()` ou `env()`. La règle de marges resserrées ajoutée pour
+E3 suit le même principe ; le bloc « téléphone couché » d'E2 lisait déjà ces valeurs en haut et en bas.
+
+**Après, exécuté.** 30/30, dont, téléphone couché, le bas du plateau au-dessus de la barre d'accueil.
+
+**Ce qui n'est PAS vérifié.** Aucun iPhone ici. Les zones sûres sont injectées dans Chromium par son protocole de
+débogage (`Emulation.setSafeAreaInsetsOverride`) : le banc prouve que la feuille de style lit `env()` et que plus rien
+ne reste sous les encarts simulés, pas le rendu de Safari sur un appareil à encoche (ni en onglet, où l'encart haut est
+nul, ni en application installée). À regarder sur un vrai appareil : la page installée, debout et couchée des deux
+côtés. À 1024 × 768 avec des encarts haut et bas, la réserve d'E3 ne les compte pas : la page peut redevenir un peu
+plus haute que l'écran (non mesuré).
