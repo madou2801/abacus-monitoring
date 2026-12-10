@@ -122,7 +122,13 @@
   .shell {
     max-width: 1080px;
     margin: 0 auto;
-    padding: calc(var(--step) * 1.6) var(--step) calc(var(--step) * 2.4);
+    /* La page declare viewport-fit=cover : elle s'etend sous l'encoche et la
+       barre d'accueil. Chaque marge est donc la marge habituelle, ou la marge
+       de securite de l'appareil si elle est plus grande (0 ailleurs). */
+    --m-haut: calc(var(--step) * 1.6);
+    --m-cote: var(--step);
+    --m-bas: calc(var(--step) * 2.4);
+    padding: max(var(--m-haut), env(safe-area-inset-top, 0px)) max(var(--m-cote), env(safe-area-inset-right, 0px)) max(var(--m-bas), env(safe-area-inset-bottom, 0px)) max(var(--m-cote), env(safe-area-inset-left, 0px));
     display: flex;
     flex-direction: column;
     gap: calc(var(--step) * 1.15);
@@ -197,7 +203,9 @@
     .play { grid-template-columns: minmax(0, 1fr) 244px; align-items: center; }
   }
 
-  .board-col { display: grid; gap: .5rem; justify-items: center; width: 100%; }
+  /* min-width: 0 : sans cela la colonne ne retrecit pas sous son contenu le plus
+     large, et la page deborde sur un telephone de 320 px. */
+  .board-col { display: grid; gap: .5rem; justify-items: center; width: 100%; min-width: 0; }
 
   .pace { display: flex; align-items: center; gap: .55rem; width: 100%; max-width: var(--board-w); }
   .pace[hidden] { display: none; }
@@ -233,7 +241,7 @@
     font-size: clamp(1.05rem, .9rem + .7vw, 1.4rem);
     font-weight: 700; letter-spacing: -.018em; margin: 0; text-wrap: balance;
   }
-  .panneau-carte > p { margin: 0; font-size: .88rem; color: var(--ink-soft); max-width: 46ch; }
+  .panneau-carte > p { margin: 0; font-size: .88rem; color: var(--ink-soft); max-width: 46ch; overflow-wrap: anywhere; }
   .panneau-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
 
   .code-salon {
@@ -294,7 +302,7 @@
   }
 
   /* ---------- Tableau de bord ---------- */
-  .rail { display: flex; flex-direction: column; gap: calc(var(--step) * .9); }
+  .rail { display: flex; flex-direction: column; gap: calc(var(--step) * .9); min-width: 0; }
 
   .turn {
     display: flex; align-items: center; gap: .6rem;
@@ -317,14 +325,15 @@
   .turn-text span { font-size: .74rem; color: var(--ink-faint); }
 
   .score {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px;
+    /* minmax(0, 1fr) : « 1fr » seul ne descend pas sous le nom le plus long. */
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
     background: var(--panel-edge);
     border: 1px solid var(--panel-edge);
     border-radius: var(--radius);
     overflow: hidden;
     box-shadow: var(--shadow);
   }
-  .score div { background: var(--panel); padding: .58rem .6rem .64rem; text-align: center; }
+  .score div { background: var(--panel); padding: .58rem .6rem .64rem; text-align: center; min-width: 0; }
   .score dt {
     font-size: .64rem; font-weight: 600; letter-spacing: .08em;
     text-transform: uppercase; color: var(--ink-faint); margin: 0 0 .1rem;
@@ -359,6 +368,12 @@
 
   .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
   @media (min-width: 880px) { .controls { grid-template-columns: 1fr; } }
+  /* Sous 360 px, les trois boutons cote a cote ne tenaient plus : leurs marges
+     interieures et leurs pictogrammes depassaient a eux seuls la largeur. */
+  @media (max-width: 359px) {
+    .controls { gap: .35rem; }
+    .controls .btn { padding-left: .4rem; padding-right: .4rem; gap: .3rem; font-size: .8rem; }
+  }
 
   .btn {
     appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
@@ -411,6 +426,45 @@
     .btn { min-height: 46px; padding-top: .62rem; padding-bottom: .62rem; }
     .field select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .field::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Téléphone en paysage ----------
+     Fenêtre large mais basse : empilés, le titre, les réglages et le plateau
+     dépassaient la hauteur, et le bas du plateau sortait de l'écran. Le plateau
+     passe à gauche, dimensionné sur la hauteur disponible (60 % de la largeur
+     au plus) ; réglages, chrono, tour, score et boutons se rangent à droite ;
+     le titre n'est plus affiché (il reste lu par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .shell {
+      --haut: 100vh;
+      --marge-v: calc(var(--step) * .8);
+      --ecart: calc(var(--step) * .7);
+      --pad-haut: max(var(--marge-v), env(safe-area-inset-top, 0px));
+      --pad-bas: max(var(--marge-v), env(safe-area-inset-bottom, 0px));
+      --cote: min(60vw, calc((var(--haut) - var(--pad-haut) - var(--pad-bas)) * var(--board-ratio, 1)));
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      column-gap: calc(var(--step) * 1.1);
+      row-gap: 0;
+      align-items: start;
+      padding-top: var(--pad-haut);
+      padding-bottom: var(--pad-bas);
+    }
+    @supports (height: 100dvh) { .shell { --haut: 100dvh; } }
+    .wordmark {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    /* Les deux enveloppes s'effacent : leurs enfants se placent dans la grille. */
+    .play, .board-col { display: contents; }
+    header { grid-column: 2; grid-row: 1; margin-bottom: var(--ecart); }
+    .pace { grid-column: 2; grid-row: 2; max-width: none; margin-bottom: var(--ecart); }
+    .rail { grid-column: 2; grid-row: 3; gap: var(--ecart); }
+    .board-wrap, .panneau { grid-column: 1; grid-row: 1 / span 3; width: 100%; max-width: none; }
+    details.rules { grid-column: 1 / -1; grid-row: 4; margin-top: var(--ecart); }
+    /* Autant de boutons par ligne que la colonne de droite en contient. */
+    .controls { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
   }
 </style>
 
@@ -634,6 +688,20 @@
   var DELAI_OUVERTURE = 10000;
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
   var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
+  /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
+     retrouver si le serveur la refuse. Nul des que le joueur a la main. */
+  var repriseDemarrage = null;
+  /* Reconnexion automatique : au retour de la page ou du reseau, trois essais
+     de reprise, attendus 1 s, 3 s puis 8 s. « essai » vaut 0 hors serie. */
+  var DELAIS_REPRISE = [1000, 3000, 8000];
+  var repriseAuto = { essai: 0, minuterie: null };
+  /* Veille de la connexion. Sur mobile, une socket peut mourir sans que le
+     navigateur le signale : en salon, page visible, on envoie « ping » toutes
+     les 20 s et on attend 8 s une reponse, quelle qu'elle soit ; un coup envoye
+     doit recevoir sa reponse (etat ou refus) sous 5 s. Passe ce delai, la
+     socket est tenue pour morte. */
+  var PING_MS = 20000, PONG_MS = 8000, COUP_MS = 5000;
+  var veille = { battement: null, pong: null, coup: null };
   var JEU = 'puissance4';         /* les codes de salon sont communs a tous les jeux */
   var salon = null;          /* { code, place, jeton } */
   var nomsLigne = { 1: 'Rouge', 2: 'Jaune' };
@@ -872,6 +940,8 @@
     svg.setAttribute('viewBox', '-24 -132 ' + vw + ' ' + vh);
     document.documentElement.style.setProperty('--board-w', 'min(100%, 68dvh)');
     $('board').parentNode.style.aspectRatio = vw + ' / ' + vh;
+    /* Lu par la mise en page « paysage » : largeur du plateau = hauteur disponible x rapport. */
+    document.documentElement.style.setProperty('--board-ratio', (vw / vh).toFixed(4));
 
     $('plateEdge').setAttribute('x', -12); $('plateEdge').setAttribute('y', -8);
     $('plateEdge').setAttribute('width', W * CELL + 24); $('plateEdge').setAttribute('height', H * CELL + 20);
@@ -1065,6 +1135,7 @@
     if (mode === 'ligne') {
       if (!salon || turn !== salon.place) return;
       envoyer(avecManche({ type: 'coup', coup: c }));
+      attendreReponseAuCoup();
       return;
     }
     /* Le coup etait enregistre, puis arbitre seulement a la chute du jeton,
@@ -1315,6 +1386,78 @@
     if (gardeOuverture) { window.clearTimeout(gardeOuverture); gardeOuverture = null; }
   }
 
+  function arreterReprise() {
+    if (repriseAuto.minuterie) { window.clearTimeout(repriseAuto.minuterie); repriseAuto.minuterie = null; }
+    repriseAuto.essai = 0;
+  }
+
+  /* Programme l'essai suivant de la serie. Rend false quand les trois ont
+     echoue : l'appelant affiche alors le panneau habituel, et la suite
+     redevient un geste du joueur. */
+  function programmerReprise() {
+    if (repriseAuto.minuterie) { window.clearTimeout(repriseAuto.minuterie); repriseAuto.minuterie = null; }
+    if (repriseAuto.essai >= DELAIS_REPRISE.length) { repriseAuto.essai = 0; return false; }
+    var n = ++repriseAuto.essai;
+    ouvrirPanneau('Connexion perdue',
+      'Reconnexion automatique, essai ' + n + ' sur ' + DELAIS_REPRISE.length + '… Votre place est gardée.',
+      null, 'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+    repriseAuto.minuterie = window.setTimeout(function () {
+      repriseAuto.minuterie = null;
+      if (mode !== 'ligne' || !salon) { repriseAuto.essai = 0; return; }
+      reprendre();
+    }, DELAIS_REPRISE[n - 1]);
+    return true;
+  }
+
+  /* La page redevient visible, ou le reseau revient : si l'on tenait une place
+     et que la connexion est tombee, on la reprend sans attendre un clic. Sur
+     l'accueil, sans salon, il n'y a rien a reprendre. */
+  function lancerReprise() {
+    if (mode !== 'ligne' || repriseAuto.essai || document.hidden) return;
+    if (!salon || !salon.code || !salon.jeton) return;
+    if (ws && ws.readyState <= 1) return;         /* ouverte, ou en cours d'ouverture */
+    if (ws) fermerConnexion();                    /* fermee, mais pas encore signalee */
+    programmerReprise();
+  }
+
+  /* Les noms et les presences appartiennent a un salon : hors salon ils ne
+     valent plus rien, et les garder les faisait reparaitre a l'ecran d'accueil
+     puis dans le salon suivant, jusqu'a son premier etat. */
+  function oublierNoms() {
+    nomsLigne = { 1: 'Rouge', 2: 'Jaune' };
+    presents = { 1: false, 2: false };
+  }
+
+  function arreterVeille() {
+    if (veille.battement) { window.clearInterval(veille.battement); veille.battement = null; }
+    if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
+    if (veille.coup) { window.clearTimeout(veille.coup); veille.coup = null; }
+  }
+
+  /* La socket ne repond plus : on la ferme nous-memes, on le dit, et la
+     reconnexion automatique prend la suite (si la page est visible). */
+  function socketMorte() {
+    fermerConnexion();
+    if (mode !== 'ligne') return;
+    ouvrirPanneau('Connexion perdue',
+      'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+      null, 'Reprendre', reprendre);
+    lancerReprise();
+  }
+
+  /* Hors salon, pas de ping : le serveur n'y repond que dans un salon. */
+  function sonder() {
+    if (!ws || ws.readyState !== 1 || !dansSalon || document.hidden || veille.pong) return;
+    envoyer({ type: 'ping' });
+    veille.pong = window.setTimeout(function () { veille.pong = null; socketMorte(); }, PONG_MS);
+  }
+
+  function attendreReponseAuCoup() {
+    if (!ws || ws.readyState !== 1) return;
+    if (veille.coup) window.clearTimeout(veille.coup);
+    veille.coup = window.setTimeout(function () { veille.coup = null; socketMorte(); }, COUP_MS);
+  }
+
   /* Fermeture choisie. La socket est detachee AVANT d'etre fermee : aucun de
      ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
      drapeau global « fermetureVoulue » survivait a la socket qu'il visait et
@@ -1323,6 +1466,8 @@
     var s = ws;
     ws = null; intention = null; demandeEnCours = false; dansSalon = false;
     annulerGarde();
+    arreterVeille();
+    oublierNoms();
     if (s) {
       s.onopen = s.onmessage = s.onerror = s.onclose = null;
       try { s.close(); } catch (e) {}
@@ -1344,13 +1489,17 @@
       gardeOuverture = null;
       if (ws !== socket || ouvert) return;
       fermerConnexion();
-      if (mode === 'ligne') panneauInjoignable();
+      if (mode !== 'ligne') return;
+      if (repriseAuto.essai && programmerReprise()) return;
+      panneauInjoignable();
     }, DELAI_OUVERTURE);
 
     socket.onopen = function () {
       if (ws !== socket) return;
       ouvert = true; dejaJoint = true;
       annulerGarde();
+      arreterVeille();
+      veille.battement = window.setInterval(sonder, PING_MS);
       var demande = intention; intention = null;
       if (demande) { demandeEnCours = true; socket.send(JSON.stringify(demande)); }
     };
@@ -1358,6 +1507,10 @@
       if (ws !== socket || mode !== 'ligne') return;
       var m;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
+      /* Tout message prouve que la socket vit ; seuls un etat ou un refus
+         repondent au coup en attente. */
+      if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
+      if (veille.coup && (m.type === 'etat' || m.type === 'erreur')) { window.clearTimeout(veille.coup); veille.coup = null; }
       recevoir(m);
     };
     socket.onclose = function (ev) {
@@ -1365,12 +1518,16 @@
       var etait = dansSalon, attendait = demandeEnCours || !!intention;
       ws = null; intention = null; demandeEnCours = false; dansSalon = false;
       annulerGarde();
+      arreterVeille();
       if (mode !== 'ligne') return;
-      if (!ouvert) { panneauInjoignable(); return; }
       var code = ev && ev.code;
+      /* Essai de reconnexion automatique manque : on passe au suivant. */
+      if (repriseAuto.essai && code !== 1008 && programmerReprise()) return;
+      if (!ouvert) { panneauInjoignable(); return; }
       /* 1008 : le serveur a coupe apres trop de codes refuses. On le dit, et on
          ne rouvre rien de soi-meme : la prochaine connexion sera un geste du joueur. */
       if (code === 1008) {
+        arreterReprise();
         salon = null;
         accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
         return;
@@ -1411,7 +1568,9 @@
 
   function panneauInjoignable() {
     var retour = function () { revenirAuLocal('duo', false, false); };
-    if (dejaJoint) {
+    /* Une place memorisee prouve que cette adresse a deja joint le serveur :
+       apres un rechargement, c'est le serveur qui manque, pas le bac a sable. */
+    if (dejaJoint || salonMemorise()) {
       ouvrirPanneau('Le serveur de jeu ne répond pas',
         'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
         (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
@@ -1429,6 +1588,7 @@
   function recevoir(m) {
     if (m.type === 'erreur') {
       demandeEnCours = false;
+      arreterReprise();           /* le serveur repond : la suite se lit a l'ecran */
       /* Message parti pour une manche deja close : l'etat recu fait foi, il n'y
          a rien a signaler au joueur. */
       if (m.code === 'PERIME') return;
@@ -1441,6 +1601,15 @@
       if (perdu) {
         salon = null; dansSalon = false;
         memoriserSalon();
+        /* Reprise tentee d'office au demarrage : le joueur n'a rien demande,
+           il retrouve son jeu local, et on lui dit pourquoi. */
+        if (repriseDemarrage) {
+          var vers = repriseDemarrage;
+          revenirAuLocal(vers, true, false);
+          show('draw', 'Partie à distance terminée', m.message + ' Vous revoici en jeu sur cet écran.');
+          announce(m.message + ' Retour au jeu sur cet écran.');
+          return;
+        }
         accueilLigne(m.message);
         return;
       }
@@ -1453,6 +1622,8 @@
     if (m.type === 'salon') {
       salon = { code: m.code, place: m.place, jeton: m.jeton };
       dansSalon = true; demandeEnCours = false;
+      repriseDemarrage = null;
+      arreterReprise();
       memoriserSalon();
       return;
     }
@@ -1535,21 +1706,93 @@
     refresh();
   }
 
+  /* Lien d'invitation : l'adresse de cette page suivie de « ?salon=CODE ». Qui
+     l'ouvre rejoint le salon sans rien saisir (voir le demarrage). */
+  function lienInvitation(code) {
+    return location.origin + location.pathname + '?salon=' + code;
+  }
+
+  /* Hors http(s) (fichier ouvert du disque, apercu enferme), le lien ne menerait
+     nulle part : pas de bouton. */
+  function invitationPossible() {
+    return !!salon && /^https?:$/.test(location.protocol);
+  }
+
+  function inviter() {
+    if (!salon) return;
+    var url = lienInvitation(salon.code);
+    var dire = function (texte) {
+      $('panTexte').textContent = texte;
+      $('panTexte').hidden = false;
+      announce(texte);
+    };
+    var copie = function () { dire('Lien copié. Collez-le dans un message à votre adversaire.'); };
+    /* Dernier recours, sans presse-papiers : la copie par selection, puis le
+       lien en clair, a recopier. */
+    var aLaMain = function () {
+      var ok = false;
+      try {
+        var zone = document.createElement('textarea');
+        zone.value = url;
+        zone.setAttribute('readonly', '');
+        zone.style.position = 'fixed';
+        zone.style.opacity = '0';
+        document.body.appendChild(zone);
+        zone.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(zone);
+      } catch (e) { ok = false; }
+      if (ok) copie(); else dire('Envoyez ce lien à votre adversaire : ' + url);
+    };
+    var copier = function () {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(copie, aLaMain);
+          return;
+        }
+      } catch (e) {}
+      aLaMain();
+    };
+    try {
+      if (navigator.share) {
+        navigator.share({ title: 'Puissance 4', text: 'Rejoignez ma partie de Puissance 4 (code ' + salon.code + ').', url: url })
+          /* Feuille de partage refermee sans choisir : ce n'est pas une panne. */
+          .then(null, function (e) { if (!e || e.name !== 'AbortError') copier(); });
+        return;
+      }
+    } catch (e) {}
+    copier();
+  }
+
   function attendreAdversaire() {
     var code = document.createElement('div');
     code.className = 'code-salon';
     code.textContent = salon ? salon.code : '····';
+    var lien = invitationPossible();
     ouvrirPanneau('En attente de votre adversaire',
-      'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.',
+      'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.' +
+        (lien ? ' Ou envoyez-lui le lien d’invitation : il arrivera directement ici.' : ''),
       code,
-      'Quitter le salon', quitterSalon);
+      'Quitter le salon', quitterSalon,
+      lien ? 'Inviter' : null, inviter);
   }
 
+  /* Le prenom tape depuis le chargement. Il n'etait garde que dans localStorage :
+     stockage refuse (navigation privee, reglage du navigateur), le serveur
+     recevait un prenom vide. Nul tant que rien n'a ete saisi. */
+  var prenomSaisi = null;
+
   function monNom() {
+    if (prenomSaisi !== null) return prenomSaisi;
     try { return window.localStorage.getItem('puissance4.nom') || ''; } catch (e) { return ''; }
   }
 
   function accueilLigne(message) {
+    repriseDemarrage = null;
+    /* L'accueil, c'est « aucun salon » : les etiquettes sont repeintes sans
+       les noms du salon precedent (la connexion peut etre restee ouverte). */
+    oublierNoms();
+    refresh();
     var bloc = document.createElement('div');
     bloc.className = 'panneau-actions';
 
@@ -1566,7 +1809,8 @@
     prenom.setAttribute('aria-label', 'Votre prénom');
     prenom.value = monNom();
     prenom.addEventListener('input', function () {
-      try { window.localStorage.setItem('puissance4.nom', prenom.value.trim().slice(0, 18)); } catch (e) {}
+      prenomSaisi = prenom.value.trim().slice(0, 18);
+      try { window.localStorage.setItem('puissance4.nom', prenomSaisi); } catch (e) {}
     });
     bloc.appendChild(prenom);
 
@@ -1577,6 +1821,12 @@
     champ.maxLength = 4;
     champ.placeholder = 'CODE';
     champ.autocomplete = 'off';
+    /* Clavier de telephone : capitales d'office, ni correction ni soulignement
+       sur un code de quatre lettres, et une touche « Aller » pour valider. */
+    champ.setAttribute('autocapitalize', 'characters');
+    champ.setAttribute('autocorrect', 'off');
+    champ.setAttribute('spellcheck', 'false');
+    champ.setAttribute('enterkeyhint', 'go');
     champ.setAttribute('aria-label', 'Code du salon');
 
     var rejoindre = document.createElement('button');
@@ -1615,6 +1865,7 @@
   }
 
   function quitterSalon() {
+    arreterReprise();
     envoyer({ type: 'quitter' });
     salon = null;
     memoriserSalon();
@@ -1622,7 +1873,7 @@
     accueilLigne();
   }
 
-  function entrerEnLigne() {
+  function entrerEnLigne(invitation) {
     /* Une animation locale en cours gardait son rappel differe : il pouvait
        encore designer un vainqueur et toucher au score pendant la partie a
        distance. On change de generation pour l'invalider. */
@@ -1639,7 +1890,12 @@
     stopCountdown();
     hideVerdict();
     var garde = salonMemorise();
-    if (garde && garde.code && garde.jeton) {
+    if (invitation) {
+      /* Arrivee par un lien d'invitation : la demande part toute seule. Un
+         refus (salon complet, code inconnu) se lira sur cet accueil. */
+      accueilLigne();
+      demander({ type: 'rejoindre', jeu: JEU, code: invitation, nom: monNom() });
+    } else if (garde && garde.code && garde.jeton) {
       ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
         'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
       reprendre();
@@ -1657,6 +1913,8 @@
        aZero   : changement de mode par le selecteur, qui remet le score a zero
                  comme tout changement de mode ; sinon le score local revient. */
   function revenirAuLocal(versMode, oublier, aZero) {
+    repriseDemarrage = null;
+    arreterReprise();
     fermerConnexion();
     salon = null; mancheSalon = 0;
     if (oublier) memoriserSalon();
@@ -1774,7 +2032,13 @@
 
   $('modeSel').addEventListener('change', function () {
     var avant = mode;
-    if (avant === 'ligne' && this.value !== 'ligne') { revenirAuLocal(this.value, true, true); return; }
+    if (avant === 'ligne' && this.value !== 'ligne') {
+      /* Sans « quitter », le serveur gardait la place : l'adversaire restait
+         devant « En attente », et personne ne pouvait reprendre le salon. */
+      envoyer({ type: 'quitter' });
+      revenirAuLocal(this.value, true, true);
+      return;
+    }
     mode = this.value;
     $('levelField').hidden = mode !== 'ia';
     syncLigne();
@@ -1848,10 +2112,54 @@
   syncLigne();
   newRound();
 
+  /* Lien d'invitation : « ?salon=CODE » dans l'adresse. Le parametre est retire
+     aussitot lu, pour qu'un rechargement reprenne la place obtenue (ci-dessous)
+     au lieu de rejoindre une seconde fois. « history » designe ici la liste des
+     coups : l'historique du navigateur est window.history. */
+  function codeInvitation() {
+    var brut = null, reste = [], morceaux = String(location.search || '').replace(/^\?/, '').split('&');
+    for (var i = 0; i < morceaux.length; i++) {
+      if (!morceaux[i]) continue;
+      var egal = morceaux[i].indexOf('=');
+      if ((egal < 0 ? morceaux[i] : morceaux[i].slice(0, egal)) !== 'salon') { reste.push(morceaux[i]); continue; }
+      if (brut === null) brut = egal < 0 ? '' : morceaux[i].slice(egal + 1);
+    }
+    if (brut === null) return null;
+    try {
+      window.history.replaceState(null, '', location.pathname + (reste.length ? '?' + reste.join('&') : '') + location.hash);
+    } catch (e) {}
+    try { brut = decodeURIComponent(brut); } catch (e) { return null; }
+    brut = brut.replace(/^\s+|\s+$/g, '').toUpperCase();
+    return /^[A-Z0-9]{4,8}$/.test(brut) ? brut : null;
+  }
+
+  /* Une partie a distance etait en cours quand la page a ete rechargee, ou
+     dechargee par le telephone : on y retourne au lieu de rouvrir, sans un
+     mot, un jeu local. Les reglages locaux charges ci-dessus sont mis de cote
+     par entrerEnLigne() et reviennent si le salon a disparu. Une invitation
+     passe avant, sauf si elle designe le salon ou l'on tient deja une place. */
+  (function () {
+    var invitation = codeInvitation();
+    var garde = salonMemorise();
+    var tenue = !!(garde && garde.code && garde.jeton);
+    if (!invitation && !tenue) return;
+    var modeCharge = mode;
+    mode = 'ligne';
+    $('modeSel').value = mode;
+    $('levelField').hidden = true;
+    syncLigne();
+    /* Le lien de son propre salon ne fait pas « rejoindre » : on y tient deja
+       une place, on la reprend. */
+    if (invitation && !(tenue && garde.code === invitation)) { entrerEnLigne(invitation); return; }
+    entrerEnLigne();
+    repriseDemarrage = modeCharge;
+  })();
+
   window.addEventListener('beforeunload', save);
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); }
+    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); lancerReprise(); sonder(); }
   });
+  window.addEventListener('online', function () { lancerReprise(); sonder(); });
 })();
 </script>
 <!--ARTIFACT-END-->

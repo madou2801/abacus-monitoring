@@ -14,7 +14,8 @@ var LISTE = [
   [ici('tournoi.js'), '--niveau', 'fort', '--grille', '3', '--parties', '60', '--graine', '5', '--seuil', '50'],
   [ici('f2-antisymetrie.js')],
   [ici('transitions.js')],
-  [ici('ligne.js')]
+  [ici('ligne.js')],
+  [ici('revue5.js')]
 ];
 if (process.argv.indexOf('--long') >= 0) LISTE.push([ici('tournoi.js'), '--niveau', 'fort', '--parties', '60', '--graine', '5', '--seuil', '35']);
 var ko = 0;
