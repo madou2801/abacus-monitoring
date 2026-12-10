@@ -224,3 +224,22 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
   partie) : la page défile alors verticalement, les mers restant collées en haut.
 - **Outil de banc** : `offsetParent` n'existe pas sur un élément SVG ; la première version du banc lisait donc
   « plateau absent » et passait à tort. La visibilité se lit maintenant aux boîtes (`getClientRects`).
+
+## E3 — tablette en paysage, et largeurs étroites
+
+- **Avant (exécuté)** : à 1024 × 768 pendant le placement, `ECHEC E3 1024 × 768 tactile, placement, mer 10 : hauteur
+  de page 863 px (fenêtre 768)`, 812 px pour la mer de 8, 788 px à la souris (mer de 10). En bataille et sur l'écran
+  de passage, la page tenait déjà (768 px).
+- **Changement** : règle `@media (min-width: 900px) and (max-height: 820px)` : marges verticales de la page réduites
+  (10 px en haut, 12 px en bas, 9 px entre les blocs, 7 px au-dessus de la règle du jeu), chantier un peu plus serré,
+  ses quatre commandes sur deux colonnes, colonne de droite portée de 248 à 272 px pour qu'elles y tiennent sans
+  retour à la ligne.
+- **Après (série `e3`)** : `scrollHeight` = 768 dans les douze cas mesurés (tactile et souris, placement, bataille,
+  passage, mers de 10 et de 8). Captures regardées : il reste une centaine de pixels libres sous le chantier.
+- **Décision** : les marges seules ne suffisaient pas en tactile (59 px gagnés pour 95 à trouver sans descendre les
+  commandes sous 46 px) ; d'où les commandes du chantier sur deux colonnes. Contrepartie : en bataille à 1024 px de
+  large, chaque mer perd 12 px (case de 33 px au lieu de 34,1).
+- **Largeurs de 320 et 360 px (série `largeurs`)** : `scrollWidth` égal à la largeur de fenêtre en placement, en
+  bataille et sur l'écran de passage, avant comme après ; aucun élément ne dépasse à droite. Rien à corriger.
+- **Non mesuré** : une vraie tablette (barres du navigateur, zoom du texte) ; la fin de manche avec son verdict
+  affiché à 1024 × 768.

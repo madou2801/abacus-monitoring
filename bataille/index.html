@@ -371,6 +371,19 @@
     .navire { min-height: 46px; }
   }
 
+  /* ---------- Tablette en paysage, fenêtre large mais basse ----------
+     À 1024 × 768 la page dépassait la fenêtre de 20 à 95 px pendant le
+     placement : on resserre les marges verticales, et le chantier range ses
+     quatre commandes sur deux colonnes dans une colonne un peu plus large. */
+  @media (min-width: 900px) and (max-height: 820px) {
+    .coque { padding-block: 10px 12px; gap: 9px; }
+    .pont { grid-template-columns: minmax(0, 1fr) 272px; }
+    details.regle { padding-top: 7px; }
+    .chantier { gap: .35rem; padding: .55rem .65rem; }
+    .chantier .commandes { grid-template-columns: repeat(2, 1fr); gap: .4rem; }
+    .chantier .btn { padding-left: .5rem; padding-right: .5rem; gap: .35rem; }
+  }
+
   /* ---------- Téléphone en paysage ----------
      La hauteur manque : les mers passent à gauche, dimensionnées sur la hauteur
      de la fenêtre, et tout le reste (réglages, chantier, trait, score) descend
