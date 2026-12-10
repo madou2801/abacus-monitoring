@@ -149,6 +149,16 @@
   @media (min-width: 900px) { .table { grid-template-columns: minmax(0, 1fr) 280px; } }
 
   .plateau-zone { display: grid; gap: .35rem; width: 100%; max-width: min(100%, 74dvh); margin-inline: auto; }
+  /* Tablette couchée, portable : la page en partie tient dans l'écran. Les
+     marges verticales sont resserrées et le damier laisse 15 rem à l'en-tête,
+     aux deux camps et à la ligne « Règle du jeu », sans descendre pour cela
+     sous 30 rem de côté (écran plus bas : la règle d'avant, 74dvh, reste). */
+  @media (min-width: 900px) {
+    .plateau-zone { max-width: min(100%, 74dvh, max(100dvh - 15rem, 30rem)); }
+  }
+  @media (min-width: 900px) and (max-height: 860px) {
+    .coque { padding-block: calc(var(--pas) * .9) calc(var(--pas) * 1.1); gap: calc(var(--pas) * .8); }
+  }
   .camp {
     display: flex; align-items: baseline; justify-content: space-between; gap: .6rem;
     font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;

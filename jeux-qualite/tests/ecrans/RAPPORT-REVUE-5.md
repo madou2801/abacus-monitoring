@@ -155,3 +155,13 @@ Avant : `scrollHeight` de 832 px (doigt) et 821 px (souris) à 1024 × 768 ; 932
 hauteur : `100dvh − 16,5 rem` pour les rangées, avec la variable `--rangees` introduite pour E2. Sous 860 px de large
 rien ne change : sur un téléphone debout, borner par la hauteur donnerait des cartes de 41 px à 30 cartes.
 Marge mesurée à 1024 × 768 au doigt : environ 20 px (16 px ajoutés à la réserve après une première mesure à 5 px).
+
+### dames — reproduit, corrigé
+
+Avant : `scrollHeight` de 834 px (doigt) et 823 px (souris) à 1024 × 768. Après : 768 px, dernier élément à 737 px
+(marge de 15 px au doigt, 26 px à la souris). Resserrer les marges ne suffisait pas (50 px à gagner au plus, 66 px à
+trouver) : au-dessus de 900 px de large le damier laisse 15 rem au reste de la page
+(`max(100dvh − 15rem, 30rem)`, borné comme avant par 74dvh) et, sous 860 px de haut, les marges verticales de la coque
+passent de 1,6 / 2,4 / 1,15 pas à 0,9 / 1,1 / 0,8. À 1024 × 768 le damier passe de 568 à 528 px de côté (−7 %). Le
+plancher de 30 rem laisse les écrans plus bas comme avant : à 1366 × 650 le damier fait 480 px (481 avant) et la ligne
+« Règle du jeu » reste sous le pli, comme avant.
