@@ -174,7 +174,10 @@ Tous dans `jeux-qualite/tests/`, lancés par `node jeux-qualite/tests/tout.js`.
 | Morpion, P4 | `revue5.js` (un par jeu) | 53 par jeu |
 | Sept jeux | `j1-…`, `j2-…`, `j3-…`, `e4-…`, `e5-…`, `e6-…`, `ecrans/mise-en-page.js` | 13 + 16 + 14 + 17 + 22 + 30 + 70 |
 
-RESULTAT_RECETTE
+**Recette générale à la tête de la branche : les 30 bancs passent**, sans
+échec, dont les tournois courts du morpion et du Puissance 4 (96 contrôles par
+jeu) et le banc de mise en page des sept jeux (70 contrôles, avec Archivo comme
+avec les polices de repli). Durée : environ quinze minutes.
 
 ## 10. Décisions qui restent au propriétaire
 
