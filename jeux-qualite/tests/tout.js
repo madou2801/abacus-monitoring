@@ -20,10 +20,11 @@ const COURANTS = [
   'serveur/lot-c.js', 'serveur/salons.js', 'serveur/mise-en-ligne.js', 'serveur/bataille-depart.js',
   'serveur/reseau-partage.js', 'serveur/redemarrage.js',
   'pwa/hors-ligne.js', 'site/accueil.js', 'site/hors-ligne.js',
-  'solitaire/lot-j.js', 'solitaire/objectifs.js',
+  'solitaire/lot-j.js', 'solitaire/objectifs.js', 'solitaire/j1-defi-rechargement.js', 'solitaire/e6-encoche.js',
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
   'dames/regles.js', 'dames/interface.js',
-  'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js',
+  'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js', 'taquin/j2-record-zero.js', 'taquin/j3-fleches-focus.js',
+  'ecrans/mise-en-page.js',
   /* ces trois-là sont eux-mêmes des lanceurs : ils enchaînent les bancs de leur jeu */
   'taupes/tout.js', 'morpion/tout.js', 'puissance4/tout.js'
 ];

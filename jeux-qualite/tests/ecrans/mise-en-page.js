@@ -252,7 +252,8 @@ const resume = (serie, m) => serie === 'e1'
 
 (async () => {
   const args = process.argv.slice(2).filter((a) => a.indexOf('--') !== 0);
-  const quoi = args[0];
+  /* sans argument (lanceur général) : les sept jeux */
+  const quoi = args[0] || 'tous';
   if (!quoi || (quoi !== 'tous' && !JEUX[quoi])) {
     console.error('usage : node mise-en-page.js <' + Object.keys(JEUX).join('|') + '|tous> [e1] [e2] [e3] [--detail]');
     process.exit(2);
