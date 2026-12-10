@@ -138,3 +138,20 @@ Banc : `mise-en-page.js solitaire e2`, 5 écrans × 30 configurations, vert avec
 la colonne de droite peut rester plus haute que l'écran (dames, memory à quatre joueurs, solitaire) : la page défile
 alors verticalement, le plateau reste entier à l'écran. Rien de tout cela n'est vérifié sur un téléphone réel :
 Chromium, fenêtre aux dimensions du téléphone, `hasTouch`.
+
+## E3 — tablette et portable en paysage
+
+Au départ : memory, dames, taupes et solitaire défilaient à 1024 × 768 (800 à 834 px de page) ; les cartes du memory
+passaient sous le pli à 1366 × 650 (bas à 720 px, 833 px à 30 cartes) ; le solitaire aussi quand la barre du temps par
+coup est affichée (660 px, non signalé par les relecteurs). Taquin, mots et awalé tenaient déjà.
+Le banc dit maintenant, pour E3, où s'arrête le dernier élément visible : la coque fait au moins la hauteur de l'écran,
+`scrollHeight` seul ne dit donc pas la marge restante.
+
+### memory — reproduit, corrigé
+
+Avant : `scrollHeight` de 832 px (doigt) et 821 px (souris) à 1024 × 768 ; 932 px à 30 cartes ; bas des cartes à
+720 px à 1366 × 650. Après : 768 px, toutes configurations (4 tailles × 1 à 4 joueurs) ; bas des cartes à 517 px à
+1366 × 650. À partir de 860 px de large (mise en page à deux colonnes), la largeur de la grille est bornée par la
+hauteur : `100dvh − 16,5 rem` pour les rangées, avec la variable `--rangees` introduite pour E2. Sous 860 px de large
+rien ne change : sur un téléphone debout, borner par la hauteur donnerait des cartes de 41 px à 30 cartes.
+Marge mesurée à 1024 × 768 au doigt : environ 20 px (16 px ajoutés à la réserve après une première mesure à 5 px).

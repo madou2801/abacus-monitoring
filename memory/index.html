@@ -167,6 +167,22 @@
     max-width: calc(var(--colonnes, 4) * 124px);
     margin-inline: auto;
   }
+  @media (min-width: 860px) {
+    /* Écran large et peu haut (portable, tablette couchée) : la grille est
+       bornée par la hauteur de l'écran pour que toutes ses rangées tiennent
+       au-dessus du pli. Une carte fait 5 de large pour 6 de haut ; 16,5 rem
+       couvrent l'en-tête, les marges, le bord du tapis et la ligne « Règle du
+       jeu ». --rangees est posée par le script, à côté de --colonnes. */
+    .cartes {
+      --ecart: .6rem;
+      --haut-cartes: calc(100vh - 16.5rem);
+      --haut-cartes: calc(100dvh - 16.5rem);
+      gap: var(--ecart);
+      max-width: min(calc(var(--colonnes, 4) * 124px),
+        calc((var(--haut-cartes) - (var(--rangees, 4) - 1) * var(--ecart)) * 5 * var(--colonnes, 4) / (6 * var(--rangees, 4))
+             + (var(--colonnes, 4) - 1) * var(--ecart)));
+    }
+  }
   .carte {
     appearance: none; border: 0; padding: 0; margin: 0;
     background: transparent; cursor: pointer;

@@ -171,6 +171,14 @@ const mesurer = (page, jeu) => page.evaluate(({ sel, cartes }) => {
     const c = plage.getBoundingClientRect();
     if (c.width && (c.left < boite.left - 1 || c.right > boite.right + 1)) rognes.push(nomDe(e) + ' (libellé de ' + Math.round(c.width) + ' px dans ' + Math.round(boite.width) + ')');
   });
+  /* jusqu'où descend le contenu réel (la coque fait au moins la hauteur de l'écran : scrollHeight ne dit pas la marge) */
+  let basContenu = 0;
+  [].forEach.call(document.querySelectorAll('button, select, summary, svg, canvas, dt, dd, p, li, h2'), (e) => {
+    if (!visible(e) || masque(e)) return;
+    if (e.tagName !== 'SUMMARY' && e.closest('details:not([open])')) return;      /* règle du jeu repliée */
+    const b = e.getBoundingClientRect();
+    if (b.bottom > basContenu) basContenu = b.bottom;
+  });
   let basCartes = null, nbCartes = 0;
   if (cartes) {
     [].forEach.call(document.querySelectorAll(cartes), (c) => { const b = c.getBoundingClientRect(); nbCartes++; if (basCartes === null || b.bottom > basCartes) basCartes = b.bottom; });
@@ -179,7 +187,7 @@ const mesurer = (page, jeu) => page.evaluate(({ sel, cartes }) => {
   return {
     iw, ih, sw: de.scrollWidth, sh: de.scrollHeight,
     haut: A(r.top), bas: A(r.bottom), gauche: A(r.left), droiteP: A(r.right), l: A(r.width), h: A(r.height),
-    droite: A(droite), coupable, dessus, coupees, rognes, basCartes: basCartes === null ? null : A(basCartes), nbCartes
+    droite: A(droite), coupable, dessus, coupees, rognes, basContenu: A(basContenu), basCartes: basCartes === null ? null : A(basCartes), nbCartes
   };
 }, { sel: jeu.plateau, cartes: jeu.cartes || null });
 
@@ -240,7 +248,7 @@ const resume = (serie, m) => serie === 'e1'
   ? 'scrollWidth ' + m.sw + '/' + m.iw + ', bord droit ' + m.droite
   : serie === 'e2'
     ? 'plateau ' + m.l + ' × ' + m.h + ', bas ' + m.bas + '/' + m.ih + ', scrollWidth ' + m.sw + '/' + m.iw
-    : 'scrollHeight ' + m.sh + '/' + m.ih + ', bas du plateau ' + (m.basCartes !== null ? m.basCartes : m.bas);
+    : 'scrollHeight ' + m.sh + '/' + m.ih + ', dernier élément à ' + m.basContenu + ', bas du plateau ' + (m.basCartes !== null ? m.basCartes : m.bas);
 
 (async () => {
   const args = process.argv.slice(2).filter((a) => a.indexOf('--') !== 0);
@@ -293,7 +301,7 @@ const resume = (serie, m) => serie === 'e1'
           const pb = juger(serie, ecran, jeu, m);
           lignes.push('        ' + (pb.length ? '✗ ' : '· ') + c.nom + ' : ' + resume(serie, m) + (pb.length ? '  →  ' + pb.join(' ; ') : ''));
           if (pb.length) mauvais.push(c.nom + ' : ' + pb.join(' ; '));
-          const note = serie === 'e1' ? Math.max(m.sw, m.droite) : serie === 'e2' ? m.bas : (ecran.regle === 'page' ? m.sh : (m.basCartes !== null ? m.basCartes : m.bas));
+          const note = serie === 'e1' ? Math.max(m.sw, m.droite) : serie === 'e2' ? m.bas : (ecran.regle === 'page' ? Math.max(m.sh, m.basContenu) : (m.basCartes !== null ? m.basCartes : m.bas));
           if (pire === null || note > pire.note) pire = { note, nom: c.nom, m };
         }
         const etiquette = serie.toUpperCase() + ' ' + nom + ' ' + ecran.nom + ' : ' + configs.length + ' configuration(s)';
