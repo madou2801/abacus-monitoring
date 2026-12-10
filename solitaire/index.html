@@ -642,6 +642,54 @@
     .field select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
     .field::after { bottom: 1.12rem; }
   }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le plateau passe à gauche, sur toute
+     la hauteur utile, et reste à l'écran ; les réglages, les compteurs et les
+     commandes passent à droite. Le titre n'est plus affiché (il reste lu par
+     les lecteurs d'écran) ; la ligne « trous, pions, objectif » reste. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .shell {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      grid-template-areas: "plateau entete" "plateau nuancier" "plateau rail" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; gap: .4rem; }
+    h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* les listes se partagent la largeur de la colonne, deux par rangée quand elle le permet */
+    .settings { width: 100%; }
+    .field { flex: 1 1 8rem; min-width: 0; }
+    .field:nth-child(2) { flex-grow: 3; }          /* « Plateau » a les libellés les plus longs */
+    .field select { width: 100%; }
+    .swatches { grid-area: nuancier; }
+    .play { display: contents; }
+    .board-col { grid-area: plateau; position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    /* un panneau de défi peut être plus haut que l'écran : il défile avec la page */
+    .board-col:has(.panneau:not([hidden])) { position: static; }
+    .board-wrap, .pace, .panneau { max-width: none; }
+    /* quand la barre du temps par coup est affichée au-dessus du plateau, il lui laisse sa hauteur */
+    .board-col:has(.pace:not([hidden])) .board-wrap { max-width: calc(var(--cote) - 2.5rem); }
+    .rail { grid-area: rail; position: static; gap: .5rem; }
+    .stats { margin: 0; }
+    /* cellules étroites : « Meilleur temps » doit y tenir sur deux lignes sans être rogné */
+    .stat { padding-inline: .35rem; }
+    .stat dt { font-size: .62rem; letter-spacing: .04em; overflow-wrap: anywhere; }
+    .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    details.rules { grid-area: regle; }
+  }
+  /* colonne de droite étroite : les commandes gardent leur libellé seul et passent à la ligne au besoin */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 859px) {
+    .controls { display: flex; flex-wrap: wrap; }
+    .controls .btn { flex: 1 1 auto; padding-inline: .55rem; }
+    .controls .btn svg { display: none; }
+  }
 </style>
 
 <div class="shell">

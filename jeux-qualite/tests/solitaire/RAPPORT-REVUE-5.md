@@ -56,3 +56,8 @@ largeur minimale de son contenu le plus large : les trois boutons « Annuler / R
 
 **Après, exécuté.** 32/32 à 320 et à 360 px, avec Archivo et en repli. Aucun texte rogné (« Meilleur temps » passe sur
 deux lignes dans sa cellule).
+
+## E2 — téléphone couché
+
+Détail dans `../ecrans/RAPPORT-REVUE-5.md` (section solitaire). Avant : bas du plateau à 427,5 px à 740 × 360. Après :
+352 px, plateau de 344 px, 30 configurations × 5 écrans couchés.

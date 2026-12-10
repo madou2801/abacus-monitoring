@@ -121,3 +121,20 @@ Les boutons « Cadence » gardent leur icône (moins, plus : c'est elle qui les 
 Sous 340 px de haut, l'étiquette « Niveau » n'est plus affichée et les icônes des métiers passent à 16 px.
 Ni la géométrie des niveaux, ni le dessin, ni les quotas ne sont touchés : seule la taille affichée du canevas change.
 Banc : `mise-en-page.js taupes e2`, 5 écrans × 3 niveaux, vert avec Archivo et en repli ; `taupes/tout.js` : 14 bancs verts.
+
+### solitaire — reproduit, corrigé
+
+Avant : bas du plateau à 427,5 px à 740 × 360 (459,5 avec la barre du temps par coup), plateau de 245 px. Après :
+344 px de côté, bas à 352 px, pour les cinq plateaux, les trois modes et les deux rythmes (30 configurations). Le
+plateau est en `position: sticky`. Quand la barre du temps par coup est affichée au-dessus de lui, il lui laisse 2,5 rem
+(`.board-col:has(.pace:not([hidden]))` ; `:has()` était déjà employé dans cette feuille ; un navigateur qui l'ignore
+laisse le plateau dépasser de la hauteur de la barre). Les quatre listes de réglages se partagent la colonne de droite,
+deux par rangée quand elle le permet : « Plateau » y est tronqué (« Octogone français — 37 tr… »), la ligne « trous,
+pions, objectif » juste au-dessus reste affichée. Les panneaux du défi prennent la colonne de gauche et défilent avec
+la page. Sous 860 px de large, les commandes perdent leur icône et passent à la ligne au besoin.
+Banc : `mise-en-page.js solitaire e2`, 5 écrans × 30 configurations, vert avec Archivo et en repli.
+
+**Bilan E2.** `node mise-en-page.js tous e2` : 35 lignes sur 35 (33 en échec au départ). Sur les plus petits téléphones
+la colonne de droite peut rester plus haute que l'écran (dames, memory à quatre joueurs, solitaire) : la page défile
+alors verticalement, le plateau reste entier à l'écran. Rien de tout cela n'est vérifié sur un téléphone réel :
+Chromium, fenêtre aux dimensions du téléphone, `hasTouch`.
