@@ -204,3 +204,23 @@ Lancer un banc : `JEUX_ESSAI_PORT=<port du serveur> node jeux-qualite/tests/bata
 - **Après** : B6a à B6l passent (hors ligne et en ligne : un seul `coup` envoyé, à la confirmation).
 - **Reste** : le placement des navires au doigt reste en un temps (il est réversible : « Tout retirer », ou reposer
   le navire). Un stylet (`pen`) tire en un geste, comme la souris.
+
+## E2 — téléphone en paysage
+
+- **Avant (exécuté)** : `ECHEC E2 740 × 360 mer 10, placement : bas du plateau 392 px (fenêtre 360)`, de même en
+  bataille et à 667 × 375 (398 px pour 375) ; titre visible, réglages et score sous les plateaux.
+- **Changement** : règle `@media (orientation: landscape) and (max-height: 500px)`. La page devient une grille à deux
+  colonnes : à gauche les mers (bloc `.scene`, collant en haut de fenêtre), à droite réglages puis chantier, trait,
+  score et commandes ; la règle du jeu passe dessous sur toute la largeur. Le titre et les étiquettes des listes sont
+  masqués à l'œil (rognés, toujours lus par un lecteur d'écran). Tailles : une mer seule (placement)
+  `min(100dvh - 46px, 60vw)` ; deux mers (bataille) `min(100dvh - 100px, (largeur utile - 200px) / 2)` chacune.
+- **Après (série `e2` de `revue5-ecrans.js`)** : à 740 × 360, 844 × 390 et 667 × 375, mers de 10 et de 8 : bas des
+  plateaux dans la fenêtre (347 px en placement, 287 px en bataille à 740 × 360), pas de défilement horizontal, titre
+  masqué, réglages et score à droite ; le bouton « Tirer » de B6 tient sous la mer adverse (292 à 338 px pour 360).
+- **Décisions** : le constat donnait `min(100dvh - marges, 60vw)` pour « le plateau » ; la bataille en a deux. La
+  formule est gardée pour la mer seule ; en bataille chaque mer est plus petite (254 px à 740 × 360, cases de 24 px ;
+  218 px et cases de 21 px à 667 × 375) pour laisser 180 px à la colonne de droite et la place du bouton « Tirer ».
+  La colonne de droite est plus haute que la fenêtre dans certains états (chantier de placement, commandes de
+  partie) : la page défile alors verticalement, les mers restant collées en haut.
+- **Outil de banc** : `offsetParent` n'existe pas sur un élément SVG ; la première version du banc lisait donc
+  « plateau absent » et passait à tort. La visibilité se lit maintenant aux boîtes (`getClientRects`).
