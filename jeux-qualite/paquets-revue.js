@@ -1,7 +1,7 @@
 /*
  * Fabrique les paquets à remettre aux relecteurs : un fichier par conversation,
- * qui contient le brief puis les fichiers à relire ensemble (section 1 du
- * brief). Il suffit de joindre ou de coller un paquet dans une conversation
+ * qui contient le compte rendu des dernières corrections, le brief, puis les
+ * fichiers à relire ensemble (section 1 du brief). Il suffit de joindre ou de coller un paquet dans une conversation
  * neuve.
  *
  *     node jeux-qualite/paquets-revue.js <dossier de sortie>
@@ -23,6 +23,10 @@ fs.mkdirSync(sortie, { recursive: true });
 const masquer = (t) => t.replace(/\b(?!127\.0\.0\.1\b)(\d{1,3}\.){3}\d{1,3}\b/g, 'ADRESSE-MASQUEE');
 const lire = (f) => masquer(fs.readFileSync(path.join(RACINE, f), 'utf8'));
 const brief = lire('jeux-qualite/BRIEF-REVUE-5.md');
+/* Le compte rendu de la dernière vague de corrections passe avant le brief :
+   c'est lui qui dit ce qu'il faut attaquer maintenant. */
+const compteRendu = fs.existsSync(path.join(RACINE, 'jeux-qualite/COMPTE-RENDU-REVUE-6.md'))
+  ? lire('jeux-qualite/COMPTE-RENDU-REVUE-6.md').replace(/\s+$/, '') + '\n\n---\n\n' : '';
 let version = '';
 try { version = execSync('git rev-parse --short HEAD', { cwd: RACINE }).toString().trim(); } catch (e) {}
 
@@ -63,10 +67,12 @@ paquets.forEach((p) => {
     corps += bloc(nom, m.texte); noms.push(nom);
   }
   const tete = '> **Paquet de revue — ' + p.titre + '.** Version ' + (version || 'inconnue') + ' de la branche.\n'
-    + '> Ce document contient le brief, puis ' + noms.length + ' fichier' + (noms.length > 1 ? 's' : '') + ' à relire :\n'
+    + '> Ce document contient ' + (compteRendu ? 'le compte rendu des dernières corrections, le brief n° 5' : 'le brief') + ', puis ' + noms.length + ' fichier' + (noms.length > 1 ? 's' : '') + ' à relire :\n'
     + noms.map((n) => '> - `' + n + '`').join('\n') + '\n'
-    + '> Lisez le brief en entier avant le code. Répondez selon la section 3, et aux questions de la section 6 qui portent sur ces fichiers.\n\n';
-  const texte = tete + brief.replace(/\s+$/, '') + corps;
+    + (compteRendu
+      ? '> Lisez le compte rendu, puis le brief, avant le code. Répondez selon la section 3 du brief, et aux questions de la section 10 du compte rendu qui portent sur ces fichiers.\n\n'
+      : '> Lisez le brief en entier avant le code. Répondez selon la section 3, et aux questions de la section 6 qui portent sur ces fichiers.\n\n');
+  const texte = tete + compteRendu + brief.replace(/\s+$/, '') + corps;
   const cible = path.join(sortie, 'revue-' + p.nom + '.md');
   fs.writeFileSync(cible, texte);
   console.log(path.basename(cible) + '  ' + Math.round(Buffer.byteLength(texte) / 1024) + ' Ko');
