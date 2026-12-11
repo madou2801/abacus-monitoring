@@ -23,6 +23,9 @@ Banc : `q2-niveau1-banquette.js` (7 contrôles). `d4-niveau1.js` adapté (voir p
 - **`d4-niveau1.js`** : la variante V3 est devenue le niveau ; « niveau actuel » est le niveau à banquette, l'ancien terrain
   est mesuré sur une copie en mémoire (banquette réduite à une largeur nulle), V1 et V2 sont appliquées à l'ancien terrain.
   Contrôle ajouté : sur le niveau actuel, A tenue en 180, 190, 199 et B sur 20 px au moins.
+- **`d5-enregistrement.json`** (réécrit par `d5-decalages.js` à chaque passage) : la solution enregistrée du niveau 1
+  sauve maintenant 9 au lieu de 8, et tient à −6 et −3 pas sur la bâtisseuse (0 avant) ; seul +6 perd encore (refus :
+  la taupe est déjà en chute). Niveaux 2 et 3 inchangés.
 - **Reste** : rien de touché à la solution de référence du niveau 1 dans `d5-decalages.js` (x = 194..198 : toujours dans la
   fenêtre). Le niveau est plus tolérant ; qu'un joueur réel le trouve aisé n'est pas mesuré.
 
