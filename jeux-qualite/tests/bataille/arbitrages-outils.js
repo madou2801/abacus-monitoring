@@ -26,7 +26,8 @@ const { execFileSync } = require('child_process');
 
 const RACINE = path.resolve(__dirname, '../../..');
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const MERS = { '10': { n: 10, tailles: [5, 4, 3, 3, 2] }, '8': { n: 8, tailles: [4, 3, 3, 2] } };
+const MERS = { '10': { n: 10 }, '8': { n: 8 } };
+const TAILLES = { 'porte-avions': 5, 'croiseur': 4, 'contre-torpilleur': 3, 'sous-marin': 3, 'torpilleur': 2 };
 
 /* La page du commit de départ, telle qu'un navigateur l'a gardée en cache. */
 function ancienneVersion() {
@@ -61,7 +62,7 @@ function fauxServeur(port, reglages, hote) {
   const fermetures = [];     /* { conn, code } fermetures décidées par le serveur */
   const connexions = new Set();
   const pages = { '/bataille/': () => fs.readFileSync(path.join(RACINE, 'bataille/index.html')) };
-  let requetesSw = 0, numeroConn = 0;
+  let requetesSw = 0, numeroConn = 0, refus = false;
 
   const httpSrv = http.createServer((req, res) => {
     const url = req.url.split('?')[0];
@@ -80,7 +81,7 @@ function fauxServeur(port, reglages, hote) {
   });
 
   httpSrv.on('upgrade', (req, sock) => {
-    if (req.url.split('?')[0] !== '/ws') { sock.destroy(); return; }
+    if (req.url.split('?')[0] !== '/ws' || refus) { sock.destroy(); return; }
     const acc = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + acc + '\r\n\r\n');
     const conn = { id: ++numeroConn, sock, ouverte: true, moi: null };
@@ -228,11 +229,10 @@ function fauxServeur(port, reglages, hote) {
       const c = m.coup;
       if (c && typeof c === 'object') {
         if (e.flottes[moiP]) return erreur('Votre flotte est déjà en place.', 'COUP_REFUSE');
-        const tailles = MERS[e.mer].tailles;
-        e.flottes[moiP] = (c.flotte || []).map((n, k) => {
-          const cases = [];
-          for (let t = 0; t < tailles[k]; t++) cases.push(n.depart + (n.sens === 'v' ? t * e.largeur : t));
-          return { cle: n.cle, nom: n.cle, taille: tailles[k], cases, sens: n.sens, touches: 0 };
+        e.flottes[moiP] = (c.flotte || []).map((n) => {
+          const cases = [], taille = TAILLES[n.cle] || 1;
+          for (let t = 0; t < taille; t++) cases.push(n.depart + (n.sens === 'v' ? t * e.largeur : t));
+          return { cle: n.cle, nom: n.cle, taille, cases, sens: n.sens, touches: 0 };
         });
         return diffuser(s);
       }
@@ -282,10 +282,17 @@ function fauxServeur(port, reglages, hote) {
       /* messages reçus d'un type (et d'une connexion donnée, au besoin) */
       de: (type) => recus.filter((r) => r.m && r.m.type === type).map((r) => r.m),
       /* ajoute un salon tout fait (ancien code à 4 caractères, par exemple) */
-      salonTout: (code, mer) => {
-        const s = { code, jeu: 'bataille', options: { mer: mer || '10' }, manche: 1, score: { 1: 0, 2: 0, nulles: 0 }, joueurs: [], etat: etatNeuf(mer || '10', 1) };
+      salonTout: (code, mer, jeu) => {
+        const s = { code, jeu: jeu || 'bataille', options: { mer: mer || '10' }, manche: 1, score: { 1: 0, 2: 0, nulles: 0 }, joueurs: [], etat: etatNeuf(mer || '10', 1) };
         salons.set(code, s);
         return s;
+      },
+      /* les nouvelles connexions sont fermées aussitôt (serveur injoignable) */
+      refuser: (v) => { refus = !!v; },
+      /* coupe net (RST) la connexion d'un joueur assis */
+      couperJoueur: (code, place) => {
+        const s = salons.get(code), j = s && s.joueurs.find((x) => x.place === place);
+        if (j && j.conn) j.conn.couper();
       },
       couperTout: () => { for (const c of [...connexions]) c.couper(); },
       fermer: () => new Promise((res) => {

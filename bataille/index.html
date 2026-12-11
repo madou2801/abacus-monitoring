@@ -1389,7 +1389,9 @@
 
     if (mode === 'ligne') {
       if (!salon) return;
-      envoyer({ type: 'coup', coup: i });
+      /* Le numéro du coup : un tir renvoyé après une reprise, ou parti deux
+         fois du même tour, est refusé (PERIME) au lieu d'être joué deux fois. */
+      envoyer({ type: 'coup', coup: i, numero: coupsConnus });
       return;
     }
 
@@ -1464,6 +1466,7 @@
 
   var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
   var cleBrouillon = '';           /* salon, manche et place du placement en cours */
+  var coupsConnus = 0;             /* coups joués dans la manche, selon le dernier état reçu */
 
   /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
      après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
@@ -1661,7 +1664,9 @@
     if (!relance) return;
     if (mode !== 'ligne') { arreterRelance(); return; }
     if (relance.essai >= DELAIS_RELANCE.length) { arreterRelance(); panneauInjoignable(); return; }
-    var delai = DELAIS_RELANCE[relance.essai++];
+    /* Chaque délai × un facteur tiré entre 0,75 et 1,25 : après une coupure du
+       serveur, les joueurs ne reviennent pas tous à la même milliseconde. */
+    var delai = Math.round(DELAIS_RELANCE[relance.essai++] * (0.75 + Math.random() * 0.5));
     ouvrirPanneau('Reconnexion en cours',
       'Essai ' + relance.essai + ' sur ' + DELAIS_RELANCE.length + '. Votre place dans le salon est gardée.',
       null, 'Revenir à la machine', function () { revenirAuLocal(false); });
@@ -1890,6 +1895,9 @@
       return;
     }
     if ((m.type === 'salon' || m.type === 'etat') && !protocoleSuivi(m)) return;
+    /* Coup ou revanche d'un état dépassé : l'état à jour suit ou a déjà suivi ;
+       rien à dire au joueur. */
+    if (m.type === 'erreur' && m.code === 'PERIME') return;
     if (m.type === 'erreur') {
       demandeEnCours = false;
       annoncer(m.message);
@@ -1948,6 +1956,7 @@
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
     mancheLigne = typeof m.manche === 'number' ? m.manche : undefined;
+    coupsConnus = typeof m.partie.coups === 'number' ? m.partie.coups : 0;
 
     m.joueurs.forEach(function (j) {
       nomsLigne[j.place] = j.nom || ('Joueur ' + j.place);

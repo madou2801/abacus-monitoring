@@ -80,3 +80,29 @@ autre ; serveur simulé du protocole 2 (la reprise d'une place tenue ferme l'anc
   puis 12 s d'événements : 0 reprise.
 - **Reste** : contre un serveur qui ferme encore par 1000 (protocole 1), l'ancien comportement demeure (« Connexion
   perdue », et la boucle sur retour au premier plan) ; il disparaît avec le serveur du protocole 2.
+
+## Point 3 — reconnexion aléatoire, tirs numérotés
+
+Banc : `arbitrages-p3.js` (port 3913). Délais mesurés en vrai temps entre deux créations de WebSocket, serveur simulé
+qui refuse toute connexion ; `Math.random` fixé à 0 puis 0,9999 pour lire les deux bornes du facteur.
+
+- **Avant (exécuté)** : `ECHEC P3a facteur 0,75 (Math.random = 0) : écarts [1001,3006,8003] ms, attendu ≈ [750, 2250,
+  6000]` ; `ECHEC P3b … [1000,3006,8006] ms` ; `ECHEC P3d chaque tir porte numero : [{"coup":0}], 0 coups appliqués`
+  (contre le protocole 2, un tir sans numéro est refusé : la partie ne pouvait plus avancer).
+- **Changé** :
+  - `essaiSuivant()` : délai = `DELAIS_RELANCE[k] × (0,75 + Math.random() × 0,5)`, arrondi à la milliseconde.
+  - `coupsConnus` = `partie.coups` du dernier état ; chaque tir part avec `numero: coupsConnus`. La pose de flotte
+    n'en porte pas (commun.md).
+  - Une `erreur` de code `PERIME` (tir d'un état dépassé, ou revanche d'une manche passée) est absorbée sans message :
+    l'état à jour suit ou a déjà suivi.
+  - La page ne renvoie jamais un tir d'elle-même après une reprise (c'était déjà le cas) : c'est l'état repris qui dit
+    si le tir est passé.
+- **Mesuré** : écarts [751, 2253, 6004] ms avec le facteur 0,75 et [1250, 3755, 10004] ms avec 1,25 ; tirs numérotés
+  0 puis 1 ; tir appliqué puis connexion coupée net avant l'état, « Connexion perdue », reprise : appliqué **1 fois**,
+  envoyé 1 fois ; deux clics rapides sur deux cases du même tour : 2 tirs de même numéro (4), 1 appliqué, le second
+  refusé PERIME sans annonce ni panneau. Mutation : sans l'absorption, `ECHEC P3g refus PERIME absorbé : annonce « Ce
+  coup a déjà été joué ou n’est plus à jour. »`.
+- **Bancs existants** : `jeu.js`, `en-ligne.js`, `revue5.js` (15 bancs, 159 contrôles) passent contre le vrai serveur
+  de cette copie (protocole 1, qui ignore `numero`).
+- **Reste** : la relance automatique ne part toujours que sur un événement (page revenue, réseau revenu, socket morte),
+  pas sur une simple fermeture subie (choix L3 de la revue 6, inchangé).
