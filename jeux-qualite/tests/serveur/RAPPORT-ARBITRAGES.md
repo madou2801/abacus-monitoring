@@ -56,7 +56,7 @@ réseau : 120 échecs en dix minutes, puis un code examiné par seconde
 `MAX_ECHECS_PAR_CONNEXION`). `JEU_INCOMPATIBLE`, `SALON_COMPLET` et les
 reprises fausses comptaient aussi comme échecs.
 
-**Banc** `serveur/q9-seaux.js` (14 contrôles, ~50 s). Sur le code du point 1 :
+**Banc** `serveur/q9-seaux.js` (13 contrôles, ~50 s). Sur le code du point 1 :
 8 échecs, dont « 500 codes faux … : 138 examinés, 335 refusés sans examen,
 2 connexion coupée » et « débit examiné : … 5.07 par seconde ».
 
@@ -86,8 +86,8 @@ reprises fausses comptaient aussi comme échecs.
 | Cas | Mesure |
 |---|---|
 | 20 joueurs, même X-Real-IP, connexions distinctes, chacun rejoint un salon existant | 20/20, le dernier en 3 à 4 ms |
-| 50 joueurs | 50/50, le dernier en 7 ms |
-| 100 joueurs | 100/100, le dernier en 12 à 15 ms |
+| 50 joueurs | 50/50, le dernier en 7 à 13 ms |
+| 100 joueurs | 100/100, le dernier en 12 à 15 ms (100 = `MAX_CONNEXIONS_PAR_IP`, plafond de connexions par réseau, inchangé) |
 | 500 codes faux d'une adresse, 10 connexions, un envoi toutes les 50 ms (25 s) | 45 examinés, 455 refusés sans examen, aucune connexion coupée |
 | Débit examiné | 21 la première seconde, puis 24 entre 2 s et 25 s : **1,04 par seconde** |
 | Une seule connexion | 3 codes faux examinés, 4e refusé avec `attente` 1 999 ms ; après l'attente, le suivant est examiné |
@@ -98,7 +98,7 @@ reprises fausses comptaient aussi comme échecs.
 **Réponse à la question de la revue 6** (un attaquant sur le réseau d'un
 joueur légitime). Mesuré, sans assertion : pendant l'attaque ci-dessus, un
 joueur de la même adresse, bon code en main, un essai par seconde à phase
-aléatoire : **1 à 2 entrées sur 19 à 21 essais**. Avec un attaquant qui
+aléatoire : **1 à 2 entrées sur 19 à 21 essais** (trois passages). Avec un attaquant qui
 reste sous le plafond de messages (10 connexions, un envoi toutes les 55 ms
 chacune, script jetable hors dépôt) : **0 entrée sur 18 essais** en 20 s.
 Un attaquant en boucle fermée, lui, est coupé par le plafond de 200 messages
@@ -317,11 +317,11 @@ d'en-têtes), **pas sur le VPS** ni sur sa version de nginx.
 
 ## 7. `ipClient` (point 8 du propriétaire)
 
-**Banc** `serveur/q7-ipclient.js` (14 contrôles). L'adresse retenue est
+**Banc** `serveur/q7-ipclient.js` (11 contrôles). L'adresse retenue est
 observée par le plafond de salons par réseau réglé à 1 (`TROP_DE_SALONS` =
 même réseau).
 
-**Confirmé sur le code du point 6** (12 contrôles sur 14 passaient déjà) :
+**Confirmé sur le code du point 6** (9 contrôles sur 11 passaient déjà) :
 depuis un mandataire déclaré, X-Real-IP est lu (IPv4, `::ffff:` ramené à
 l'IPv4, IPv6 regroupé par /64) ; vide, invalide, « adresse:port », deux
 valeurs sur une ligne, deux en-têtes (Node les joint par une virgule) :
@@ -398,3 +398,36 @@ de `7749f73`.
 **Ce que les bancs ne prouvent pas** : rien n'a été joué sur le VPS ; `ssh`
 réel (guillemets, `$` échappés) n'est simulé que par `bash -c` local, comme
 dans `deploy.js` ; PM2 n'est pas lancé.
+
+## 9. Bilan à la tête de la branche
+
+Bancs de ce lot, tous joués à la tête (Node 22, boucle locale) :
+
+| Banc | Contrôles | Résultat |
+|---|---|---|
+| `serveur/q1-protocole.js` | 14 | passe |
+| `serveur/q9-seaux.js` | 13 | passe |
+| `serveur/q3-reprise.js` | 11 | passe |
+| `serveur/q4-coups.js` | 12 | passe |
+| `serveur/q5-sauvegarde.js` | 17 | passe |
+| `serveur/q6-compression.js` | 13 | passe |
+| `serveur/q7-ipclient.js` | 11 | passe |
+| `deploiement/retour-arriere.js` | 15 | passe |
+| `serveur/lot-c.js`, `reseau-partage.js`, `redemarrage.js`, `mise-en-ligne.js`, `salons.js`, `bataille-depart.js`, `deploiement/deploy.js` (existants) | 16, 6, 12, 23, 9, 6, 8 | passent |
+
+Les nouveaux bancs ne sont pas dans `tests/tout.js` (fichier hors de ma
+part) : à y ajouter. Ports : les bancs réutilisent 3941-3948 ; ne pas les
+lancer en parallèle entre eux.
+
+**Bancs existants qui échouent, et pourquoi** (attendu : les pages n'envoient
+pas encore `protocole: 2`, le serveur répond `MISE_A_JOUR`) :
+- `bataille/serveur.js` (banc serveur du dossier bataille, hors de ma part) :
+  « 1a salon de bataille navale : null », puis exception ;
+- `bataille/en-ligne.js` : « 1a salon créé : null » ;
+- `morpion/ligne.js` : « R1 salon cree sur le vrai serveur : code null » ;
+- `morpion/revue5.js`, `puissance4/revue5.js` : 4 échecs chacun (L1, L2,
+  L4-h, L5-a), tous sur le vrai serveur ;
+- non joués ici (ports fixes hors de 3941-3949, pour ne pas gêner les autres
+  lots) : `bataille/revue5*.js`, `pwa/hors-ligne.js`, `site/hors-ligne.js`
+  et `tests/tout.js` (port 3894). Les bancs bataille à distance échoueront
+  pour la même raison. `site/accueil.js` passe.
