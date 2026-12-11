@@ -145,3 +145,19 @@ Banc : `arbitrages-p6.js` (port 3913 ; nommé d'après l'ordre de ma consigne, o
 - **Sensibilité du banc (mutation)** : avec `type !== 'mouse'` au lieu de `type === 'touch'`, `ECHEC P6b stylet
   (pointerType ["pen"]) : un appui, tirs [12]` et `ECHEC P6e en ligne, stylet : un appui, coups envoyés []`.
 - **Changé** : rien dans la page — le code de la revue 6 (B6) applique déjà l'arbitrage.
+
+## `TROP_DE_TENTATIVES` avec `attente`
+
+Banc : `arbitrages-trop.js` (port 3913), serveur simulé du protocole 2 réglé pour refuser tout `rejoindre`.
+
+- **Avant (exécuté)** : `ECHEC TRa code saisi, attente 12 400 ms : « Jouer à distance » / « Trop de codes essayés depuis
+  ce réseau. »` (l'attente était ignorée) ; `ECHEC TRd lien d’invitation, attente 3 000 ms : « Trop de codes essayés
+  depuis ce réseau. »` ; `ECHEC TRc le code saisi reste dans le champ pour un essai à la main : «  »`.
+- **Changé** : `texteRefus()` : `TROP_DE_TENTATIVES` avec un `attente` numérique → « Trop d’essais, réessayez dans N s. »
+  (N = attente arrondie à la seconde supérieure, au moins 1), à l'écran et dans l'annonce, pour une saisie comme pour un
+  lien. Sans `attente` (vieux serveur), le message du serveur. Aucun nouvel essai automatique (il n'y en avait pas ; le
+  banc le vérifie avec `visibilitychange` + `online`). L'accueil réaffiché après un refus garde le code tapé, pour que
+  le joueur réessaie d'un geste.
+- **Mesuré** : 12 400 ms → « 13 s » ; 3 000 ms → « 3 s » ; 1 seul `rejoindre` en 4 s dans chaque cas.
+- **Décision prise seul** : garder le code tapé dans le champ (sans cela, « réessayez dans N s » obligeait à le retaper).
+  Pas de compte à rebours ni de bouton grisé : la consigne demande le message, et le serveur reste juge.

@@ -1800,6 +1800,15 @@
     demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
   }
 
+  /* Le texte d'un refus. Plafond de codes : le serveur dit combien attendre ;
+     la page ne réessaie pas d'elle-même, le joueur réessaie à la main. */
+  function texteRefus(m) {
+    if (m.code === 'TROP_DE_TENTATIVES' && typeof m.attente === 'number' && isFinite(m.attente)) {
+      return 'Trop d’essais, réessayez dans ' + Math.max(1, Math.ceil(m.attente / 1000)) + ' s.';
+    }
+    return m.message;
+  }
+
   /* Ce que le refus d'un lien d'invitation veut dire, en clair. */
   function refusInvitation(m, code) {
     if (m.code === 'SALON_INCONNU' || m.code === 'SALON_EXPIRE' || m.code === 'REPRISE_IMPOSSIBLE') {
@@ -1809,7 +1818,7 @@
     if (m.code === 'JEU_INCOMPATIBLE') {
       return 'Ce lien mène à un autre jeu, pas à la bataille navale. ' + (m.message || '');
     }
-    return m.message;
+    return texteRefus(m);
   }
 
   function reprendre() {
@@ -1936,7 +1945,7 @@
     if (m.type === 'erreur' && m.code === 'PERIME') return;
     if (m.type === 'erreur') {
       demandeEnCours = false;
-      annoncer(m.message);
+      annoncer(texteRefus(m));
       if (invitation) {
         /* Le lien d'invitation est refusé (salon inconnu, complet, autre jeu).
            La place mémorisée ailleurs n'y est pour rien : on la reprend. */
@@ -1966,7 +1975,7 @@
       /* Tant qu'on n'est dans aucun salon, tout refus se lit à l'écran : salon
          complet, trop de codes essayés, serveur plein. La place mémorisée,
          elle, n'est pas oubliée pour autant. */
-      if (!dansSalon) { salon = null; accueilLigne(m.message); }
+      if (!dansSalon) { salon = null; accueilLigne(texteRefus(m)); }
       return;
     }
     if (m.type === 'salon') {
@@ -2160,6 +2169,8 @@
   }
 
   function accueilLigne(message) {
+    /* Accueil réaffiché après un refus : le code tapé reste à sa place. */
+    var dejaTape = $('champCode') ? $('champCode').value : '';
     var bloc = document.createElement('div');
     bloc.className = 'panneau-actions';
 
@@ -2187,6 +2198,7 @@
     /* Six caractères pour les salons neufs, quatre pour ceux d'avant. */
     champ.maxLength = 6;
     champ.placeholder = 'CODE';
+    champ.value = dejaTape;
     champ.autocomplete = 'off';
     /* Clavier mobile : majuscules d'office, ni correction ni soulignement, et
        une touche « Aller » qui vaut « Rejoindre ». */
