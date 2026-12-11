@@ -46,3 +46,20 @@ moteurs jouent l'ancien Moyen) dans `puissance4/tout.js` : 85,8 %, comme au brie
 `q6-moyen.js` est ajouté à `puissance4/tout.js`.
 
 **Reste.** Aucune mesure contre des humains. Grilles 6 × 5 et 8 × 7 non mesurées pour Q6.
+
+## Q1 côté page — codes de 4 à 6 caractères, `protocole: 2`
+
+Banc : `arbitrages.js Q1` (morpion et Puissance 4, fausse socket), point de départ :
+5 échecs sur 5 par jeu (`maxlength=4`, « abc234 » tronqué en ABC2, aucun `protocole`).
+
+**Changé (les deux pages).** `PROTOCOLE = 2`, ajouté par `demander()` à chaque demande
+d'entrée : `creer`, `rejoindre` (saisi ou par invitation), `reprendre`. Champ
+`maxlength=6`, validation `^[A-Z0-9]{4,6}$` avec un message **à l'écran** (« Un code de
+salon compte de 4 à 6 caractères, lettres et chiffres. ») et non plus dans la seule
+zone d'annonce. Code en attente : six caractères tiennent à 320 px (mesuré : ni le
+champ ni le cadre du code ne débordent). `REPRISE_IMPOSSIBLE` rejoint les codes qui
+font oublier la place mémorisée (sinon une place morte serait retentée à chaque
+ouverture). Le paramètre `?salon=` acceptait déjà 4 à 8 signes.
+
+**Reste.** Les caractères hors alphabet (I, O, 0, 1) ne sont pas corrigés à la saisie :
+le serveur répond « aucun salon ».

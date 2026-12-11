@@ -690,6 +690,10 @@
   var dejaJoint = false;        /* une connexion a deja abouti depuis cette page */
   var gardeOuverture = null;    /* minuterie du delai maximal d'ouverture */
   var DELAI_OUVERTURE = 10000;
+  /* Version du dialogue avec le serveur, envoyee dans chaque demande d'entree
+     (creer, rejoindre, reprendre). Le serveur refuse une page plus ancienne
+     que lui (MISE_A_JOUR) ; la page compare la sienne a celle qu'il annonce. */
+  var PROTOCOLE = 2;
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
   var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
   /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
@@ -1555,6 +1559,7 @@
      clics repetes ne creent donc ni file ni salons en serie. */
   function demander(objet) {
     if (mode !== 'ligne') return;
+    objet.protocole = PROTOCOLE;
     if (ws && ws.readyState === 1) {
       if (dansSalon || demandeEnCours) return;
       demandeEnCours = true;
@@ -1600,7 +1605,9 @@
       /* On lisait la nature de l'erreur dans la phrase francaise du serveur :
          une place memorisee devenue invalide n'etait alors jamais effacee et
          le joueur restait bloque sur un salon disparu. */
-      var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
+      /* Protocole 2 : tout echec d'une reprise rend REPRISE_IMPOSSIBLE, sans
+         dire pourquoi. Les anciens codes restent lus (vieux serveur). */
+      var perdu = m.code === 'REPRISE_IMPOSSIBLE' || m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
       if (perdu) {
         salon = null; dansSalon = false;
@@ -1771,7 +1778,7 @@
   function attendreAdversaire() {
     var code = document.createElement('div');
     code.className = 'code-salon';
-    code.textContent = salon ? salon.code : '····';
+    code.textContent = salon ? salon.code : '······';
     var lien = invitationPossible();
     ouvrirPanneau('En attente de votre adversaire',
       'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.' +
@@ -1822,11 +1829,13 @@
     champ.type = 'text';
     champ.id = 'champCode';
     champ.className = 'champ-code';
-    champ.maxLength = 4;
+    /* Six caracteres depuis le protocole 2 ; quatre restent valables (salons
+       anterieurs, repris de la sauvegarde du serveur). */
+    champ.maxLength = 6;
     champ.placeholder = 'CODE';
     champ.autocomplete = 'off';
     /* Clavier de telephone : capitales d'office, ni correction ni soulignement
-       sur un code de quatre lettres, et une touche « Aller » pour valider. */
+       sur un code de quatre a six signes, et une touche « Aller » pour valider. */
     champ.setAttribute('autocapitalize', 'characters');
     champ.setAttribute('autocorrect', 'off');
     champ.setAttribute('spellcheck', 'false');
@@ -1839,7 +1848,15 @@
     rejoindre.textContent = 'Rejoindre';
     rejoindre.onclick = function () {
       var code = (champ.value || '').trim().toUpperCase();
-      if (code.length !== 4) { announce('Un code de salon compte quatre lettres.'); champ.focus(); return; }
+      if (!/^[A-Z0-9]{4,6}$/.test(code)) {
+        /* Dit a l'ecran : la zone d'annonce seule ne se voit pas. */
+        var dit = 'Un code de salon compte de 4 à 6 caractères, lettres et chiffres.';
+        $('panTexte').textContent = dit;
+        $('panTexte').hidden = false;
+        announce(dit);
+        champ.focus();
+        return;
+      }
       demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
     };
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
