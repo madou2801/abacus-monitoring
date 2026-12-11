@@ -25,3 +25,31 @@ Banc : `q2-niveau1-banquette.js` (7 contrôles). `d4-niveau1.js` adapté (voir p
   Contrôle ajouté : sur le niveau actuel, A tenue en 180, 190, 199 et B sur 20 px au moins.
 - **Reste** : rien de touché à la solution de référence du niveau 1 dans `d5-decalages.js` (x = 194..198 : toujours dans la
   fenêtre). Le niveau est plus tolérant ; qu'un joueur réel le trouve aisé n'est pas mesuré.
+
+## Q3 — Niveau 3 : solution qui tolère ±3 images sur chaque geste
+
+Banc : `q3-niveau3-decalages.js` (5 contrôles, ≈ 25 s ; `--tirages=N` pour plus de tirages, `--depart` pour éprouver la
+solution de D5 bis telle quelle, `--chercher` pour parcourir une grille). **Niveau et quota non modifiés** (14 taupes,
+quota 10). `d5b-niveau3-robuste.js` exporte maintenant `jouer` et `rejouer` (aucun changement de comportement).
+
+Méthode [EXÉCUTÉ] : la solution est jouée par sa politique, ses 7 gestes (taupe, pas, métier) enregistrés, puis rejoués à
+instants fixes ; un pas = une image de 33 ms. Exigé dans chaque cas : au moins 10 sauvées et aucun geste refusé.
+1. chaque geste seul décalé de −3 à +3 (7 × 6 = 42 essais) ;
+2. tous les couples de gestes (21 couples × 48 combinaisons non nulles de [−3, +3]² = 1 008 essais) ;
+3. tirages où les 7 gestes sont décalés ensemble, chacun au hasard dans [−3, +3] (générateur à graine fixe) :
+   1 000 dans le banc, 5 000 lors d'un passage long.
+
+- **Avant** (solution de D5 bis, bloqueuse de gauche en x = 168, `--depart`) : seuls 42/42 ; mais
+  `ECHEC tous les couples de gestes decales dans [-3, +3] : 1 perdu(s) sur 1008, pire 8 sauvees` (bloqueuse de droite +3 et
+  bloqueuse de gauche −3) et `ECHEC 1000 tirages … : 15 perdu(s), pire 8 sauvees`. Cause : la 3e taupe, renvoyée par la
+  bloqueuse de droite, arrive 6 px plus tard ; la bloqueuse de gauche posée 3 pas plus tôt tombe en x = 177, hors de sa
+  plage utile (152..176 mesurée en D5 bis).
+- **Retenu** : même méthode, bloqueuse de gauche visée **au milieu de sa plage, x = 164**. Plan : 1. bâtisseuse taupe 1
+  pas 231 (x = 255) ; 2. bloqueuse taupe 2 pas 231 (x = 239) ; 3. relance bâtisseuse pas 275 ; 4. bloqueuse taupe 3 pas 313
+  (x = 164) ; 5. relance pas 319 ; 6. relance pas 363 ; 7. bombe sur la taupe 2 pas 415. **12 sauvées sur 14.**
+- **Mesuré** [EXÉCUTÉ] : seuls 42/42 à 12 ; couples 0 perdu sur 1 008 (pire 12) ; 1 000 tirages 0 perdu (pire 12) ;
+  passage long de 5 000 tirages : 0 perdu, pire 12. Aucun cas ne descend sous 12 : la marge sur le quota reste de 2.
+- **Reste** : l'espace complet des décalages simultanés (7⁷ = 823 543 cas) n'est pas parcouru, seulement échantillonné.
+  Le rejeu à instants fixes ne dit rien de la découvrabilité : qu'un joueur trouve sans indice la méthode à deux bloqueuses
+  et la bombe n'est pas établi. La précision demandée au joueur reste ±3 images (±100 ms) par geste, en plus de viser les
+  bonnes taupes. Le passage du quota à 9 sur 14 n'est donc pas nécessaire au sens du critère fixé ; décision au propriétaire.

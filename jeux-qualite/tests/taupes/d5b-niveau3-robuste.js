@@ -54,7 +54,9 @@ function rejouer(liste) {
   return { sorties: T.etat().sorties, refus: refus };
 }
 
-(async function () {
+module.exports = { jouer: jouer, rejouer: rejouer, QUOTA: QUOTA };
+
+if (require.main === module) (async function () {
   var R = O.rapport('D5 bis niveau 3 : recherche d\'une solution robuste');
   var nav = await chromium.launch(), page = await O.ouvrir(nav, {});
 
