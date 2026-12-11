@@ -24,7 +24,7 @@ O.executer(async (nav, c) => {
   await Z.getByRole('button', { name: 'Créer un salon' }).click();
   await O.jusqua(Z, () => /attente/i.test(document.getElementById('panTitre').textContent));
   const codeZ = await Z.evaluate(() => (document.querySelector('.code-salon') || {}).textContent || null);
-  c.dire(/^[A-Z0-9]{4}$/.test(codeZ || ''), 'L7a sans localStorage, le salon se crée : ' + codeZ);
+  c.dire(/^[A-Z0-9]{4,6}$/.test(codeZ || ''), 'L7a sans localStorage, le salon se crée : ' + codeZ);
 
   const Bob = await O.ouvrir(nav, B, null, err);
   await O.rejoindreSalon(Bob, codeZ);

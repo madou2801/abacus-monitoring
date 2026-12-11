@@ -281,6 +281,10 @@
   }
   .champ-code:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
   .attente { display: grid; gap: .7rem; }
+  .note-serveur {
+    margin: 0; font-size: .84rem; color: var(--encre-douce);
+    border: 1px dashed var(--trait); border-radius: 10px; padding: .5rem .7rem;
+  }
   .invite-dit { font-size: .84rem; color: var(--encre-douce); overflow-wrap: anywhere; user-select: all; }
 
   /* ---------- Tableau de bord ---------- */
@@ -498,6 +502,7 @@
     </div>
 
     <div class="rail">
+      <p class="note-serveur" id="noteServeur" role="status" hidden>Le serveur de jeu n&rsquo;est pas encore &agrave; jour.</p>
       <div class="chantier" id="chantier">
         <h2 id="chantierTitre">Placez votre flotte</h2>
         <p id="chantierTexte">Choisissez un navire, puis touchez une case&nbsp;: il part de l&agrave;.</p>
@@ -633,6 +638,19 @@
   /* Partie à distance */
   var ws = null, salon = null;
   var JEU = 'bataille';
+  /* Version du dialogue avec le serveur, envoyée dans chaque demande d'entrée
+     (creer, rejoindre, reprendre) et comparée à celle qu'il annonce. */
+  var PROTOCOLE = 2;
+  /* Le serveur parle un protocole plus récent : cette page (souvent gardée en
+     cache) n'est plus à jour. Plus rien ne se relance d'elle-même. */
+  var pageDepassee = false;
+  /* Le serveur parle un protocole plus ancien : on joue quand même (il ignore
+     ce qu'il ne connaît pas), mais on le dit, sans bloquer la partie. */
+  var serveurAncien = false;
+  /* La place a été reprise ailleurs (autre onglet, autre appareil : fermeture
+     4001). Rien ne la reprend d'office : sinon deux onglets qui partagent la
+     place mémorisée s'expulsaient l'un l'autre à chaque retour au premier plan. */
+  var remplacee = false;
   var CLE_SALON = 'bataille.salon';
   /* Une connexion ne porte qu'UNE intention : la demande d'entrée (créer,
      rejoindre ou reprendre) à envoyer à l'ouverture. La dernière demande
@@ -1199,6 +1217,7 @@
        locale pendant que le serveur arbitre l'autre. */
     $('selMer').disabled = mode === 'ligne' && !!salon;
     $('selNiveau').disabled = mode === 'ligne';
+    $('noteServeur').hidden = !(mode === 'ligne' && serveurAncien);
 
     $('chantier').hidden = !enPlacement || $('panneau').hidden === false;
     $('cadreCible').hidden = !enBataille && phase !== 'fin';
@@ -1375,7 +1394,9 @@
 
     if (mode === 'ligne') {
       if (!salon) return;
-      envoyer({ type: 'coup', coup: i });
+      /* Le numéro du coup : un tir renvoyé après une reprise, ou parti deux
+         fois du même tour, est refusé (PERIME) au lieu d'être joué deux fois. */
+      envoyer({ type: 'coup', coup: i, numero: coupsConnus });
       return;
     }
 
@@ -1450,6 +1471,7 @@
 
   var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
   var cleBrouillon = '';           /* salon, manche et place du placement en cours */
+  var coupsConnus = 0;             /* coups joués dans la manche, selon le dernier état reçu */
 
   /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
      après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
@@ -1466,6 +1488,8 @@
   }
 
   function memoriserSalon() {
+    /* Remplacé par un autre onglet : la place mémorisée est la sienne. */
+    if (remplacee) return;
     try {
       if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
       else window.localStorage.removeItem(CLE_SALON);
@@ -1551,6 +1575,17 @@
         accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
         return;
       }
+      /* 4001 : la même place a été reprise par une autre connexion. */
+      if (code === 4001) {
+        remplacee = true;
+        ouvrirPanneau('Partie ouverte dans un autre onglet',
+          'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
+          'Reprenez-la ici pour y jouer depuis cet onglet : l’autre la perdra.',
+          null, 'Reprendre ici', function () { remplacee = false; reprendre(); },
+          'Revenir à la machine', function () { revenirAuLocal(false); });
+        annoncer('Partie ouverte dans un autre onglet.');
+        return;
+      }
       if (etait || (attendait && salon)) {
         ouvrirPanneau('Connexion perdue',
           code === 1012
@@ -1570,6 +1605,7 @@
      clics répétés ne créent donc ni file ni salons en série. */
   function demander(objet) {
     if (mode !== 'ligne') return;
+    objet.protocole = PROTOCOLE;
     if (ws && ws.readyState === 1) {
       if (dansSalon || demandeEnCours) return;
       demandeEnCours = true;
@@ -1633,7 +1669,9 @@
     if (!relance) return;
     if (mode !== 'ligne') { arreterRelance(); return; }
     if (relance.essai >= DELAIS_RELANCE.length) { arreterRelance(); panneauInjoignable(); return; }
-    var delai = DELAIS_RELANCE[relance.essai++];
+    /* Chaque délai × un facteur tiré entre 0,75 et 1,25 : après une coupure du
+       serveur, les joueurs ne reviennent pas tous à la même milliseconde. */
+    var delai = Math.round(DELAIS_RELANCE[relance.essai++] * (0.75 + Math.random() * 0.5));
     ouvrirPanneau('Reconnexion en cours',
       'Essai ' + relance.essai + ' sur ' + DELAIS_RELANCE.length + '. Votre place dans le salon est gardée.',
       null, 'Revenir à la machine', function () { revenirAuLocal(false); });
@@ -1649,7 +1687,7 @@
      ligne, qu'une place est mémorisée et que la connexion est fermée, on la
      reprend sans attendre un geste du joueur. */
   function relancer() {
-    if (mode !== 'ligne' || relance) return;
+    if (mode !== 'ligne' || relance || pageDepassee || remplacee) return;
     if (ws && ws.readyState <= 1) return;          /* ouverte, ou en train de s'ouvrir */
     var garde = salon || salonMemorise();
     if (!garde || !garde.code || !garde.jeton) return;
@@ -1719,15 +1757,16 @@
   }
 
   function entrerEnLigne() {
+    pageDepassee = false;
+    remplacee = false;
     generation++;
     occupe = false;
     salon = null;
     var garde = salonMemorise();
-    if (invitation && !invitation.demandee) {
-      invitation.demandee = true;
-      ouvrirPanneau('Invitation au salon ' + invitation.code, 'Connexion au serveur…', null,
-        'Revenir à la machine', function () { revenirAuLocal(false); });
-      demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
+    if (invitation && !invitation.demandee && invitation.ancienne && !invitation.confirmee) {
+      confirmerInvitation();
+    } else if (invitation && !invitation.demandee) {
+      suivreInvitation();
     } else if (garde && garde.code && garde.jeton) {
       ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
         'Revenir à la machine', function () { revenirAuLocal(false); });
@@ -1739,6 +1778,52 @@
     /* Le tableau de bord montrait encore la partie d'avant (trait, score et
        noms du salon quitté ou du jeu local) à côté du panneau d'accueil. */
     majInterface();
+  }
+
+  /* Le lien d'invitation mène ailleurs que la partie en cours : le suivre la
+     fait quitter. On le demande avant (le lien l'emportait sans un mot). */
+  function confirmerInvitation() {
+    var code = invitation.code, ancien = invitation.ancienne.code;
+    ouvrirPanneau('Une partie est en cours',
+      'Vous jouez dans le salon ' + ancien + '. Suivre l’invitation au salon ' + code +
+      ' vous fera quitter cette partie : votre place y sera rendue.', null,
+      'Rejoindre ' + code, function () { invitation.confirmee = true; suivreInvitation(); },
+      'Reprendre ma partie', function () {
+        invitation = null;
+        repriseAuDepart = true;
+        ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+          'Revenir à la machine', function () { revenirAuLocal(false); });
+        reprendre();
+      });
+    annoncer('Une partie est en cours dans le salon ' + ancien + '. Rejoindre le salon ' + code + ' ?');
+  }
+
+  function suivreInvitation() {
+    invitation.demandee = true;
+    ouvrirPanneau('Invitation au salon ' + invitation.code, 'Connexion au serveur…', null,
+      'Revenir à la machine', function () { revenirAuLocal(false); });
+    demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
+  }
+
+  /* Le texte d'un refus. Plafond de codes : le serveur dit combien attendre ;
+     la page ne réessaie pas d'elle-même, le joueur réessaie à la main. */
+  function texteRefus(m) {
+    if (m.code === 'TROP_DE_TENTATIVES' && typeof m.attente === 'number' && isFinite(m.attente)) {
+      return 'Trop d’essais, réessayez dans ' + Math.max(1, Math.ceil(m.attente / 1000)) + ' s.';
+    }
+    return m.message;
+  }
+
+  /* Ce que le refus d'un lien d'invitation veut dire, en clair. */
+  function refusInvitation(m, code) {
+    if (m.code === 'SALON_INCONNU' || m.code === 'SALON_EXPIRE' || m.code === 'REPRISE_IMPOSSIBLE') {
+      return 'Le salon ' + code + ' n’existe plus : la partie est terminée ou le lien a expiré.';
+    }
+    if (m.code === 'SALON_COMPLET') return 'Le salon ' + code + ' est complet : deux joueurs y sont déjà.';
+    if (m.code === 'JEU_INCOMPATIBLE') {
+      return 'Ce lien mène à un autre jeu, pas à la bataille navale. ' + (m.message || '');
+    }
+    return texteRefus(m);
   }
 
   function reprendre() {
@@ -1760,6 +1845,7 @@
      jetable reprend alors la place le temps de la rendre ; elle n'a aucun
      rappel vers le jeu et se ferme seule. */
   function libererPlace() {
+    if (remplacee) return;              /* la place est tenue par un autre onglet */
     if (ws && ws.readyState === 1 && dansSalon) { envoyer({ type: 'quitter' }); return; }
     rendrePlace(salon || salonMemorise());
   }
@@ -1777,7 +1863,7 @@
     }
     delai = window.setTimeout(clore, DELAI_OUVERTURE);
     s.onopen = function () {
-      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton }));
+      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton, protocole: PROTOCOLE }));
       s.send(JSON.stringify({ type: 'quitter' }));
     };
     s.onmessage = function (ev) {
@@ -1812,29 +1898,79 @@
     catch (e) { return ''; }
   }
 
+  /* Le serveur a changé de version sous une page restée ouverte (ou servie
+     par le cache) : on demande au service worker la page neuve, et on propose
+     de recharger. La place mémorisée est gardée : le rechargement la reprend. */
+  function demanderNouvelleVersion() {
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }, function () {});
+      }
+    } catch (e) {}
+  }
+
+  function versionDepassee(texte) {
+    pageDepassee = true;
+    repriseAuDepart = false;
+    invitation = null;
+    arreterRelance();
+    fermerConnexion();
+    demanderNouvelleVersion();
+    ouvrirPanneau('Une nouvelle version est disponible', texte, null,
+      'Recharger', function () { window.location.reload(); },
+      'Revenir à la machine', function () { revenirAuLocal(false); });
+    annoncer('Une nouvelle version du jeu est disponible. Rechargez la page.');
+  }
+
+  /* Rend faux si la page est trop ancienne pour suivre ce serveur. */
+  function protocoleSuivi(m) {
+    var v = typeof m.protocole === 'number' ? m.protocole : 1;
+    if (v > PROTOCOLE) {
+      /* Une place vient d'être donnée : on la garde pour le rechargement. */
+      if (m.type === 'salon' && m.jeton) { salon = { code: m.code, place: m.place, jeton: m.jeton }; memoriserSalon(); }
+      versionDepassee('Le serveur de jeu a été mis à jour. Rechargez la page pour continuer : votre place est gardée.');
+      return false;
+    }
+    serveurAncien = v < PROTOCOLE;
+    $('noteServeur').hidden = !serveurAncien;
+    return true;
+  }
+
   function recevoir(m) {
     arreterRelance();
     if (m.type === 'pong') return;
+    if (m.type === 'erreur' && m.code === 'MISE_A_JOUR') {
+      demandeEnCours = false;
+      versionDepassee(m.message || 'Le jeu a été mis à jour : rechargez la page pour continuer.');
+      return;
+    }
+    if ((m.type === 'salon' || m.type === 'etat') && !protocoleSuivi(m)) return;
+    /* Coup ou revanche d'un état dépassé : l'état à jour suit ou a déjà suivi ;
+       rien à dire au joueur. */
+    if (m.type === 'erreur' && m.code === 'PERIME') return;
     if (m.type === 'erreur') {
       demandeEnCours = false;
-      annoncer(m.message);
+      annoncer(texteRefus(m));
       if (invitation) {
         /* Le lien d'invitation est refusé (salon inconnu, complet, autre jeu).
            La place mémorisée ailleurs n'y est pour rien : on la reprend. */
-        var ancienne = invitation.ancienne;
+        var ancienne = invitation.ancienne, motif = refusInvitation(m, invitation.code);
         invitation = null;
         salon = null;
+        annoncer(motif);
         if (ancienne) {
-          ouvrirPanneau('Reprise de la partie', m.message + ' Votre partie en cours reprend.', null,
+          ouvrirPanneau('Reprise de la partie', motif + ' Votre partie en cours reprend.', null,
             'Revenir à la machine', function () { revenirAuLocal(false); });
           repriseAuDepart = true;
           reprendre();
         } else {
-          accueilLigne(m.message);
+          accueilLigne(motif);
         }
         return;
       }
-      var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
+      /* REPRISE_IMPOSSIBLE : seul refus d'une reprise au protocole 2, quelle
+         qu'en soit la cause ; les autres codes viennent d'un serveur ancien. */
+      var perdu = m.code === 'REPRISE_IMPOSSIBLE' || m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
       if (perdu) {
         salon = null; dansSalon = false; memoriserSalon();
@@ -1846,7 +1982,7 @@
       /* Tant qu'on n'est dans aucun salon, tout refus se lit à l'écran : salon
          complet, trop de codes essayés, serveur plein. La place mémorisée,
          elle, n'est pas oubliée pour autant. */
-      if (!dansSalon) { salon = null; accueilLigne(m.message); }
+      if (!dansSalon) { salon = null; accueilLigne(texteRefus(m)); }
       return;
     }
     if (m.type === 'salon') {
@@ -1873,6 +2009,7 @@
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
     mancheLigne = typeof m.manche === 'number' ? m.manche : undefined;
+    coupsConnus = typeof m.partie.coups === 'number' ? m.partie.coups : 0;
 
     m.joueurs.forEach(function (j) {
       nomsLigne[j.place] = j.nom || ('Joueur ' + j.place);
@@ -1957,7 +2094,7 @@
       });
       window.history.replaceState(window.history.state, '', location.pathname + reste + location.hash);
     } catch (e) {}
-    return /^[A-Z0-9]{4}$/.test(code) ? code : null;
+    return /^[A-Z0-9]{4,8}$/.test(code) ? code : null;
   }
 
   function copierAncien(texte) {
@@ -2039,6 +2176,8 @@
   }
 
   function accueilLigne(message) {
+    /* Accueil réaffiché après un refus : le code tapé reste à sa place. */
+    var dejaTape = $('champCode') ? $('champCode').value : '';
     var bloc = document.createElement('div');
     bloc.className = 'panneau-actions';
 
@@ -2063,8 +2202,10 @@
     champ.type = 'text';
     champ.id = 'champCode';
     champ.className = 'champ-code';
-    champ.maxLength = 4;
+    /* Six caractères pour les salons neufs, quatre pour ceux d'avant. */
+    champ.maxLength = 6;
     champ.placeholder = 'CODE';
+    champ.value = dejaTape;
     champ.autocomplete = 'off';
     /* Clavier mobile : majuscules d'office, ni correction ni soulignement, et
        une touche « Aller » qui vaut « Rejoindre ». */
@@ -2080,7 +2221,7 @@
     rejoindre.textContent = 'Rejoindre';
     rejoindre.onclick = function () {
       var code = (champ.value || '').trim().toUpperCase();
-      if (code.length !== 4) { annoncer('Un code de salon compte quatre lettres.'); champ.focus(); return; }
+      if (!/^[A-Z0-9]{4,6}$/.test(code)) { annoncer('Un code de salon compte de quatre à six caractères.'); champ.focus(); return; }
       demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
     };
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });

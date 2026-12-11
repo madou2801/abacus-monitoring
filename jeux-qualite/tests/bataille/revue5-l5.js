@@ -77,7 +77,7 @@ O.executer(async (nav, c) => {
   const X = await O.ouvrir(nav, B + '?salon=ZZZ8&x=1', null, err);
   await O.jusqua(X, () => /distance/i.test(document.getElementById('panTitre').textContent), null, 4000);
   const pX = await O.panneau(X);
-  c.dire(pX.ouvert && /Jouer à distance/.test(pX.titre) && /Aucun salon/.test(pX.texte) && (await adresseDe(X)) === '/bataille/?x=1',
+  c.dire(pX.ouvert && /Jouer à distance/.test(pX.titre) && /Aucun salon|n’existe plus/.test(pX.texte) && (await adresseDe(X)) === '/bataille/?x=1',
     'L5i code inconnu : « ' + pX.titre + ' » — ' + pX.texte + ' ; adresse ' + (await adresseDe(X)));
 
   /* ---------- 6. lien suivi alors qu'une autre partie est mémorisée ---------- */
@@ -90,6 +90,8 @@ O.executer(async (nav, c) => {
   /* a) lien refusé : la partie mémorisée reprend, la place n'est pas perdue */
   await Carol.close();
   Carol = await O.ouvrir(nav, B + '?salon=ZZZ7', null, err, ctxC);
+  /* Arbitrage du propriétaire (point 5) : une confirmation précède le départ. */
+  await Carol.getByRole('button', { name: 'Rejoindre ZZZ7' }).click();
   await O.jusqua(Carol, () => window.__bataille.etat().mode === 'ligne' && document.getElementById('panneau').hidden, null, 4000);
   c.dire((await O.codeMemorise(Carol)) === codeC && (await O.etat(Carol)).phase === 'placement' && !(await O.panneau(Carol)).ouvert,
     'L5j lien refusé pendant une autre partie : la partie ' + codeC + ' reprend (salon mémorisé ' + (await O.codeMemorise(Carol)) + ')');
@@ -97,6 +99,7 @@ O.executer(async (nav, c) => {
   await Carol.close();
   await O.jusqua(Dave, () => !document.getElementById('panneau').hidden, null, 3000);
   Carol = await O.ouvrir(nav, B + '?salon=' + codeS, null, err, ctxC);
+  await Carol.getByRole('button', { name: 'Rejoindre ' + codeS }).click();
   await O.jusqua(Carol, () => window.__bataille.etat().mode === 'ligne' && document.getElementById('panneau').hidden, null, 4000);
   await Carol.waitForTimeout(800);
   const Tiers = await O.ouvrir(nav, B, null, err);
