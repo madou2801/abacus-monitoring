@@ -2,7 +2,7 @@
  *
  *   node jeux-qualite/tests/puissance4/tournoi.js [--a avant] [--b actuel]
  *        [--niveau moyen|difficile|expert] [--parties 60] [--grille 7x6]
- *        [--graine 1] [--budget 900] [--seuil 0]
+ *        [--graine 1] [--budget 900] [--seuil 0] [--moyen-ancien]
  *
  * Versions : « avant » (commit de reference), « actuel » (fichier de travail),
  * « actuel+eval-avant » (recherche actuelle, evaluation d'avant : isole F1 de
@@ -58,6 +58,11 @@ function partie(rouge, jaune, w, h, ouverture) {
 
 function tournoi(cfg) {
   var niveaux = cfg.budget ? { expert: { depth: 8, noise: 0, budget: cfg.budget } } : null;
+  /* --moyen-ancien : les deux moteurs jouent le Moyen d'avant l'arbitrage Q6
+     (profondeur 4, bruit 24). Le tournoi « actuel contre avant » mesure la
+     correction de la recherche (F1) a reglage egal ; le Moyen adouci, lui,
+     est mesure par q6-moyen.js. */
+  if (cfg.moyenAncien) { niveaux = niveaux || {}; niveaux.moyen = { depth: 4, noise: 24, budget: 0 }; }
   var A = charger(cfg.a, cfg.graine * 7919 + 1, niveaux), B = charger(cfg.b, cfg.graine * 104729 + 2, niveaux);
   A.niveau(cfg.niveau); B.niveau(cfg.niveau);
   var tirage = o.alea(cfg.graine);
@@ -92,7 +97,8 @@ if (require.main === module) {
   var cfg = {
     a: option('a', 'avant'), b: option('b', 'actuel'), niveau: option('niveau', 'moyen'),
     parties: Number(option('parties', 60)), grille: option('grille', '7x6'),
-    graine: Number(option('graine', 1)), budget: Number(option('budget', 0)), seuil: Number(option('seuil', 0))
+    graine: Number(option('graine', 1)), budget: Number(option('budget', 0)), seuil: Number(option('seuil', 0)),
+    moyenAncien: process.argv.indexOf('--moyen-ancien') >= 0
   };
   var t0 = Date.now();
   var res = tournoi(cfg);

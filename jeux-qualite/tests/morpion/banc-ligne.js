@@ -34,10 +34,10 @@ function executer(jeu) {
   var nav, serveur, facade;
 
   var pause = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  var MSG_SALON = { type: 'salon', protocole: 1, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
+  var MSG_SALON = { type: 'salon', protocole: 2, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
   function etat(opts) {
     opts = opts || {};
-    return { type: 'etat', protocole: 1, code: 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
+    return { type: 'etat', protocole: 2, code: 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
       score: opts.score || { 1: 0, 2: 0, nulles: 0 }, vous: 1,
       joueurs: [{ place: 1, nom: 'Alice', present: true }, { place: 2, nom: 'Bob', present: !opts.seul }],
       partie: G.etat(opts.partie) };
@@ -251,17 +251,20 @@ function executer(jeu) {
     ['b-3 refus hors salon lisibles a l\'ecran (TROP_DE_SALONS, SERVEUR_PLEIN, TROP_DE_TENTATIVES)', function (opt) {
       return enLigneFausse(opt).then(function (p) {
         var vus = [];
-        var refus = function (action, code, message) {
+        /* « attendu » : texte que la page doit montrer, s'il differe de celui du
+           serveur (TROP_DE_TENTATIVES : « Trop d'essais, réessayez dans … »,
+           arbitrages du proprietaire). */
+        var refus = function (action, code, message, attendu) {
           return action().then(function () { return ws.recevoir(p.page, 0, { type: 'erreur', code: code, message: message }); })
             .then(function () { return panneau(p.page); })
-            .then(function (pan) { vus.push(code + (pan.visible && pan.texte.indexOf(message) >= 0 ? ' lisible' : ' ILLISIBLE')); });
+            .then(function (pan) { vus.push(code + (pan.visible && (attendu ? attendu.test(pan.texte) : pan.texte.indexOf(message) >= 0) ? ' lisible' : ' ILLISIBLE')); });
         };
         var creer = function () { return p.page.getByRole('button', { name: 'Créer un salon' }).click(); };
         var rejoindre = function () { return p.page.fill('#champCode', 'ZZZZ').then(function () { return p.page.getByRole('button', { name: 'Rejoindre' }).click(); }); };
         return ws.ouvrir(p.page, 0)
           .then(function () { return refus(creer, 'TROP_DE_SALONS', 'Trop de salons ouverts depuis ce réseau.'); })
           .then(function () { return refus(creer, 'SERVEUR_PLEIN', 'Impossible de créer un salon pour le moment.'); })
-          .then(function () { return refus(rejoindre, 'TROP_DE_TENTATIVES', 'Trop de codes essayés depuis ce réseau. Réessayez dans quelques minutes.'); })
+          .then(function () { return refus(rejoindre, 'TROP_DE_TENTATIVES', 'Trop de codes essayés depuis ce réseau. Réessayez dans quelques minutes.', opt.avant ? null : /Trop d.essais, réessayez dans/); })
           .then(function () { return ws.envois(p.page, 0); })
           .then(function (env) {
             var ok = vus.every(function (v) { return / lisible$/.test(v); }) && compter(env, 'creer') === 2 && compter(env, 'rejoindre') === 1;
@@ -279,9 +282,11 @@ function executer(jeu) {
           return ws.recevoir(p.page, 0, { type: 'erreur', code: 'TROP_DE_TENTATIVES', message: message })
             .then(function () { return Promise.all([panneau(p.page), p.page.evaluate(function (c) { return window.localStorage.getItem(c); }, G.cleSalon)]); })
             .then(function (r) {
-              var ok = compter(env, 'reprendre') === 1 && r[0].visible && r[0].texte.indexOf(message) >= 0 && !!r[1];
+              /* Version de travail : « Trop d'essais, réessayez dans … » (arbitrages). */
+              var lu = r[0].visible && (r[0].texte.indexOf(message) >= 0 || (!opt.avant && /Trop d.essais, réessayez dans/.test(r[0].texte)));
+              var ok = compter(env, 'reprendre') === 1 && lu && !!r[1];
               return p.fermer().then(function () { return { ok: ok, texte: compter(env, 'reprendre') + ' « reprendre » parti ; refus ' +
-                (r[0].visible && r[0].texte.indexOf(message) >= 0 ? 'lisible' : 'ILLISIBLE') + ' ; place memorisee ' + (r[1] ? 'gardee' : 'effacee') }; });
+                (lu ? 'lisible (« ' + r[0].texte + ' »)' : 'ILLISIBLE') + ' ; place memorisee ' + (r[1] ? 'gardee' : 'effacee') }; });
             });
         });
       });
@@ -398,7 +403,7 @@ function executer(jeu) {
       })
       .then(function () { return Promise.all([panneau(D.page), vraies(D)]); })
       .then(function (r) {
-        J.dire(r[0].visible && /Trop de codes/.test(r[0].texte), 'R8 TROP_DE_TENTATIVES (vrai serveur, plafond 22) lisible : « ' + r[0].texte + ' » (' + r[1] + ' connexions, ouvertes sur clic)');
+        J.dire(r[0].visible && /Trop de codes|Trop d.essais/.test(r[0].texte), 'R8 TROP_DE_TENTATIVES (vrai serveur, plafond 22) lisible : « ' + r[0].texte + ' » (' + r[1] + ' connexions, ouvertes sur clic)');
         return C.fermer().then(function () { return D.fermer(); });
       })
       .then(function () { return serveur.arreter(); })
