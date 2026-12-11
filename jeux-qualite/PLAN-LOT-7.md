@@ -145,9 +145,15 @@ restera copié ; un banc commun qui vérifie que les six copies sont identiques
 entre deux repères (`/* CONNEXION-DEBUT */ … /* CONNEXION-FIN */`) évite
 qu'elles divergent.
 
-## 8. Questions au propriétaire avant 7.0
+## 8. Décisions du propriétaire (2026-12-11)
 
-1. Plafond de spectateurs par salle (20 proposé) et visibilité : tout porteur du
-   code peut-il regarder, ou faut-il un code de spectateur distinct ?
-2. Memory à 3 ou 4 : un joueur qui part laisse-t-il ses paires au score ?
-3. Courses : un joueur peut-il rejoindre une course déjà commencée ?
+1. **Spectateurs** : 20 au plus par salle ; tout porteur du code peut regarder,
+   sans code distinct. (Le plafond borne le coût de diffusion : chaque coup
+   part vers chaque spectateur ; 20 × 2 000 salles au pire reste dans les
+   mesures de charge.)
+2. **Memory à 3 ou 4** : un joueur qui part garde ses paires au score ; il sort
+   de la rotation.
+3. **Courses** (mots mêlés, taquin, solitaire) : question renvoyée au
+   propriétaire avec une recommandation — pas d'arrivée en cours de course
+   (le départ est le même pour tous, sinon le classement au temps n'a pas de
+   sens) ; un retardataire attend la course suivante, en spectateur.
