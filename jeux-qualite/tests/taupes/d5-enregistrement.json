@@ -8,35 +8,35 @@
     {
      "attribution": 1,
      "decalage": -6,
-     "sorties": 0,
-     "reussi": false,
+     "sorties": 9,
+     "reussi": true,
      "refus": []
     },
     {
      "attribution": 1,
      "decalage": -3,
-     "sorties": 0,
-     "reussi": false,
+     "sorties": 9,
+     "reussi": true,
      "refus": []
     },
     {
      "attribution": 1,
      "decalage": -1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 1,
      "decalage": 1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 1,
      "decalage": 3,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
@@ -52,119 +52,119 @@
     {
      "attribution": 2,
      "decalage": -6,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 2,
      "decalage": -3,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 2,
      "decalage": -1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 2,
      "decalage": 1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 2,
      "decalage": 3,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 2,
      "decalage": 6,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 3,
      "decalage": -6,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 3,
      "decalage": -3,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 3,
      "decalage": -1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 3,
      "decalage": 1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 3,
      "decalage": 3,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": 3,
      "decalage": 6,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": "toutes",
      "decalage": -6,
-     "sorties": 0,
-     "reussi": false,
+     "sorties": 9,
+     "reussi": true,
      "refus": []
     },
     {
      "attribution": "toutes",
      "decalage": -3,
-     "sorties": 0,
-     "reussi": false,
+     "sorties": 9,
+     "reussi": true,
      "refus": []
     },
     {
      "attribution": "toutes",
      "decalage": -1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": "toutes",
      "decalage": 1,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
     {
      "attribution": "toutes",
      "decalage": 3,
-     "sorties": 8,
+     "sorties": 9,
      "reussi": true,
      "refus": []
     },
@@ -195,7 +195,7 @@
      "metier": "bombe"
     }
    ],
-   "sorties": 8,
+   "sorties": 9,
    "pas": 794,
    "stockFinal": {
     "grimpeuse": 0,

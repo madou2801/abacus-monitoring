@@ -1094,7 +1094,16 @@
   var focusIdx = 0;
   var hints = false;
   var finished = false;
+  /* Records en trois catégories (arbitrage Q8), même clef plateau|diagonales|rythme :
+     `records`, la partie classique (mode libre seulement) ; `temps`, le
+     contre-la-montre ; `defis`, le défi, inscrit au classement d'un défi mené
+     à son terme : { pions, temps } du gagnant. */
   var records = {};
+  var defis = {};
+  /* Le mode dans lequel le plateau en cours a été ouvert : en changeant de mode,
+     le plateau d'un tour de défi ou d'un contre-la-montre reste affiché un
+     instant sous le nouveau mode, et ne doit pas devenir un record classique. */
+  var modePartie = 'libre';
 
   var mode = 'libre';
   var temps = {};                 /* meilleurs temps du contre-la-montre, même clef que les records */
@@ -1317,6 +1326,7 @@
 
   function reset() {
     cancelDrag();
+    modePartie = mode;
     board = VARIANTS[variant].build(diagonals);
     cells = board.state.slice();
     history = [];
@@ -1480,12 +1490,28 @@
 
   function peindreRecord(pegs) {
     var clef = recordKey();
-    if (mode !== 'chrono' && started() && (records[clef] === undefined || pegs < records[clef])) {
+    $('statBest').removeAttribute('aria-label');
+    $('statBest').removeAttribute('title');
+    /* Une manche de défi ne compte pas pour le record classique. */
+    if (mode === 'libre' && modePartie === 'libre' && started() && (records[clef] === undefined || pegs < records[clef])) {
       records[clef] = pegs;
     }
     if (mode === 'chrono') {
       $('statBestLabel').textContent = 'Meilleur temps';
       $('statBest').textContent = temps[clef] === undefined ? '—' : mmss(temps[clef]);
+    } else if (mode === 'defi') {
+      var d = defis[clef];
+      $('statBestLabel').textContent = 'Record défi';
+      /* Même forme que le record classique : la case est étroite (55 px sur
+         portable, 64 px couché) ; le temps, qui ne sert qu'à départager, est
+         dans l'infobulle et dans le texte lu. */
+      $('statBest').innerHTML = d === undefined
+        ? '&mdash;'
+        : d.pions + ' <small>pion' + (d.pions > 1 ? 's' : '') + '</small>';
+      if (d !== undefined) {
+        $('statBest').title = pions(d.pions) + ' en ' + mmss(d.temps);
+        $('statBest').setAttribute('aria-label', pions(d.pions) + ' en ' + mmss(d.temps));
+      }
     } else {
       $('statBestLabel').textContent = 'Record';
       $('statBest').innerHTML = records[clef] === undefined
@@ -1762,6 +1788,14 @@
     });
 
     var g = ordre[0];
+    /* Seul un défi mené jusqu'ici inscrit un record de défi ; le classement
+       n'est jamais rouvert par un rechargement, il ne s'inscrit donc qu'une fois. */
+    var clef = recordKey(), avant = defis[clef];
+    if (avant === undefined || g.pions < avant.pions || (g.pions === avant.pions && g.temps < avant.temps)) {
+      defis[clef] = { pions: g.pions, temps: g.temps };
+    }
+    peindreRecord(pegCount());
+    save();
     ouvrirPanneau(g.nom + ' remporte le défi',
       pions(g.pions) + ' sur le plateau, en ' + mmss(g.temps) + '.',
       liste,
@@ -2170,7 +2204,7 @@
     var donnees = {
       variant: variant, pace: pace, palette: palette, custom: custom,
       mode: mode === 'defi' ? 'libre' : mode, temps: temps,
-      diagonals: diagonals, hints: hints, records: records
+      diagonals: diagonals, hints: hints, records: records, defis: defis
     };
     /* Un défi ne se reprend pas : on n'en garde que les réglages et les
        records. Enregistrer son plateau sous le mode « libre » rouvrait, après
@@ -2213,6 +2247,18 @@
     return out;
   }
 
+  /* Records de défi : { pions, temps } entiers et plausibles, catégories connues seulement. */
+  function tableDefis(src) {
+    var out = {};
+    if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+    var p = tableNette(Object.keys(src).reduce(function (o, k) { if (src[k] && typeof src[k] === 'object') o[k] = src[k].pions; return o; }, {}), 99);
+    var t = tableNette(Object.keys(src).reduce(function (o, k) { if (src[k] && typeof src[k] === 'object') o[k] = src[k].temps; return o; }, {}), 359999);
+    for (var clef in p) {
+      if (sienne(p, clef) && sienne(t, clef) && p[clef] === src[clef].pions && t[clef] === src[clef].temps) out[clef] = { pions: p[clef], temps: t[clef] };
+    }
+    return out;
+  }
+
   var resteCharge = null;         /* temps restant pour le coup, lu dans la sauvegarde */
 
   /* Renvoie 0 si rien n'est repris, 1 si seuls les réglages le sont, 2 si la
@@ -2230,6 +2276,7 @@
     if (sienne(VARIANTS, data.variant)) variant = data.variant;
     if (sienne(PACES, data.pace)) pace = data.pace;
     mode = (data.mode === 'chrono') ? 'chrono' : 'libre';
+    modePartie = mode;
     if (sienne(PALETTES, data.palette) || data.palette === 'perso') palette = data.palette;
     if (data.custom && typeof data.custom === 'object') {
       custom = { board: couleur(data.custom.board, custom.board), peg: couleur(data.custom.peg, custom.peg), accent: couleur(data.custom.accent, custom.accent) };
@@ -2239,6 +2286,8 @@
     hints = data.hints === true;
     records = tableNette(data.records, 99);
     temps = tableNette(data.temps, 359999);
+    /* Une sauvegarde d'avant Q8 n'a pas de « defis » : ses records restent classiques. */
+    defis = tableDefis(data.defis);
 
     board = VARIANTS[variant].build(diagonals);
     var n = board.cells.length;
@@ -2336,6 +2385,7 @@
         elapsed: elapsed, ticking: ticking, glisse: !!drag,
         reste: ticking ? Math.max(0, deadline - Date.now()) : null,
         records: JSON.parse(JSON.stringify(records)), temps: JSON.parse(JSON.stringify(temps)),
+        defis: JSON.parse(JSON.stringify(defis)),
         objectif: objective()
       };
     },

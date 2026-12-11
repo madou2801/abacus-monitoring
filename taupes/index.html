@@ -697,7 +697,11 @@
       stock: { grimpeuse: 0, parachutiste: 0, bombe: 2, bloqueuse: 2, batisseuse: 6, perceuse: 0, mineuse: 0, creuseuse: 0 },
       terrain: [
         sol(0, 200, 120),
-        sol(220, 260, 120)
+        sol(220, 260, 120),
+        /* Banquette 6 px sous la rive droite : le vide reel ne fait plus que
+           8 px (200..207). La fenetre de la batisseuse passe de 8 a 20 px
+           (667 ms) ; sans pont, aucune taupe ne passe (decision Q2). */
+        sol(208, 12, 126)
       ],
       dangers: []
     },
