@@ -3,12 +3,12 @@
  *
  *   node jeux-qualite/tests/serveur/redemarrage.js
  *
- * Lance, arrête et relance sa propre instance du serveur (port 3899).
+ * Lance, arrête et relance sa propre instance du serveur (port 3945).
  */
 const fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
-const { connecter } = require('../outils/ws');
-const PORT = 3899;
+const { connecter } = require('./ws2');
+const PORT = 3945;
 const FICHIER = path.join(os.tmpdir(), 'jeux-essai-salons-' + process.pid + '.json');
 let ko = 0;
 const dire = (ok, t) => { if (!ok) ko++; console.log((ok ? 'ok    ' : 'ECHEC ') + t); };

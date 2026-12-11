@@ -6,7 +6,7 @@
  *
  * Demande un serveur de jeu à l'écoute (JEUX_ESSAI_PORT, 3860 par défaut).
  */
-const { connecter } = require('../outils/ws');
+const { connecter } = require('./ws2');
 const PORT = Number(process.argv[2] || process.env.JEUX_ESSAI_PORT || 3860);
 let ko = 0;
 const dire = (ok, t) => { if (!ok) ko++; console.log((ok ? 'ok    ' : 'ECHEC ') + t); };

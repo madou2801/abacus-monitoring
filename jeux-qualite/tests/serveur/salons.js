@@ -8,7 +8,7 @@
  */
 /* Banc serveur : cloisonnement des jeux, codes d'erreur, limite de tentatives,
    et non-regression d'une partie complete. */
-const { connecter } = require('../outils/ws');
+const { connecter } = require('./ws2');
 const PORT = Number(process.argv[2] || process.env.JEUX_ESSAI_PORT || 3860);
 let ko = 0;
 const dire = (ok, texte) => { if (!ok) ko++; console.log((ok ? 'ok    ' : 'ECHEC ') + texte); };

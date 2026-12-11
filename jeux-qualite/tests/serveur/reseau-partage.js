@@ -6,12 +6,12 @@
  *
  *   node jeux-qualite/tests/serveur/reseau-partage.js
  *
- * Lance sa propre instance du serveur (port 3898).
+ * Lance sa propre instance du serveur (port 3944).
  */
 const path = require('path');
 const { spawn } = require('child_process');
-const { connecter } = require('../outils/ws');
-const PORT = 3898;
+const { connecter } = require('./ws2');
+const PORT = 3944;
 let ko = 0;
 const dire = (ok, t) => { if (!ok) ko++; console.log((ok ? 'ok    ' : 'ECHEC ') + t); };
 const ip = (a) => ({ 'X-Real-IP': a });

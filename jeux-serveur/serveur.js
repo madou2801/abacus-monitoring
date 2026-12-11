@@ -84,7 +84,10 @@ const SANS_SALON_MS = reglage('SANS_SALON_MS', 15 * 60 * 1000);  /* connexion ou
 const FENETRE_MESSAGES_MS = 10 * 1000;
 const MAX_MESSAGES_FENETRE = reglage('MAX_MESSAGES_FENETRE', 200);
 
-const PROTOCOLE = 1;
+/* Version du dialogue entre les pages et le serveur. Une page qui n'annonce
+   pas au moins celle-ci sur creer, rejoindre ou reprendre est une page restée
+   en cache d'une version précédente : elle est priée de se recharger. */
+const PROTOCOLE = 2;
 const PROXYS = String(process.env.JEUX_PROXYS || '127.0.0.1,::1').split(',')
   .map((x) => x.trim()).filter(Boolean);
 /* Origines admises en plus de celle du site lui-même (JEUX_ORIGINES, hôtes
@@ -622,13 +625,16 @@ const JEUX = {
 
 /* Alphabet sans caractères qu'on confond à l'oral ou à l'écrit : ni I, ni O, ni 0, ni 1. */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/* Six signes : 32^6 = 1 073 741 824 codes. Le lien d'invitation évite de les
+   dicter. Les salons à quatre signes repris d'une sauvegarde restent
+   joignables : un code n'est qu'une clé de la table des salons. */
+const LONGUEUR_CODE = 6;
 const salons = new Map();
 
 function codeNeuf() {
   for (let essai = 0; essai < 200; essai++) {
     let code = '';
-    const octets = crypto.randomBytes(4);
-    for (let i = 0; i < 4; i++) code += ALPHABET[octets[i] % ALPHABET.length];
+    for (let i = 0; i < LONGUEUR_CODE; i++) code += ALPHABET[crypto.randomInt(ALPHABET.length)];
     if (!salons.has(code)) return code;
   }
   return null;
@@ -689,8 +695,11 @@ function ecrireSalons() {
     });
   }
   const provisoire = SAUVEGARDE + '.tmp';
-  /* le fichier porte les jetons des joueurs : lisible par son seul propriétaire */
-  fs.writeFileSync(provisoire, JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: PROTOCOLE, ecritLe: Date.now(), salons: liste }), { mode: 0o600 });
+  /* le fichier porte les jetons des joueurs : lisible par son seul propriétaire.
+     « protocole » vaut 1 à dessein : la forme des salons n'a pas changé avec le
+     protocole 2, et le serveur précédent ne relit qu'une sauvegarde marquée 1.
+     Un retour arrière retrouve ainsi les parties. */
+  fs.writeFileSync(provisoire, JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: 1, ecritLe: Date.now(), salons: liste }), { mode: 0o600 });
   fs.renameSync(provisoire, SAUVEGARDE);
   console.log(liste.length + ' salon(s) écrit(s) dans ' + SAUVEGARDE);
 }
@@ -702,7 +711,8 @@ function relireSalons() {
   try { fs.unlinkSync(SAUVEGARDE); } catch (e) {}
   let lu;
   try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible, ignorée.'); return; }
-  if (!lu || lu.version !== VERSION_SAUVEGARDE || lu.protocole !== PROTOCOLE || !Array.isArray(lu.salons)) {
+  /* La forme d'un salon est la même aux protocoles 1 et 2 : seule la version de la sauvegarde compte. */
+  if (!lu || lu.version !== VERSION_SAUVEGARDE || (lu.protocole !== 1 && lu.protocole !== 2) || !Array.isArray(lu.salons)) {
     console.error('Sauvegarde des salons d’une autre version, ignorée.');
     return;
   }
@@ -918,6 +928,13 @@ function attacher(conn) {
     try { msg = JSON.parse(texte); } catch (e) { return erreur('Message illisible.'); }
     if (!msg || typeof msg.type !== 'string') return erreur('Message incomplet.');
 
+    /* Une page d'avant le protocole 2 n'est pas examinée plus loin : rien
+       n'est créé, aucun code n'est regardé, aucun essai n'est compté. */
+    if ((msg.type === 'creer' || msg.type === 'rejoindre' || msg.type === 'reprendre') &&
+        !(typeof msg.protocole === 'number' && msg.protocole >= PROTOCOLE)) {
+      return erreur('Le jeu a été mis à jour : rechargez la page pour continuer.', 'MISE_A_JOUR');
+    }
+
     if (msg.type === 'creer') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
       if (!propre(JEUX, msg.jeu)) return erreur('Jeu inconnu.', 'JEU_INCONNU');
@@ -934,7 +951,7 @@ function attacher(conn) {
 
     if (msg.type === 'rejoindre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      /* Un code tient sur quatre caracteres : sans plafond, on pouvait les
+      /* Un code tient sur quatre a six caracteres : sans plafond, on pouvait les
          essayer en rafale jusqu'a tomber sur un salon ouvert. Plafond atteint,
          le réseau n'a plus qu'un essai par seconde, tous joueurs confondus :
          l'essai écarté n'examine pas le code et ne compte pas comme un échec. */

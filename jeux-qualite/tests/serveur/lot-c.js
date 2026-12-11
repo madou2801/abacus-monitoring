@@ -10,7 +10,7 @@
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
-const { connecter, trame } = require('../outils/ws');
+const { connecter, trame } = require('./ws2');
 const SERVEUR = path.resolve(__dirname, '../../../jeux-serveur/serveur.js');
 let ko = 0;
 const dire = (ok, t) => { console.log((ok ? 'ok    ' : 'ECHEC ') + t); if (!ok) ko++; };
@@ -39,19 +39,19 @@ async function attendre(c, type, ms) {
 const ip = (a) => ({ 'X-Real-IP': a });
 
 (async () => {
-  const A = 3891, B = 3892;
+  const A = 3942, B = 3943;
   const sA = await lancer(A, { JEUX_ESSAI: '1', JEUX_MAX_SALONS_PAR_IP: '5', JEUX_FRAGMENTS_MS: '1200', JEUX_SANS_SALON_MS: '4000' });
 
   /* ---------- /sante ---------- */
   let s = await sante(A);
-  dire(s && s.statut === 'ok' && s.protocole === 1 && s.pret === true && s.connexions === 0, '/sante distingue « répond » et « prêt » : ' + JSON.stringify(s));
+  dire(s && s.statut === 'ok' && s.protocole === 2 && s.pret === true && s.connexions === 0, '/sante distingue « répond » et « prêt » : ' + JSON.stringify(s));
 
   /* ---------- l'adresse du joueur derrière le mandataire ---------- */
   const salonsDe = async (port, adresses) => { const out = []; for (const a of adresses) { const c = await connecter(port, '127.0.0.1', ip(a)); c.json({ type: 'creer', jeu: 'morpion' }); out.push([c, await attendre(c)]); } return out; };
   let lot = await salonsDe(A, ['10.1.1.1', '10.1.1.1', '10.1.1.1', '10.1.1.1', '10.1.1.1', '10.1.1.1']);
   const refus6 = lot[5][1];
   const autre = (await salonsDe(A, ['10.2.2.2']))[0];
-  dire(lot.slice(0, 5).every(x => x[1] && x[1].type === 'salon') && refus6.code === 'TROP_DE_SALONS' && autre[1].type === 'salon' && autre[1].protocole === 1,
+  dire(lot.slice(0, 5).every(x => x[1] && x[1].type === 'salon') && refus6.code === 'TROP_DE_SALONS' && autre[1].type === 'salon' && autre[1].protocole === 2,
     'plafond de salons par réseau (réglé à 5 pour l’essai) : le 6e du réseau 10.1.1.1 est refusé (' + refus6.code + '), le réseau 10.2.2.2 n’est pas touché');
   const codeOuvert = autre[1].code;
 
@@ -99,7 +99,7 @@ const ip = (a) => ({ 'X-Real-IP': a });
   const qui = etat.partie.trait === etat.vous ? cx : hote;
   qui.json({ type: 'coup', coup: 4, manche: 99 }); const perime = await attendre(qui, 'erreur');
   qui.json({ type: 'coup', coup: 4, manche: etat.manche }); const bon = await attendre(qui, 'etat');
-  dire(etat.protocole === 1 && typeof etat.manche === 'number' && perime && perime.code === 'PERIME' && bon && bon.partie.coups === 1,
+  dire(etat.protocole === 2 && typeof etat.manche === 'number' && perime && perime.code === 'PERIME' && bon && bon.partie.coups === 1,
     'un coup portant le numéro d’une autre manche est refusé (' + (perime && perime.code) + '), le même coup avec le bon numéro passe');
 
   /* ---------- rafale de messages ---------- */
