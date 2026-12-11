@@ -53,3 +53,17 @@ instants fixes ; un pas = une image de 33 ms. Exigé dans chaque cas : au moins 
   Le rejeu à instants fixes ne dit rien de la découvrabilité : qu'un joueur trouve sans indice la méthode à deux bloqueuses
   et la bombe n'est pas établi. La précision demandée au joueur reste ±3 images (±100 ms) par geste, en plus de viser les
   bonnes taupes. Le passage du quota à 9 sur 14 n'est donc pas nécessaire au sens du critère fixé ; décision au propriétaire.
+
+## Q4 — Sortie : comportement conservé, fixé par un banc
+
+Banc : `q4-sortie.js` (7 contrôles). **Aucune modification de `taupes/index.html`** : le banc passe sur le code actuel,
+comme voulu (il fige un comportement, il ne corrige rien ; la règle « le banc échoue d'abord » ne s'applique pas).
+
+Règle actuelle [LU puis EXÉCUTÉ] : `dansLaSortie` sauve toute taupe vivante dont les pieds sont dans x ∈ [s.x − 9, s.x + 9],
+y ∈ [s.y − 4, s.y + 12], quel que soit son état. Sur le niveau 1 (sortie 436, 120), terrier fermé :
+- tunnel creusé sous la sortie, sol en y = 132 (s.y + 12), taupe qui y marche : **sauvée** (43 pas, état MARCHE seul) ;
+- même tunnel un pixel plus bas (sol en y = 133) : passe dessous, **non sauvée** (limite actuelle relevée) ;
+- puits sans fond sous la sortie, taupe lâchée 40 px plus haut : **sauvée pendant la chute** (en y = 117, état CHUTE seul) ;
+- même chute en x = 446 (s.x + 10) : non sauvée, morte au fond.
+- Témoin : sur une copie en mémoire où seule une marcheuse au niveau du sol est sauvée, le tunnel et la chute basculent
+  (non sauvées) : le banc voit bien un changement de la règle.
