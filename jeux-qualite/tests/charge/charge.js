@@ -210,7 +210,7 @@ function processusClient() {
     } else if (o.cmd === 'releve') {
       const ouvertes = salons.reduce((n, s) => n + (s.a.c.ouvert ? 1 : 0) + (s.b && s.b.c.ouvert ? 1 : 0), 0);
       process.send({ cmd: 'releve', latences, erreurs, fermetures, coups, manches, ouvertes, cpu: process.cpuUsage() });
-      latences = []; erreurs = {}; coups = 0; manches = 0;
+      latences = []; erreurs = {}; fermetures = {}; coups = 0; manches = 0;
     } else if (o.cmd === 'essai-refus') {
       /* connexions en plus du palier : combien sont refusées ? */
       const r = {}, gardees = [];
