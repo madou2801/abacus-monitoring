@@ -109,7 +109,40 @@ passage par le tube stdout (sous la milliseconde ici).
 
 ## Endurance
 
-_En cours au moment de ce commit ; section complétée à la fin._
+`charge.js endurance 60 100` : **une heure complète** (60 relevés, 14:51 → 15:51
+UTC), palier 100 (25 salons qui jouent, 50 muets), serveur aux réglages par défaut,
+port 3952. Lancé quand la tête était encore `7749f73` (le champ `serveur` du JSON
+n'existait pas encore ; `serveur.js` est inchangé depuis). Pendant les 25 premières
+minutes, la machine portait aussi les paliers 500/1 000 et les bancs Chromium.
+
+RSS du serveur, une valeur par minute (Mo) :
+
+```
+49,2 51,0 50,9 51,0 51,2 51,4 51,4 51,5 51,5 51,7 | 51,7 51,9 52,1 52,2 52,3 52,3 52,4 52,4 52,5 52,6
+52,6 52,7 52,7 52,8 52,6 52,7 52,8 52,8 52,9 53,0 | 53,0 53,1 53,1 53,2 53,5 53,5 53,6 53,6 53,7 53,8
+53,8 53,9 53,9 54,0 54,0 54,1 54,1 54,2 54,3 54,4 | 54,4 54,5 54,5 54,6 54,6 54,7 54,7 54,8 54,8 54,9
+```
+
+VmHWM toutes les 10 min : 52,9 52,9 53,0 53,8 54,4 54,9.
+
+| Mesure | Valeur |
+|---|---|
+| Fin (`/sante`) | **75 salons, 100 joueurs, 100 connexions**, `pret: true`, 3 603 s de marche — identiques au départ |
+| Coups joués | 39 768 (11,0/s ; 652 à 670 par minute, sans dérive), 5 207 manches |
+| CPU serveur sur l'heure | 0,1 % d'un cœur (4,1 s de CPU cumulées en 3 600 s) |
+| Latence d'un coup | médiane 0,47 ms, p95 1,55, p99 3,77, max 20,19 ms |
+| Erreurs du serveur, fermetures subies | aucune, aucune |
+
+**Fuite ?** Non tranché. La RSS monte **régulièrement, sans palier** : +3,9 Mo de la
+minute 2 à la minute 60 (51,0 → 54,9), soit ~0,07 Mo/min, ~4 Mo/h, alors que le
+nombre de salons et de connexions est constant. À ce rythme ce n'est pas un danger
+à court terme (≈ 100 Mo par jour au palier 100 si c'était linéaire, ce qui n'est
+pas démontré). Mais la RSS seule ne sépare pas une vraie fuite (un objet retenu à
+chaque coup ou à chaque manche) d'un tas V8 qui grossit avant son prochain
+ramasse-miettes majeur. Pour trancher, sans toucher au serveur : relancer
+l'endurance plus longtemps (4 h) ou avec `NODE_OPTIONS=--trace-gc` dans
+l'environnement du serveur et comparer la taille du tas après chaque « Mark-Compact ».
+Pas fait ici faute de temps.
 
 ## Ce qui n'est pas mesuré, et pourquoi
 
