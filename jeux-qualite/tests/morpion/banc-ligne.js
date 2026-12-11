@@ -371,7 +371,7 @@ function executer(jeu) {
       .then(function () { return pause(2000); })
       .then(function () { return Promise.all([panneau(A.page), codeSalon(A), vraies(A), sonde(A.page)]); })
       .then(function (r) {
-        J.dire(r[0].visible && r[0].titre === 'Jouer à distance' && /n’existe plus/.test(r[0].texte) && r[1] === null && r[2] === 2,
+        J.dire(r[0].visible && r[0].titre === 'Jouer à distance' && /n’existe plus|plus disponible/.test(r[0].texte) && r[1] === null && r[2] === 2,
           'R4 apres redemarrage, « Reprendre » : accueil « ' + r[0].titre + ' » — « ' + r[0].texte + ' », place oubliee=' + (r[1] === null) +
           ', ' + r[2] + ' connexion(s) ouverte(s) en tout (attendu 2 : aucune boucle)');
         J.dire(A.erreurs.length === 0 && B.erreurs.length === 0, 'R5 aucune erreur de script : ' + JSON.stringify(A.erreurs.concat(B.erreurs)));

@@ -147,7 +147,12 @@ function sante(port) {
 async function joueurBrut(port) {
   var c = await wsBrut.connecter(port);
   var j = { vus: [], brut: c };
-  j.envoyer = function (m) { c.json(m); };
+  /* Client brut : il parle le protocole 2 comme les pages, sans quoi le
+     serveur refuse toute entrée (MISE_A_JOUR). */
+  j.envoyer = function (m) {
+    if (m && (m.type === 'creer' || m.type === 'rejoindre' || m.type === 'reprendre') && m.protocole === undefined) m.protocole = 2;
+    c.json(m);
+  };
   /* Lit jusqu'a ce que « test » accepte un message (rendu), ou jusqu'au delai (null). */
   j.attendre = async function (test, ms) {
     var fin = Date.now() + (ms || 2500);
@@ -363,7 +368,7 @@ function executer(jeu) {
     var dit = await messageVisible(A), garde = await memoire(A, G.cleSalon);
     pan = await panneau(A);
     var choix = await A.page.evaluate(function () { return document.getElementById('modeSel').value; });
-    r.push({ ok: s.mode === 'ia' && choix === 'ia' && garde === null && /n’existe plus/.test(dit) && !pan.visible && s.score[1] === 2 && s.score[2] === 1 && A.erreurs.length === 0,
+    r.push({ ok: s.mode === 'ia' && choix === 'ia' && garde === null && /n’existe plus|plus disponible/.test(dit) && !pan.visible && s.score[1] === 2 && s.score[2] === 1 && A.erreurs.length === 0,
       texte: 'L2-b salon memorise disparu (vrai serveur) : mode « ' + s.mode + ' » (attendu le mode local enregistre, ia), place memorisee ' + (garde === null ? 'oubliee' : 'gardee') +
         ', message a l\'ecran : ' + (dit ? '« ' + dit + ' »' : 'AUCUN') + ', score local ' + s.score[1] + '-' + s.score[2] + ' (attendu 2-1) ; erreurs de script ' + JSON.stringify(A.erreurs) });
     await A.fermer();
