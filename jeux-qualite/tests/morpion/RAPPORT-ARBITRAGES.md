@@ -193,3 +193,19 @@ attend maintenant la question, puis `rejoindre` après « Rejoindre le salon WXY
 **Reste.** Pendant la question, changer de mode par le sélecteur oublie l'ancienne place
 sans la rendre (elle expire d'elle-même). Sans réseau au moment du « oui », la place
 n'est pas rendue (même limite qu'à la bataille).
+
+## `TROP_DE_TENTATIVES` avec `attente` (contrôles « Q7 » du banc)
+
+Banc : `arbitrages.js Q7`. Point de départ : 3 échecs sur 3 par jeu (la page montrait la
+phrase du serveur, « Trop de codes essayés depuis ce réseau. Réessayez dans un
+instant. », sans durée).
+
+**Changé (les deux pages).** `TROP_DE_TENTATIVES` : « Trop d'essais, réessayez dans N s. »
+avec N = `attente` arrondie à la seconde supérieure (4 200 ms → 5 s) ; sans `attente`
+valable, « Trop d'essais, réessayez dans un instant. » (décision prise seul). Le message
+s'affiche sur l'accueil du jeu à distance, y compris arrivé par un lien d'invitation.
+Aucun nouvel essai automatique : mesuré, 1 seul `rejoindre` et 1 socket une minute
+simulée plus tard.
+
+**Reste.** Pas de compte à rebours ni de bouton grisé pendant l'attente : le joueur peut
+réessayer plus tôt, le serveur refusera encore.

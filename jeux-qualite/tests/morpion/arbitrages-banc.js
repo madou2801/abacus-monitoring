@@ -617,6 +617,42 @@ function executer(jeu) {
   };
 
   /* ------------------------------------------------------------------ */
+  /* TROP_DE_TENTATIVES avec « attente » (identifiant Q7 dans ce banc).  */
+  /* ------------------------------------------------------------------ */
+  CONSTATS.Q7 = async function () {
+    var r = [], p, pan, n0, n1, nb;
+    var TROP = { type: 'erreur', code: 'TROP_DE_TENTATIVES', message: 'Trop de codes essayés depuis ce réseau. Réessayez dans un instant.' };
+    var cas = [
+      { nom: 'code saisi, attente 4 200 ms', attente: 4200, attendu: /Trop d.essais, réessayez dans 5 s\./ },
+      { nom: 'lien d\'invitation, attente 30 000 ms', attente: 30000, invitation: true, attendu: /Trop d.essais, réessayez dans 30 s\./ },
+      { nom: 'code saisi, sans attente', attente: null, attendu: /Trop d.essais, réessayez dans un instant\./ }
+    ];
+    for (var k = 0; k < cas.length; k++) {
+      var c = cas[k];
+      p = await ouvrir({ horloge: true, requete: c.invitation ? '?salon=QRS456' : '' });
+      if (!c.invitation) {
+        await p.page.selectOption('#modeSel', 'ligne');
+        await F.ouvrir(p, 0);
+        await p.page.fill('#champCode', 'qrs456');
+        await cliquer(p, 'Rejoindre');
+      } else {
+        await F.ouvrir(p, 0);
+      }
+      n0 = types(await F.envois(p, 0), 'rejoindre').length;
+      var m = o.fusion({}, TROP);
+      if (c.attente !== null) m.attente = c.attente;
+      await F.recevoir(p, 0, m);
+      pan = await panneau(p);
+      await avancer(p, 60000);
+      n1 = types(await F.envois(p, 0), 'rejoindre').length; nb = await F.nb(p);
+      r.push({ ok: n0 === 1 && pan.visible && c.attendu.test(pan.texte) && n1 === 1 && nb === 1,
+        texte: 'Q7 ' + c.nom + ' : a l\'ecran « ' + pan.texte + ' » ; « rejoindre » envoyes : ' + n0 + ' avant, ' + n1 + ' une minute apres (attendu 1, aucun nouvel essai), ' + nb + ' socket(s)' });
+      await p.fermer();
+    }
+    return r;
+  };
+
+  /* ------------------------------------------------------------------ */
 
   async function tout() {
     var noms = Object.keys(CONSTATS).filter(function (n) { return !demandes.length || demandes.indexOf(n) >= 0; });

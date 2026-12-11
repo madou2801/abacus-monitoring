@@ -1756,6 +1756,13 @@
       if (m.code === 'PERIME') return;
       var texte = viaInvitation ? texteInvitation(m) : m.message;
       viaInvitation = false;
+      /* Plafond de codes : le serveur dit combien attendre. La page le dit et
+         ne reessaie pas d'elle-meme : le prochain essai est un geste du joueur. */
+      if (m.code === 'TROP_DE_TENTATIVES') {
+        texte = typeof m.attente === 'number' && m.attente > 0 && isFinite(m.attente)
+          ? 'Trop d’essais, réessayez dans ' + Math.ceil(m.attente / 1000) + ' s.'
+          : 'Trop d’essais, réessayez dans un instant.';
+      }
       announce(texte);
       /* On lisait la nature de l'erreur dans la phrase francaise du serveur :
          une place memorisee devenue invalide n'etait alors jamais effacee et
