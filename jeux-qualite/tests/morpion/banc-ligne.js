@@ -34,10 +34,10 @@ function executer(jeu) {
   var nav, serveur, facade;
 
   var pause = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-  var MSG_SALON = { type: 'salon', protocole: 1, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
+  var MSG_SALON = { type: 'salon', protocole: 2, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
   function etat(opts) {
     opts = opts || {};
-    return { type: 'etat', protocole: 1, code: 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
+    return { type: 'etat', protocole: 2, code: 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
       score: opts.score || { 1: 0, 2: 0, nulles: 0 }, vous: 1,
       joueurs: [{ place: 1, nom: 'Alice', present: true }, { place: 2, nom: 'Bob', present: !opts.seul }],
       partie: G.etat(opts.partie) };

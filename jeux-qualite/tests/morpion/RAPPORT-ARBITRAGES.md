@@ -133,3 +133,33 @@ page seule en 4001 : 1 socket en 30 s.
 expulse l'autre une fois : c'est un geste du joueur, pas une boucle. Le vrai serveur de
 cette copie ferme encore en 1000 (protocole 1) : contre lui, l'ancien comportement
 subsiste jusqu'à l'intégration du serveur.
+
+## Point 3 — reconnexion : délais au hasard, coups numérotés
+
+Banc : `arbitrages.js P3`. Point de départ : 3 échecs sur 4 par jeu (délais fixes de
+1 s, 3 s, 8 s ; aucun `numero` dans `coup`). Le 4e contrôle (pas de renvoi après reprise,
+`PERIME` silencieux) passait déjà : la page n'a jamais renvoyé un coup d'elle-même, et
+`PERIME` était déjà absorbé sans message.
+
+**Changé (les deux pages).**
+- Délai de chaque essai de reprise : `1 s, 3 s, 8 s × (0,75 + 0,5 × Math.random())`.
+  Mesuré avec le hasard figé : à 0 → essais à 750, 2 250 et 6 000 ms ; à 0,999 → 1 249,
+  3 746 et 9 992 ms (sockets comptées 60 ms avant et après chaque échéance).
+- `coupsSalon` = `partie.coups` du dernier état reçu ; chaque `coup` part avec
+  `numero: coupsSalon` (mesuré : `{"type":"coup","coup":60,"numero":4,"manche":1}` sur un
+  état à 4 coups).
+- Coup resté sans réponse → socket tenue pour morte (5 s) → reprise → état à 5 coups :
+  0 coup renvoyé ; un `PERIME` reçu ensuite ne laisse rien à l'écran ni dans la zone
+  d'annonce, la place reste tenue.
+
+**Bancs existants ajustés (outils de mon dossier) :**
+- `revue5-banc.js` L3/L4 : `Math.random` figé à 0,5 (facteur 1) pour garder les
+  échéances 1 s / 3 s / 8 s qu'ils visent.
+- La fausse socket de `revue5-banc.js`, `banc-ligne.js` et des transitions parle
+  désormais le protocole 2 (`protocole: 2` dans `salon` et `etat`) : au protocole 1, la
+  nouvelle page affiche à bon droit « pas encore à jour ». `outils/banc-transitions.js`
+  (commun) n'est pas modifié : il est **copié** dans `morpion/banc-transitions.js`, que
+  les deux `transitions.js` appellent désormais.
+
+**Reste.** Les échecs de L4-h (vrai serveur, protocole 1) sont attendus jusqu'à
+l'intégration du serveur.

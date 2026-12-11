@@ -237,10 +237,10 @@ function executer(jeu) {
   };
   var types = function (liste, type) { return (liste || []).filter(function (m) { return m.type === type; }); };
 
-  var MSG_SALON = { type: 'salon', protocole: 1, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
+  var MSG_SALON = { type: 'salon', protocole: 2, code: 'ABCD', place: 1, jeton: 'jeton-a', jeu: G.dossier, options: {} };
   function etatFaux(opts) {
     opts = opts || {};
-    return { type: 'etat', protocole: 1, code: opts.code || 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
+    return { type: 'etat', protocole: 2, code: opts.code || 'ABCD', jeu: G.dossier, manche: opts.manche || 1,
       score: opts.score || { 1: 0, 2: 0, nulles: 0 }, vous: 1,
       joueurs: opts.joueurs || [{ place: 1, nom: 'Alice', present: true }, { place: 2, nom: opts.seul ? null : 'Bob', present: !opts.seul }],
       partie: G.etat(opts.partie) };
@@ -409,6 +409,10 @@ function executer(jeu) {
     reseau: function (p) { return p.page.evaluate(function () { window.dispatchEvent(new Event('online')); }); }
   };
   var INIT_CACHEE = [function () {
+    /* Depuis le point 3 des arbitrages, chaque delai de reprise est multiplie
+       par 0,75 + 0,5 x Math.random() : fige a 0,5, le facteur vaut 1 et les
+       echeances de L3 et L4 (1 s, 3 s, 8 s) restent celles d'avant. */
+    Math.random = function () { return 0.5; };
     window.__cachee = false;
     Object.defineProperty(document, 'hidden', { configurable: true, get: function () { return window.__cachee; } });
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: function () { return window.__cachee ? 'hidden' : 'visible'; } });

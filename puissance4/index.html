@@ -701,12 +701,18 @@
      se la seraient arrachee sans fin. Seul « Reprendre ici » la redemande. */
   var remplacee = false;
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
+  /* Nombre de coups de la manche dans le dernier etat recu. Il part avec chaque
+     coup (« numero ») : un coup renvoye apres une reprise, deja applique, est
+     refuse par le serveur (PERIME) au lieu d'etre joue deux fois. */
+  var coupsSalon = 0;
   var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
   /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
      retrouver si le serveur la refuse. Nul des que le joueur a la main. */
   var repriseDemarrage = null;
   /* Reconnexion automatique : au retour de la page ou du reseau, trois essais
-     de reprise, attendus 1 s, 3 s puis 8 s. « essai » vaut 0 hors serie. */
+     de reprise, attendus 1 s, 3 s puis 8 s, chacun multiplie par un facteur
+     tire entre 0,75 et 1,25 : apres un redemarrage du serveur, tous les
+     joueurs ne reviennent pas a la meme milliseconde. « essai » vaut 0 hors serie. */
   var DELAIS_REPRISE = [1000, 3000, 8000];
   var repriseAuto = { essai: 0, minuterie: null };
   /* Veille de la connexion. Sur mobile, une socket peut mourir sans que le
@@ -1148,7 +1154,7 @@
     if (winner || busy || !playable(c)) return;
     if (mode === 'ligne') {
       if (!salon || turn !== salon.place) return;
-      envoyer(avecManche({ type: 'coup', coup: c }));
+      envoyer(avecManche({ type: 'coup', coup: c, numero: coupsSalon }));
       attendreReponseAuCoup();
       return;
     }
@@ -1419,7 +1425,7 @@
       repriseAuto.minuterie = null;
       if (mode !== 'ligne' || !salon) { repriseAuto.essai = 0; return; }
       reprendre();
-    }, DELAIS_REPRISE[n - 1]);
+    }, Math.round(DELAIS_REPRISE[n - 1] * (0.75 + Math.random() * 0.5)));
     return true;
   }
 
@@ -1743,6 +1749,7 @@
     });
 
     var p = m.partie;
+    if (typeof p.coups === 'number') coupsSalon = p.coups;
     if (W !== p.largeur || H !== p.hauteur) {
       generation++;
       W = p.largeur; H = p.hauteur;

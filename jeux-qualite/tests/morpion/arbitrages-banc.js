@@ -453,6 +453,79 @@ function executer(jeu) {
   };
 
   /* ------------------------------------------------------------------ */
+  /* Point 3 — reconnexion : delais au hasard, coups numerotes.         */
+  /* ------------------------------------------------------------------ */
+  /* Math.random fige par le banc (window.__alea), sinon celui du navigateur. */
+  var INIT_ALEA = [function () {
+    var vrai = Math.random;
+    window.__alea = null;
+    Math.random = function () { return window.__alea === null ? vrai() : window.__alea; };
+  }, null];
+  /* Un etat a 4 coups, trait a la place 1, et la case (ou colonne) libre a jouer. */
+  function etatQuatreCoups(coups) {
+    var e = G.etat(), cases = e.cases.slice();
+    if (jeu === 'morpion') { cases[0] = 1; cases[1] = 2; cases[2] = 1; cases[3] = 2; if (coups > 4) cases[60] = 1; }
+    else { var bas = (e.hauteur - 1) * e.largeur; cases[bas] = 1; cases[bas + 1] = 2; cases[bas + 2] = 1; cases[bas + 3] = 2; if (coups > 4) cases[bas + 5] = 1; }
+    return { cases: cases, trait: coups > 4 ? 2 : 1, coups: coups };
+  }
+  var CASE_LIBRE = jeu === 'morpion' ? 60 : 5;
+
+  CONSTATS.P3 = async function () {
+    var r = [], p, suite, k;
+    var essais = [{ alea: 0, delais: [750, 2250, 6000] }, { alea: 0.999, delais: [1249, 3746, 9992] }];
+    for (k = 0; k < essais.length; k++) {
+      var e = essais[k];
+      p = await ouvrir({ horloge: true, init: INIT_ALEA, stockage: (function () { var st = {}; st[G.cleSalon] = { code: CODE6, place: 1, jeton: 'jeton-a' }; return st; })() });
+      await F.ouvrir(p, 0);
+      await F.recevoir(p, 0, msgSalon(2)); await F.recevoir(p, 0, msgEtat(2));
+      await p.page.evaluate(function (a) { window.__alea = a; }, e.alea);
+      await F.couper(p, 0, 1006);
+      await evenement.visible(p);
+      suite = [];
+      for (var n = 0; n < 3; n++) {
+        await avancer(p, e.delais[n] - 60); suite.push(await F.nb(p));
+        await avancer(p, 120); suite.push(await F.nb(p));
+        if (n < 2) await F.couper(p, n + 1, 1006);
+      }
+      r.push({ ok: suite.join(',') === '1,2,2,3,3,4',
+        texte: 'P3-a hasard fige a ' + e.alea + ' (facteur ' + (0.75 + e.alea * 0.5).toFixed(3) + ') : sockets 60 ms avant / apres ' + e.delais.join(' ms, ') + ' ms = ' + suite.join(',') + ' (attendu 1,2,2,3,3,4)' });
+      await p.fermer();
+    }
+
+    /* b) chaque coup porte numero = coups connus */
+    p = await ouvrir({ horloge: true });
+    await p.page.selectOption('#modeSel', 'ligne');
+    await F.ouvrir(p, 0);
+    await cliquer(p, 'Créer un salon');
+    await F.recevoir(p, 0, msgSalon(2));
+    await F.recevoir(p, 0, msgEtat(2, { partie: etatQuatreCoups(4) }));
+    await p.page.click(caseJeu(CASE_LIBRE));
+    var coups = types(await F.envois(p, 0), 'coup');
+    r.push({ ok: coups.length === 1 && coups[0].numero === 4 && coups[0].coup === CASE_LIBRE,
+      texte: 'P3-b coup joue sur un etat a 4 coups : ' + JSON.stringify(coups) + ' (attendu un coup avec numero 4)' });
+
+    /* c) le coup reste sans reponse, la socket meurt, la reprise trouve le coup applique :
+          rien n'est renvoye ; un refus PERIME (coup arrive en double) ne s'affiche pas */
+    await avancer(p, 5200);                                     /* 5 s sans etat : socket tenue pour morte */
+    await avancer(p, 1300);                                     /* premier essai de reprise */
+    var nb = await F.nb(p);
+    await F.ouvrir(p, nb - 1);
+    await F.recevoir(p, nb - 1, msgSalon(2));
+    await F.recevoir(p, nb - 1, msgEtat(2, { partie: etatQuatreCoups(5) }));
+    var renvoi = types(await F.envois(p, nb - 1), 'coup').length;
+    await p.page.evaluate(function () { document.getElementById('live').textContent = ''; });
+    await F.recevoir(p, nb - 1, { type: 'erreur', code: 'PERIME', message: 'Ce coup a déjà été joué.' });
+    var dit = await messageVisible(p), s = await sonde(p);
+    await avancer(p, 10000);
+    var nb2 = await F.nb(p);
+    r.push({ ok: nb === 2 && renvoi === 0 && dit === '' && s.annonce === '' && s.dansSalon && nb2 === 2,
+      texte: 'P3-c coup sans reponse puis reprise (etat a 5 coups) : ' + nb + ' socket(s) (attendu 2), ' + renvoi + ' coup renvoye (attendu 0) ; refus PERIME ensuite : a l\'ecran « ' + dit + ' », annonce « ' + s.annonce +
+        ' » (attendu rien), place ' + (s.dansSalon ? 'tenue' : 'PERDUE') + ', ' + nb2 + ' socket(s) 10 s plus tard' });
+    await p.fermer();
+    return r;
+  };
+
+  /* ------------------------------------------------------------------ */
 
   async function tout() {
     var noms = Object.keys(CONSTATS).filter(function (n) { return !demandes.length || demandes.indexOf(n) >= 0; });
