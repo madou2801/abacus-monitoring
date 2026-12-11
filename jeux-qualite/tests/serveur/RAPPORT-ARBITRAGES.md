@@ -197,3 +197,78 @@ pages) jouent sans ; l'exiger est une ligne (`msg.numero === undefined` →
 
 **Bancs existants** : `lot-c`, `salons`, `bataille-depart`, `redemarrage`
 passent (ils jouent sans `numero`).
+
+## 5. Sauvegarde des salons (point 4 du propriétaire)
+
+**Avant** (mesuré par le banc sur le code du point 4, 9 échecs) :
+- `JEUX_SAUVEGARDE=<racine>/site/salons.json` acceptée sans un mot : le
+  fichier, qui porte les jetons, devenait téléchargeable par
+  `/site/salons.json` ;
+- un provisoire `salons.json.tmp` resté en mode 644 gardait son mode
+  (`writeFileSync` n'applique `mode` qu'à la création) : sauvegarde écrite en
+  **644** ;
+- disque plein : le provisoire **partiel**, avec des jetons, restait sur
+  disque ; un provisoire abandonné n'était jamais effacé ;
+- pas de `fsync` avant le renommage ;
+- salons expirés (2 h 30 sans un mot) et orphelins (jamais complets, 20 min)
+  **repris**, avec un nouveau délai de deux heures ;
+- fichier trop ancien ignoré sans le journaliser.
+
+**Banc** `serveur/q5-sauvegarde.js` (17 contrôles, dossier racine jetable).
+Disque plein simulé par `ulimit -f 1` (le noyau refuse l'écriture au-delà de
+1 Kio : `EFBIG`, traité comme `ENOSPC`).
+
+**Changé** (`serveur.js`).
+- Au démarrage, `JEUX_SAUVEGARDE` est résolu (chemin absolu, puis dossier
+  parent par `realpath`) et comparé aux onze dossiers servis (eux aussi par
+  `realpath`) : dedans, la sauvegarde est **désactivée** (ni lue ni écrite) et
+  le journal dit « Sauvegarde des salons désactivée : … est dans le dossier
+  servi « site » ». Couvert : chemin direct, `..`, lien symbolique. Le serveur
+  démarre quand même. (Le fichier par défaut du déploiement,
+  `$DISTANT/salons.json`, est à la racine, non servie : 404 vérifié.)
+- Écriture : provisoire effacé puis créé neuf (`openSync(…, 'wx', 0o600)` :
+  ni fichier ni lien qui traînait), `writeFileSync(fd)`, `fsyncSync`, fermeture,
+  `renameSync`. En cas d'échec, provisoire effacé, l'ancienne sauvegarde reste
+  entière, l'erreur remonte à `arretControle` qui la journalise
+  (« Salons non écrits : EFBIG… »), ferme les connexions en 1012 et sort en 0.
+- Démarrage : un provisoire abandonné est effacé (et journalisé). Fichier
+  illisible (tronqué, vide, binaire), d'une autre version, trop ancien
+  (> 2 h) : journalisé, ignoré, le serveur démarre sans salon.
+- Chaque salon garde `touche` dans le fichier. À la relecture, un salon
+  inactif depuis plus de deux heures, ou jamais complet et ouvert depuis plus
+  de dix minutes, n'est pas repris ; `touche` est gardé tel quel (plus remis à
+  « maintenant »). Une sauvegarde de l'ancienne version, sans `touche`, prend
+  l'heure d'écriture du fichier.
+- Points : déjà sains, vérifiés — le score n'est compté qu'au coup qui finit
+  la manche (`enregistrerFin`), jamais à la relecture. Mesuré : `{1:1}` avant
+  l'arrêt, `{1:1}` à la reprise, `{1:1}` après la revanche.
+
+**Garantie exacte.** La sauvegarde n'a lieu **qu'à l'arrêt demandé**
+(`SIGTERM`, `SIGINT` : `pm2 restart`, `pm2 stop`, déploiement). Elle n'a pas
+lieu sur `SIGKILL`, panne de la machine, OOM-killer, ni après une exception
+non rattrapée (choix voulu : l'état n'est plus fiable). Dans ces cas, **tous
+les salons et tous les coups confirmés depuis le dernier démarrage sont
+perdus** ; les pages reçoivent `REPRISE_IMPOSSIBLE` à la reprise. Un arrêt
+demandé dont l'écriture échoue (disque plein) perd aussi les salons, mais
+laisse la sauvegarde précédente intacte — qui sera relue au démarrage si elle
+a moins de deux heures (cas rare : elle a normalement été consommée au
+démarrage précédent). Le fichier est consommé (effacé) à la relecture : il ne
+resservira jamais une seconde fois.
+
+**Écriture périodique — proposée, non implémentée.** Écrire toutes les 10 s si
+un salon a changé (drapeau « sale »), par la même écriture atomique, et ne
+plus effacer le fichier à la relecture. Gain : un arrêt brutal ne perd que les
+10 dernières secondes. Coûts :
+1. Boucle d'événements bloquée pendant `JSON.stringify` + écriture + `fsync`
+   (synchrones). Taille estimée (non mesurée en charge) : ~250 octets par
+   salon de morpion (mesuré : ~3 Kio pour 12 salons), ~2 Kio pour une
+   bataille ; au plafond de 2 000 salons, ~4 Mo, soit quelques dizaines de ms
+   de gel toutes les 10 s. Passer en asynchrone éviterait le gel mais demande
+   de figer un instantané.
+2. Usure disque : jusqu'à 4 Mo × 8 640 = ~35 Go/jour au plafond ; ~0,5 Go/jour
+   avec cinquante salons actifs.
+3. **Boucle de pannes** : un état de salon qui fait lever le serveur serait
+   écrit avant la panne et relu à chaque redémarrage. Il faudrait écarter le
+   salon fautif (ou ne relire qu'un instantané plus ancien que la panne).
+4. Fenêtre : un coup confirmé dans les 10 s avant la panne est toujours perdu,
+   et les pages doivent toujours savoir traiter `REPRISE_IMPOSSIBLE`.

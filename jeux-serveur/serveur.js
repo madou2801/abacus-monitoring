@@ -675,8 +675,35 @@ function creerSalon(jeu, options, ip) {
    toutes les parties en cours. À l'arrêt demandé (SIGTERM, SIGINT) les salons
    sont écrits dans JEUX_SAUVEGARDE ; au démarrage ils sont relus, puis le
    fichier est supprimé pour ne jamais resservir. Après une exception non
-   rattrapée, rien n'est écrit : cet état-là n'est plus fiable. */
-const SAUVEGARDE = process.env.JEUX_SAUVEGARDE || '';
+   rattrapée, rien n'est écrit : cet état-là n'est plus fiable.
+   Garantie exacte : seul l'arrêt demandé écrit. Un arrêt brutal (SIGKILL,
+   panne de la machine, exception) perd tout ce qui s'est passé depuis le
+   dernier démarrage, coups confirmés compris. */
+
+/* Le fichier porte les jetons des joueurs : s'il tombait dans un dossier
+   servi, n'importe qui pourrait le télécharger et prendre leur place. La
+   sauvegarde est alors refusée (ni lue ni écrite), et le refus journalisé. */
+function dansUnDossierPublic(fichier) {
+  const candidats = [path.resolve(fichier)];
+  /* le dossier qui le contient, liens symboliques résolus, s'il existe déjà */
+  try { candidats.push(path.join(fs.realpathSync(path.dirname(path.resolve(fichier))), path.basename(fichier))); } catch (e) {}
+  for (const d of DOSSIERS_PUBLICS) {
+    const bases = [path.join(RACINE, d)];
+    try { bases.push(fs.realpathSync(path.join(RACINE, d))); } catch (e) {}
+    for (const c of candidats) for (const b of bases) if (c === b || c.startsWith(b + path.sep)) return d;
+  }
+  return null;
+}
+const SAUVEGARDE = (() => {
+  const f = process.env.JEUX_SAUVEGARDE || '';
+  if (!f) return '';
+  const d = dansUnDossierPublic(f);
+  if (d) {
+    console.error('Sauvegarde des salons désactivée : ' + path.resolve(f) + ' est dans le dossier servi « ' + d + ' » (le fichier contient les jetons des joueurs).');
+    return '';
+  }
+  return path.resolve(f);
+})();
 /* À augmenter dès que la forme d'un état de jeu change : une sauvegarde
    d'une autre version est ignorée plutôt que relue de travers. */
 const VERSION_SAUVEGARDE = 1;
@@ -688,7 +715,7 @@ function ecrireSalons() {
     liste.push({
       code: s.code, ip: s.ip, ouvertLe: s.ouvertLe, complete: s.complete, jeu: s.jeu, options: s.options,
       joueurs: s.joueurs.map((j) => ({ place: j.place, nom: j.nom, jeton: j.jeton })),
-      ouvreur: s.ouvreur, score: s.score, etat: s.etat, manche: s.manche
+      ouvreur: s.ouvreur, score: s.score, etat: s.etat, manche: s.manche, touche: s.touche
     });
   }
   const provisoire = SAUVEGARDE + '.tmp';
@@ -696,25 +723,51 @@ function ecrireSalons() {
      « protocole » vaut 1 à dessein : la forme des salons n'a pas changé avec le
      protocole 2, et le serveur précédent ne relit qu'une sauvegarde marquée 1.
      Un retour arrière retrouve ainsi les parties. */
-  fs.writeFileSync(provisoire, JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: 1, ecritLe: Date.now(), salons: liste }), { mode: 0o600 });
-  fs.renameSync(provisoire, SAUVEGARDE);
+  const texte = JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: 1, ecritLe: Date.now(), salons: liste });
+  /* Écriture atomique : un provisoire créé neuf (« wx » : jamais un fichier
+     ou un lien qui traînait, dont le mode serait gardé), synchronisé sur
+     disque, puis renommé. La sauvegarde précédente reste entière tant que le
+     renommage n'a pas eu lieu ; un échec (disque plein) efface le provisoire
+     partiel, qui porterait des jetons. */
+  try { fs.unlinkSync(provisoire); } catch (e) {}
+  let fd = null;
+  try {
+    fd = fs.openSync(provisoire, 'wx', 0o600);
+    fs.writeFileSync(fd, texte);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd); fd = null;
+    fs.renameSync(provisoire, SAUVEGARDE);
+  } catch (e) {
+    if (fd !== null) { try { fs.closeSync(fd); } catch (x) {} }
+    try { fs.unlinkSync(provisoire); } catch (x) {}
+    throw e;
+  }
   console.log(liste.length + ' salon(s) écrit(s) dans ' + SAUVEGARDE);
 }
 
 function relireSalons() {
   if (!SAUVEGARDE) return;
+  /* un provisoire resté d'une écriture interrompue porte des jetons : effacé */
+  try { fs.unlinkSync(SAUVEGARDE + '.tmp'); console.error('Provisoire de sauvegarde abandonné, effacé.'); } catch (e) {}
   let texte;
-  try { texte = fs.readFileSync(SAUVEGARDE, 'utf8'); } catch (e) { return; }      /* pas de fichier : rien à reprendre */
+  try { texte = fs.readFileSync(SAUVEGARDE, 'utf8'); }
+  catch (e) {
+    if (e.code !== 'ENOENT') console.error('Sauvegarde des salons illisible (' + e.code + '), ignorée.');
+    return;                                    /* pas de fichier : rien à reprendre */
+  }
   try { fs.unlinkSync(SAUVEGARDE); } catch (e) {}
   let lu;
-  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible, ignorée.'); return; }
+  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible (tronquée ou abîmée), ignorée.'); return; }
   /* La forme d'un salon est la même aux protocoles 1 et 2 : seule la version de la sauvegarde compte. */
   if (!lu || lu.version !== VERSION_SAUVEGARDE || (lu.protocole !== 1 && lu.protocole !== 2) || !Array.isArray(lu.salons)) {
     console.error('Sauvegarde des salons d’une autre version, ignorée.');
     return;
   }
   /* Une sauvegarde trop ancienne ne vaut plus rien : les joueurs sont partis. */
-  if (typeof lu.ecritLe !== 'number' || Date.now() - lu.ecritLe > SALON_INACTIF_MS) return;
+  if (typeof lu.ecritLe !== 'number' || Date.now() - lu.ecritLe > SALON_INACTIF_MS) {
+    console.error('Sauvegarde des salons trop ancienne, ignorée.');
+    return;
+  }
   const maintenant = Date.now();
   let repris = 0;
   for (const s of lu.salons) {
@@ -728,15 +781,21 @@ function relireSalons() {
       const joueurs = s.joueurs.map((j) => ({ place: j.place, nom: nomPropre(j.nom, 'Joueur ' + j.place), jeton: j.jeton, conn: null }));
       if (joueurs.some((j) => (j.place !== 1 && j.place !== 2) || typeof j.jeton !== 'string' || j.jeton.length < 16)) continue;
       if (joueurs.length === 2 && joueurs[0].place === joueurs[1].place) continue;
+      /* Un salon expiré au moment de la relecture n'est pas repris : le
+         balayage l'aurait effacé si le serveur avait tourné. Une sauvegarde
+         d'avant ce champ n'a pas « touche » : on prend l'heure d'écriture. */
+      const touche = Math.min(maintenant, typeof s.touche === 'number' ? s.touche : lu.ecritLe);
+      const ouvertLe = Number(s.ouvertLe) || maintenant;
+      if (maintenant - touche > SALON_INACTIF_MS) continue;
+      if (!s.complete && maintenant - ouvertLe > SALON_ORPHELIN_MS) continue;
       const score = s.score || {};
       salons.set(s.code, {
-        code: s.code, ip: String(s.ip || '?'), ouvertLe: Number(s.ouvertLe) || maintenant, complete: !!s.complete,
+        code: s.code, ip: String(s.ip || '?'), ouvertLe: ouvertLe, complete: !!s.complete,
         jeu: s.jeu, options: regles.normaliser(s.options), joueurs: joueurs,
         ouvreur: s.ouvreur === 2 ? 2 : 1,
         score: { 1: Number(score[1]) || 0, 2: Number(score[2]) || 0, nulles: Number(score.nulles) || 0 },
         etat: s.etat, manche: Number(s.manche) || 1,
-        /* compté comme touché à l'instant : les joueurs ont le délai habituel pour revenir */
-        touche: maintenant
+        touche: touche
       });
       repris++;
     } catch (e) { console.error('Salon de la sauvegarde écarté : ' + (e && e.message)); }
