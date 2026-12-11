@@ -276,6 +276,10 @@
   }
   .champ-code:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
   .attente { display: grid; gap: .7rem; }
+  .note-serveur {
+    margin: 0; font-size: .84rem; color: var(--encre-douce);
+    border: 1px dashed var(--trait); border-radius: 10px; padding: .5rem .7rem;
+  }
   .invite-dit { font-size: .84rem; color: var(--encre-douce); overflow-wrap: anywhere; user-select: all; }
 
   /* ---------- Tableau de bord ---------- */
@@ -493,6 +497,7 @@
     </div>
 
     <div class="rail">
+      <p class="note-serveur" id="noteServeur" role="status" hidden>Le serveur de jeu n&rsquo;est pas encore &agrave; jour.</p>
       <div class="chantier" id="chantier">
         <h2 id="chantierTitre">Placez votre flotte</h2>
         <p id="chantierTexte">Choisissez un navire, puis touchez une case&nbsp;: il part de l&agrave;.</p>
@@ -631,6 +636,12 @@
   /* Version du dialogue avec le serveur, envoyée dans chaque demande d'entrée
      (creer, rejoindre, reprendre) et comparée à celle qu'il annonce. */
   var PROTOCOLE = 2;
+  /* Le serveur parle un protocole plus récent : cette page (souvent gardée en
+     cache) n'est plus à jour. Plus rien ne se relance d'elle-même. */
+  var pageDepassee = false;
+  /* Le serveur parle un protocole plus ancien : on joue quand même (il ignore
+     ce qu'il ne connaît pas), mais on le dit, sans bloquer la partie. */
+  var serveurAncien = false;
   var CLE_SALON = 'bataille.salon';
   /* Une connexion ne porte qu'UNE intention : la demande d'entrée (créer,
      rejoindre ou reprendre) à envoyer à l'ouverture. La dernière demande
@@ -1197,6 +1208,7 @@
        locale pendant que le serveur arbitre l'autre. */
     $('selMer').disabled = mode === 'ligne' && !!salon;
     $('selNiveau').disabled = mode === 'ligne';
+    $('noteServeur').hidden = !(mode === 'ligne' && serveurAncien);
 
     $('chantier').hidden = !enPlacement || $('panneau').hidden === false;
     $('cadreCible').hidden = !enBataille && phase !== 'fin';
@@ -1648,7 +1660,7 @@
      ligne, qu'une place est mémorisée et que la connexion est fermée, on la
      reprend sans attendre un geste du joueur. */
   function relancer() {
-    if (mode !== 'ligne' || relance) return;
+    if (mode !== 'ligne' || relance || pageDepassee) return;
     if (ws && ws.readyState <= 1) return;          /* ouverte, ou en train de s'ouvrir */
     var garde = salon || salonMemorise();
     if (!garde || !garde.code || !garde.jeton) return;
@@ -1718,6 +1730,7 @@
   }
 
   function entrerEnLigne() {
+    pageDepassee = false;
     generation++;
     occupe = false;
     salon = null;
@@ -1811,9 +1824,53 @@
     catch (e) { return ''; }
   }
 
+  /* Le serveur a changé de version sous une page restée ouverte (ou servie
+     par le cache) : on demande au service worker la page neuve, et on propose
+     de recharger. La place mémorisée est gardée : le rechargement la reprend. */
+  function demanderNouvelleVersion() {
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }, function () {});
+      }
+    } catch (e) {}
+  }
+
+  function versionDepassee(texte) {
+    pageDepassee = true;
+    repriseAuDepart = false;
+    invitation = null;
+    arreterRelance();
+    fermerConnexion();
+    demanderNouvelleVersion();
+    ouvrirPanneau('Une nouvelle version est disponible', texte, null,
+      'Recharger', function () { window.location.reload(); },
+      'Revenir à la machine', function () { revenirAuLocal(false); });
+    annoncer('Une nouvelle version du jeu est disponible. Rechargez la page.');
+  }
+
+  /* Rend faux si la page est trop ancienne pour suivre ce serveur. */
+  function protocoleSuivi(m) {
+    var v = typeof m.protocole === 'number' ? m.protocole : 1;
+    if (v > PROTOCOLE) {
+      /* Une place vient d'être donnée : on la garde pour le rechargement. */
+      if (m.type === 'salon' && m.jeton) { salon = { code: m.code, place: m.place, jeton: m.jeton }; memoriserSalon(); }
+      versionDepassee('Le serveur de jeu a été mis à jour. Rechargez la page pour continuer : votre place est gardée.');
+      return false;
+    }
+    serveurAncien = v < PROTOCOLE;
+    $('noteServeur').hidden = !serveurAncien;
+    return true;
+  }
+
   function recevoir(m) {
     arreterRelance();
     if (m.type === 'pong') return;
+    if (m.type === 'erreur' && m.code === 'MISE_A_JOUR') {
+      demandeEnCours = false;
+      versionDepassee(m.message || 'Le jeu a été mis à jour : rechargez la page pour continuer.');
+      return;
+    }
+    if ((m.type === 'salon' || m.type === 'etat') && !protocoleSuivi(m)) return;
     if (m.type === 'erreur') {
       demandeEnCours = false;
       annoncer(m.message);
