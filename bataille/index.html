@@ -628,6 +628,9 @@
   /* Partie à distance */
   var ws = null, salon = null;
   var JEU = 'bataille';
+  /* Version du dialogue avec le serveur, envoyée dans chaque demande d'entrée
+     (creer, rejoindre, reprendre) et comparée à celle qu'il annonce. */
+  var PROTOCOLE = 2;
   var CLE_SALON = 'bataille.salon';
   /* Une connexion ne porte qu'UNE intention : la demande d'entrée (créer,
      rejoindre ou reprendre) à envoyer à l'ouverture. La dernière demande
@@ -1565,6 +1568,7 @@
      clics répétés ne créent donc ni file ni salons en série. */
   function demander(objet) {
     if (mode !== 'ligne') return;
+    objet.protocole = PROTOCOLE;
     if (ws && ws.readyState === 1) {
       if (dansSalon || demandeEnCours) return;
       demandeEnCours = true;
@@ -1772,7 +1776,7 @@
     }
     delai = window.setTimeout(clore, DELAI_OUVERTURE);
     s.onopen = function () {
-      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton }));
+      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton, protocole: PROTOCOLE }));
       s.send(JSON.stringify({ type: 'quitter' }));
     };
     s.onmessage = function (ev) {
@@ -1952,7 +1956,7 @@
       });
       window.history.replaceState(window.history.state, '', location.pathname + reste + location.hash);
     } catch (e) {}
-    return /^[A-Z0-9]{4}$/.test(code) ? code : null;
+    return /^[A-Z0-9]{4,8}$/.test(code) ? code : null;
   }
 
   function copierAncien(texte) {
@@ -2058,7 +2062,8 @@
     champ.type = 'text';
     champ.id = 'champCode';
     champ.className = 'champ-code';
-    champ.maxLength = 4;
+    /* Six caractères pour les salons neufs, quatre pour ceux d'avant. */
+    champ.maxLength = 6;
     champ.placeholder = 'CODE';
     champ.autocomplete = 'off';
     /* Clavier mobile : majuscules d'office, ni correction ni soulignement, et
@@ -2075,7 +2080,7 @@
     rejoindre.textContent = 'Rejoindre';
     rejoindre.onclick = function () {
       var code = (champ.value || '').trim().toUpperCase();
-      if (code.length !== 4) { annoncer('Un code de salon compte quatre lettres.'); champ.focus(); return; }
+      if (!/^[A-Z0-9]{4,6}$/.test(code)) { annoncer('Un code de salon compte de quatre à six caractères.'); champ.focus(); return; }
       demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
     };
     champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
