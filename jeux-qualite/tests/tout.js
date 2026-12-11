@@ -19,7 +19,7 @@ const COURANTS = [
   'deploiement/deploy.js',
   'serveur/lot-c.js', 'serveur/salons.js', 'serveur/mise-en-ligne.js', 'serveur/bataille-depart.js',
   'serveur/reseau-partage.js', 'serveur/redemarrage.js',
-  'pwa/hors-ligne.js', 'site/accueil.js', 'site/hors-ligne.js',
+  'pwa/hors-ligne.js', 'polices/polices.js', 'site/accueil.js', 'site/hors-ligne.js',
   'solitaire/lot-j.js', 'solitaire/objectifs.js', 'solitaire/j1-defi-rechargement.js', 'solitaire/e6-encoche.js',
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
   'dames/regles.js', 'dames/interface.js',

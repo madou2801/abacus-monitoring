@@ -5,11 +5,21 @@
  * qu'en secours, quand le réseau ne répond pas.
  */
 const PREFIXE = 'taquin-';
-const CACHE = PREFIXE + 'v2';
+const CACHE = PREFIXE + 'v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+/* Les polices sont communes à tous les jeux : un cache à part, que les jeux
+   ne purgent pas (chacun n'efface que ses propres versions). Leurs noms sont
+   versionnés, un fichier ne change donc jamais sous le même nom. */
+const POLICES = 'polices-v1';
+const FICHIERS_POLICES = ['/polices/archivo-v1.woff2', '/polices/bricolage-grotesque-v1.woff2'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(ASSETS))
+      /* une police manquante n'empêche pas l'installation : la page a son repli */
+      .then(() => caches.open(POLICES).then((c) => c.addAll(FICHIERS_POLICES)).catch(() => {}))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -39,6 +49,15 @@ self.addEventListener('fetch', (event) => {
   // La page : réseau d'abord, cache en secours.
   if (req.mode === 'navigate' || (req.headers.get('accept') || '').includes('text/html')) {
     event.respondWith(aJour(req).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))));
+    return;
+  }
+
+  // Une police : cache d'abord, sans rafraîchissement, elle ne change jamais.
+  if (new URL(req.url).pathname.indexOf('/polices/') === 0) {
+    event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res && res.ok) { const copie = res.clone(); caches.open(POLICES).then((c) => c.put(req, copie)).catch(() => {}); }
+      return res;
+    })));
     return;
   }
 

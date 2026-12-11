@@ -42,7 +42,7 @@ function reglage(nom, defaut) {
 const RACINE = path.resolve(process.env.JEUX_RACINE || path.join(__dirname, '..'));
 
 /* Dossiers servis en statique. Tout le reste du dépôt reste invisible. */
-const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames'];
+const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'polices'];
 
 const MAX_MESSAGE = 64 * 1024;
 const SALON_INACTIF_MS = 2 * 60 * 60 * 1000;   /* deux heures sans un mot : le salon s'efface */
@@ -1072,6 +1072,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
   '.md': 'text/plain; charset=utf-8'
 };
 
@@ -1163,7 +1164,9 @@ function servirFichier(req, res) {
       const compresse = veutGzip && contenu.length >= 1024 && /^(text\/|application\/(json|manifest\+json)|image\/svg)/.test(type);
       const entetes = {
         'Content-Type': type,
-        'Cache-Control': 'no-cache',
+        /* Les pages doivent arriver à jour dès qu'elles changent ; une police
+           porte sa version dans son nom et ne change jamais sous ce nom. */
+        'Cache-Control': dossier === 'polices' ? 'public, max-age=31536000, immutable' : 'no-cache',
         'ETag': '"' + empreinte + (compresse ? '-gz' : '') + '"',
         'Vary': 'Accept-Encoding'
       };
