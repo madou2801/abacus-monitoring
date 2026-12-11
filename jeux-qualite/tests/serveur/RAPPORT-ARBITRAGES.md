@@ -314,3 +314,30 @@ L'affirmation « nginx ne recompresse pas une réponse qui a déjà
 d'en-têtes), **pas sur le VPS** ni sur sa version de nginx.
 
 **Bancs existants** : `mise-en-ligne.js` (S3, S5) et `lot-c.js` passent.
+
+## 7. `ipClient` (point 8 du propriétaire)
+
+**Banc** `serveur/q7-ipclient.js` (14 contrôles). L'adresse retenue est
+observée par le plafond de salons par réseau réglé à 1 (`TROP_DE_SALONS` =
+même réseau).
+
+**Confirmé sur le code du point 6** (12 contrôles sur 14 passaient déjà) :
+depuis un mandataire déclaré, X-Real-IP est lu (IPv4, `::ffff:` ramené à
+l'IPv4, IPv6 regroupé par /64) ; vide, invalide, « adresse:port », deux
+valeurs sur une ligne, deux en-têtes (Node les joint par une virgule) :
+ignoré, l'adresse de la connexion compte ; venu d'un pair non déclaré
+(`JEUX_PROXYS=10.9.9.9`), X-Real-IP et X-Forwarded-For sont ignorés.
+
+**Défaut trouvé** (2 échecs) : depuis un mandataire déclaré, X-Real-IP
+absent ou invalide, le serveur se rabattait sur la **dernière entrée de
+X-Forwarded-For**. Le bloc nginx fourni ne réécrit pas cet en-tête : il
+arrive tel que le client l'a écrit. Mesuré : `X-Forwarded-For: 10.0.0.8,
+10.0.0.9` sans X-Real-IP ouvrait un salon de plus, hors plafond. Avec le bloc
+nginx livré (qui pose toujours `X-Real-IP $remote_addr`), ce n'est pas
+exploitable ; ce l'est dès qu'une `location` oublie la ligne.
+
+**Changé** : X-Forwarded-For n'est plus lu ; X-Real-IP valide unique, sinon
+l'adresse de la connexion (décision prise seul, la plus petite correction).
+
+**Bancs existants** : `lot-c.js` (« pair non déclaré ») et
+`reseau-partage.js` passent.

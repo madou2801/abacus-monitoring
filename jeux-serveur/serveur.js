@@ -872,15 +872,17 @@ function ipNette(a) {
 /* L'adresse du joueur. Derrière nginx, toutes les connexions arrivent de
    127.0.0.1 : sans lire X-Real-IP, les plafonds « par IP » s'appliquaient au
    site entier. L'en-tête n'est cru que s'il vient d'un mandataire déclaré ;
-   un client qui se connecte en direct ne peut pas se faire passer pour un autre. */
+   un client qui se connecte en direct ne peut pas se faire passer pour un autre.
+   Une seule adresse valide est admise : vide, invalide ou multiple (deux
+   en-têtes, une liste), l'en-tête est ignoré et l'adresse de la connexion
+   compte. X-Forwarded-For n'est plus lu : nginx le transmet tel que le client
+   l'a écrit (le bloc fourni ne le réécrit pas), et un X-Real-IP manquant
+   laissait ainsi le client choisir son adresse. */
 function ipClient(req) {
   const directe = ipNette(req.socket && req.socket.remoteAddress) || '?';
   if (PROXYS.indexOf(directe) < 0) return directe;
   const reelle = ipNette(req.headers['x-real-ip']);
-  if (net.isIP(reelle)) return reelle;
-  const chaine = String(req.headers['x-forwarded-for'] || '').split(',');
-  const derniere = ipNette(chaine[chaine.length - 1]);   /* la seule entrée écrite par le mandataire */
-  return net.isIP(derniere) ? derniere : directe;
+  return net.isIP(reelle) ? reelle : directe;
 }
 
 /* Les plafonds portent sur le réseau : en IPv6 un abonné dispose d'un /64
