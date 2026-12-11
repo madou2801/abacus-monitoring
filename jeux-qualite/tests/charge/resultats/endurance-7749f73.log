@@ -1,0 +1,65 @@
+[14:51:05] banc de charge sur 7749f73, serveur /home/user/abacus-monitoring/.claude/worktrees/agent-a0bf428c42fafb9e2/jeux-serveur/serveur.js, port 3952, sauvegarde dans /tmp/charge-jeux-rHIdWn, 2 sous-processus clients
+[14:51:05] endurance : palier 100 pendant 60 min, port 3952
+[14:51:05] ouvertes 100, refus {}
+[14:52:05] minute 1 : RSS 49.2 Mo (pic 49.3), connexions 100, salons 75, coups 655, CPU cumulé 0.36 s
+[14:53:05] minute 2 : RSS 51 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 0.59 s
+[14:54:05] minute 3 : RSS 50.9 Mo (pic 52.9), connexions 100, salons 75, coups 666, CPU cumulé 0.78 s
+[14:55:05] minute 4 : RSS 51 Mo (pic 52.9), connexions 100, salons 75, coups 662, CPU cumulé 0.92 s
+[14:56:05] minute 5 : RSS 51.2 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 1.05 s
+[14:57:05] minute 6 : RSS 51.4 Mo (pic 52.9), connexions 100, salons 75, coups 666, CPU cumulé 1.18 s
+[14:58:05] minute 7 : RSS 51.4 Mo (pic 52.9), connexions 100, salons 75, coups 667, CPU cumulé 1.28 s
+[14:59:05] minute 8 : RSS 51.5 Mo (pic 52.9), connexions 100, salons 75, coups 663, CPU cumulé 1.39 s
+[15:00:05] minute 9 : RSS 51.5 Mo (pic 52.9), connexions 100, salons 75, coups 670, CPU cumulé 1.47 s
+[15:01:05] minute 10 : RSS 51.7 Mo (pic 52.9), connexions 100, salons 75, coups 658, CPU cumulé 1.55 s
+[15:02:05] minute 11 : RSS 51.7 Mo (pic 52.9), connexions 100, salons 75, coups 666, CPU cumulé 1.62 s
+[15:03:05] minute 12 : RSS 51.9 Mo (pic 52.9), connexions 100, salons 75, coups 661, CPU cumulé 1.7 s
+[15:04:06] minute 13 : RSS 52.1 Mo (pic 52.9), connexions 100, salons 75, coups 667, CPU cumulé 1.76 s
+[15:05:06] minute 14 : RSS 52.2 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 1.82 s
+[15:06:06] minute 15 : RSS 52.3 Mo (pic 52.9), connexions 100, salons 75, coups 662, CPU cumulé 1.87 s
+[15:07:06] minute 16 : RSS 52.3 Mo (pic 52.9), connexions 100, salons 75, coups 666, CPU cumulé 1.92 s
+[15:08:06] minute 17 : RSS 52.4 Mo (pic 52.9), connexions 100, salons 75, coups 663, CPU cumulé 1.97 s
+[15:09:06] minute 18 : RSS 52.4 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 2.02 s
+[15:10:06] minute 19 : RSS 52.5 Mo (pic 52.9), connexions 100, salons 75, coups 661, CPU cumulé 2.06 s
+[15:11:06] minute 20 : RSS 52.6 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 2.11 s
+[15:12:06] minute 21 : RSS 52.6 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 2.15 s
+[15:13:06] minute 22 : RSS 52.7 Mo (pic 52.9), connexions 100, salons 75, coups 661, CPU cumulé 2.2 s
+[15:14:06] minute 23 : RSS 52.7 Mo (pic 52.9), connexions 100, salons 75, coups 662, CPU cumulé 2.24 s
+[15:15:06] minute 24 : RSS 52.8 Mo (pic 52.9), connexions 100, salons 75, coups 662, CPU cumulé 2.29 s
+[15:16:06] minute 25 : RSS 52.6 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 2.35 s
+[15:17:06] minute 26 : RSS 52.7 Mo (pic 52.9), connexions 100, salons 75, coups 663, CPU cumulé 2.4 s
+[15:18:06] minute 27 : RSS 52.8 Mo (pic 52.9), connexions 100, salons 75, coups 659, CPU cumulé 2.44 s
+[15:19:06] minute 28 : RSS 52.8 Mo (pic 52.9), connexions 100, salons 75, coups 666, CPU cumulé 2.48 s
+[15:20:06] minute 29 : RSS 52.9 Mo (pic 52.9), connexions 100, salons 75, coups 664, CPU cumulé 2.54 s
+[15:21:06] minute 30 : RSS 53 Mo (pic 53), connexions 100, salons 75, coups 661, CPU cumulé 2.59 s
+[15:22:06] minute 31 : RSS 53 Mo (pic 53), connexions 100, salons 75, coups 652, CPU cumulé 2.64 s
+[15:23:07] minute 32 : RSS 53.1 Mo (pic 53.1), connexions 100, salons 75, coups 666, CPU cumulé 2.69 s
+[15:24:07] minute 33 : RSS 53.1 Mo (pic 53.1), connexions 100, salons 75, coups 654, CPU cumulé 2.73 s
+[15:25:07] minute 34 : RSS 53.2 Mo (pic 53.2), connexions 100, salons 75, coups 664, CPU cumulé 2.79 s
+[15:26:07] minute 35 : RSS 53.5 Mo (pic 53.5), connexions 100, salons 75, coups 664, CPU cumulé 2.84 s
+[15:27:07] minute 36 : RSS 53.5 Mo (pic 53.5), connexions 100, salons 75, coups 659, CPU cumulé 2.89 s
+[15:28:07] minute 37 : RSS 53.6 Mo (pic 53.6), connexions 100, salons 75, coups 665, CPU cumulé 2.94 s
+[15:29:07] minute 38 : RSS 53.6 Mo (pic 53.6), connexions 100, salons 75, coups 664, CPU cumulé 2.99 s
+[15:30:07] minute 39 : RSS 53.7 Mo (pic 53.7), connexions 100, salons 75, coups 665, CPU cumulé 3.04 s
+[15:31:07] minute 40 : RSS 53.8 Mo (pic 53.8), connexions 100, salons 75, coups 664, CPU cumulé 3.09 s
+[15:32:07] minute 41 : RSS 53.8 Mo (pic 53.8), connexions 100, salons 75, coups 663, CPU cumulé 3.14 s
+[15:33:07] minute 42 : RSS 53.9 Mo (pic 53.9), connexions 100, salons 75, coups 663, CPU cumulé 3.19 s
+[15:34:07] minute 43 : RSS 53.9 Mo (pic 53.9), connexions 100, salons 75, coups 659, CPU cumulé 3.23 s
+[15:35:07] minute 44 : RSS 54 Mo (pic 54), connexions 100, salons 75, coups 664, CPU cumulé 3.29 s
+[15:36:07] minute 45 : RSS 54 Mo (pic 54), connexions 100, salons 75, coups 663, CPU cumulé 3.34 s
+[15:37:07] minute 46 : RSS 54.1 Mo (pic 54.1), connexions 100, salons 75, coups 659, CPU cumulé 3.39 s
+[15:38:07] minute 47 : RSS 54.1 Mo (pic 54.1), connexions 100, salons 75, coups 666, CPU cumulé 3.44 s
+[15:39:07] minute 48 : RSS 54.2 Mo (pic 54.2), connexions 100, salons 75, coups 661, CPU cumulé 3.49 s
+[15:40:07] minute 49 : RSS 54.3 Mo (pic 54.3), connexions 100, salons 75, coups 663, CPU cumulé 3.54 s
+[15:41:07] minute 50 : RSS 54.4 Mo (pic 54.4), connexions 100, salons 75, coups 660, CPU cumulé 3.59 s
+[15:42:07] minute 51 : RSS 54.4 Mo (pic 54.4), connexions 100, salons 75, coups 665, CPU cumulé 3.64 s
+[15:43:07] minute 52 : RSS 54.5 Mo (pic 54.5), connexions 100, salons 75, coups 660, CPU cumulé 3.69 s
+[15:44:08] minute 53 : RSS 54.5 Mo (pic 54.5), connexions 100, salons 75, coups 662, CPU cumulé 3.74 s
+[15:45:08] minute 54 : RSS 54.6 Mo (pic 54.6), connexions 100, salons 75, coups 663, CPU cumulé 3.79 s
+[15:46:08] minute 55 : RSS 54.6 Mo (pic 54.6), connexions 100, salons 75, coups 662, CPU cumulé 3.84 s
+[15:47:08] minute 56 : RSS 54.7 Mo (pic 54.7), connexions 100, salons 75, coups 666, CPU cumulé 3.89 s
+[15:48:08] minute 57 : RSS 54.7 Mo (pic 54.7), connexions 100, salons 75, coups 663, CPU cumulé 3.95 s
+[15:49:08] minute 58 : RSS 54.8 Mo (pic 54.8), connexions 100, salons 75, coups 665, CPU cumulé 4 s
+[15:50:08] minute 59 : RSS 54.8 Mo (pic 54.8), connexions 100, salons 75, coups 664, CPU cumulé 4.05 s
+[15:51:08] minute 60 : RSS 54.9 Mo (pic 54.9), connexions 100, salons 75, coups 661, CPU cumulé 4.1 s
+[15:51:08] fin : {"statut":"ok","protocole":1,"pret":true,"salons":75,"joueurs":100,"connexions":100,"depuis":3603} ; latence {"n":39768,"mediane":0.47,"p95":1.55,"p99":3.77,"max":20.19} ; erreurs {} ; fermetures {}
+[15:51:08] fini
