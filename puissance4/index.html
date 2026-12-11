@@ -1,0 +1,2360 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Puissance 4 : à deux sur le même écran ou contre la machine, quatre niveaux.">
+<meta name="theme-color" content="#1E4256">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Puissance 4</title>
+<style>
+/* Polices hébergées par le site lui-même (licence OFL : /polices/LICENCE-OFL.txt) :
+   aucun appel à un service tiers, et le service worker les garde pour jouer
+   hors ligne. Hors du site (aperçu, fichier ouvert tel quel), elles sont
+   introuvables et la police du système prend le relais. */
+@font-face { font-family: "Archivo"; src: url("/polices/archivo-v1.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/polices/bricolage-grotesque-v1.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+</style>
+<style>
+  /* ---------- Jetons de style ---------- */
+  :root {
+    color-scheme: light dark;
+
+    --ground:      #E3E7EA;
+    --ground-deep: #D1D8DD;
+    --panel:       #F4F6F7;
+    --panel-edge:  #C7CED3;
+    --ink:         #151D23;
+    --ink-soft:    #515E66;
+    --ink-faint:   #515E67;
+
+    --board-hi:    #2C5C77;
+    --board:       #1E4256;
+    --board-lo:    #163243;
+    --board-edge:  #0D202C;
+
+    --p1:          #CE4438;
+    --p1-hi:       #E8837A;
+    --p1-lo:       #8A2820;
+    --p2:          #DFA229;
+    --p2-hi:       #F5CE71;
+    --p2-lo:       #96660F;
+
+    --accent:      #2A8AA0;
+    --accent-ink:  #1E6F82;
+    --alert:       #B04A2E;
+
+    --shadow:      0 1px 2px rgba(21,29,35,.06), 0 8px 28px -12px rgba(21,29,35,.3);
+    --radius:      14px;
+    --step:        clamp(.62rem, .35rem + .9vw, .95rem);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:      #14181B;
+      --ground-deep: #0C0F11;
+      --panel:       #1D2327;
+      --panel-edge:  #2F383E;
+      --ink:         #E7EDF0;
+      --ink-soft:    #9AA9B2;
+      --ink-faint:   #7F8D97;
+
+      --board-hi:    #27526A;
+      --board:       #1A3A4C;
+      --board-lo:    #122B39;
+      --board-edge:  #081720;
+
+      --accent:      #48AFC6;
+      --accent-ink:  #7FCDDD;
+
+      --shadow:      0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #14181B;
+    --ground-deep: #0C0F11;
+    --panel:       #1D2327;
+    --panel-edge:  #2F383E;
+    --ink:         #E7EDF0;
+    --ink-soft:    #9AA9B2;
+    --ink-faint:   #7F8D97;
+
+    --board-hi:    #27526A;
+    --board:       #1A3A4C;
+    --board-lo:    #122B39;
+    --board-edge:  #081720;
+
+    --accent:      #48AFC6;
+    --accent-ink:  #7FCDDD;
+
+    --shadow:      0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+  }
+
+  /* ---------- Base ---------- */
+  * { box-sizing: border-box; }
+
+  /* L'attribut hidden doit l'emporter : sans cela, tout élément dont une
+     règle fixe display (un bouton en inline-flex) resterait visible. */
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--ground) 0%, var(--ground-deep) 100%);
+    color: var(--ink);
+    font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .shell {
+    max-width: 1080px;
+    margin: 0 auto;
+    /* La page declare viewport-fit=cover : elle s'etend sous l'encoche et la
+       barre d'accueil. Chaque marge est donc la marge habituelle, ou la marge
+       de securite de l'appareil si elle est plus grande (0 ailleurs). */
+    --m-haut: calc(var(--step) * 1.6);
+    --m-cote: var(--step);
+    --m-bas: calc(var(--step) * 2.4);
+    padding: max(var(--m-haut), env(safe-area-inset-top, 0px)) max(var(--m-cote), env(safe-area-inset-right, 0px)) max(var(--m-bas), env(safe-area-inset-bottom, 0px)) max(var(--m-cote), env(safe-area-inset-left, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--step) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .wordmark { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+
+  h1 {
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-optical-sizing: auto;
+    font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em;
+    line-height: 1;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .eyebrow {
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Réglages ---------- */
+  .settings { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+
+  .field { position: relative; display: inline-grid; gap: .16rem; }
+  .field[hidden] { display: none; }
+  .field > span {
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--ink-faint); padding-left: .15rem;
+  }
+  .field select {
+    appearance: none;
+    font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem;
+    cursor: pointer;
+    transition: border-color .18s ease;
+  }
+  .field select:hover { border-color: var(--ink-faint); }
+  .field select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .field::after {
+    content: "";
+    position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--ink-faint);
+    border-bottom: 1.7px solid var(--ink-faint);
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+
+  /* ---------- Zone de jeu ---------- */
+  .play {
+    display: grid;
+    gap: calc(var(--step) * 1.1);
+    grid-template-columns: 1fr;
+    align-items: start;
+    align-content: center;
+    flex: 1;
+  }
+  @media (min-width: 880px) {
+    .play { grid-template-columns: minmax(0, 1fr) 244px; align-items: center; }
+  }
+
+  /* min-width: 0 : sans cela la colonne ne retrecit pas sous son contenu le plus
+     large, et la page deborde sur un telephone de 320 px. */
+  .board-col { display: grid; gap: .5rem; justify-items: center; width: 100%; min-width: 0; }
+
+  .pace { display: flex; align-items: center; gap: .55rem; width: 100%; max-width: var(--board-w); }
+  .pace[hidden] { display: none; }
+  .pace-label {
+    font-size: .68rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--ink-faint); white-space: nowrap;
+  }
+  .pace-track { flex: 1; height: 9px; border-radius: 999px; background: var(--panel-edge); overflow: hidden; }
+  .pace-fill { height: 100%; width: 100%; border-radius: 999px; background: var(--accent); }
+  .pace[data-state="warn"] .pace-fill { background: var(--p2); }
+  .pace[data-state="danger"] .pace-fill { background: var(--alert); }
+  .pace-num {
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums;
+    min-width: 3.4ch; text-align: right; color: var(--ink-soft);
+  }
+  .pace[data-state="danger"] .pace-num { color: var(--alert); }
+
+  .panneau { width: 100%; max-width: var(--board-w); }
+  .panneau[hidden] { display: none; }
+
+  .panneau-carte {
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius);
+    padding: calc(var(--step) * 1.3);
+    box-shadow: var(--shadow);
+    display: grid;
+    gap: .8rem;
+  }
+  .panneau-carte h2 {
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-size: clamp(1.05rem, .9rem + .7vw, 1.4rem);
+    font-weight: 700; letter-spacing: -.018em; margin: 0; text-wrap: balance;
+  }
+  .panneau-carte > p { margin: 0; font-size: .88rem; color: var(--ink-soft); max-width: 46ch; overflow-wrap: anywhere; }
+  .panneau-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
+
+  .code-salon {
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-weight: 800;
+    font-size: clamp(2.2rem, 1.4rem + 3.4vw, 3.4rem);
+    letter-spacing: .14em;
+    line-height: 1;
+    color: var(--p2);
+    background: var(--board-edge);
+    border-radius: 12px;
+    padding: .5rem .7rem .55rem;
+    text-align: center;
+    user-select: all;
+  }
+
+  .champ-code {
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    width: 7.5rem;
+    color: var(--ink);
+    background: var(--ground-deep);
+    border: 1px solid var(--panel-edge);
+    border-radius: 10px;
+    padding: .45rem .6rem;
+  }
+  .champ-code:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+
+  .board-wrap { position: relative; width: 100%; max-width: var(--board-w); margin-inline: auto; }
+  svg.board { width: 100%; height: auto; display: block; touch-action: manipulation; }
+
+  .col-hit { fill: transparent; cursor: pointer; outline: none; }
+  .col-hit:focus-visible { fill: rgba(42,138,160,.16); }
+  .col-hit.full { cursor: not-allowed; }
+
+  .disc { transition: transform .34s cubic-bezier(.5,0,.75,.35); }
+  .disc.settled { transition: transform .42s cubic-bezier(.34,1.4,.5,1); }
+  .ghost { opacity: .42; pointer-events: none; transition: transform .12s ease-out, opacity .15s ease; }
+  .ghost[data-off="true"] { opacity: 0; }
+
+  .win-ring {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 6;
+    opacity: .9;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse { 50% { transform: scale(1.09); opacity: .5; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .disc, .disc.settled, .ghost { transition-duration: .01ms; }
+    .win-ring { animation: none; }
+  }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: flex; flex-direction: column; gap: calc(var(--step) * .9); min-width: 0; }
+
+  .turn {
+    display: flex; align-items: center; gap: .6rem;
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius);
+    padding: .62rem .75rem;
+    box-shadow: var(--shadow);
+  }
+  .turn-dot {
+    width: 26px; height: 26px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 34% 30%, var(--dot-hi), var(--dot) 55%, var(--dot-lo));
+    box-shadow: inset 0 -2px 5px rgba(0,0,0,.3);
+  }
+  .turn-text { display: grid; gap: .04rem; }
+  .turn-text b {
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-size: 1rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.15;
+  }
+  .turn-text span { font-size: .74rem; color: var(--ink-faint); }
+
+  .score {
+    /* minmax(0, 1fr) : « 1fr » seul ne descend pas sous le nom le plus long. */
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+    background: var(--panel-edge);
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .score div { background: var(--panel); padding: .58rem .6rem .64rem; text-align: center; min-width: 0; }
+  .score dt {
+    font-size: .64rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--ink-faint); margin: 0 0 .1rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .score dd {
+    margin: 0;
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-weight: 700; font-size: 1.5rem; line-height: 1.05;
+    letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+  }
+  .score .s1 dd { color: var(--p1); }
+  .score .s2 dd { color: var(--p2); }
+
+  .verdict {
+    border: 1px solid var(--panel-edge);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: .72rem .85rem;
+    box-shadow: var(--shadow);
+    display: none;
+  }
+  .verdict[data-show="true"] { display: block; }
+  .verdict h2 {
+    font-family: "Bricolage Grotesque", Archivo, sans-serif;
+    font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem;
+  }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--ink-soft); }
+  .verdict[data-tone="p1"] h2 { color: var(--p1); }
+  .verdict[data-tone="p2"] h2 { color: var(--p2); }
+  .verdict[data-tone="draw"] h2 { color: var(--ink-soft); }
+
+  .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  @media (min-width: 880px) { .controls { grid-template-columns: 1fr; } }
+  /* Sous 360 px, les trois boutons cote a cote ne tenaient plus : leurs marges
+     interieures et leurs pictogrammes depassaient a eux seuls la largeur. */
+  @media (max-width: 359px) {
+    .controls { gap: .35rem; }
+    .controls .btn { padding-left: .4rem; padding-right: .4rem; gap: .3rem; font-size: .8rem; }
+  }
+
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    padding: .62rem .8rem;
+    border-radius: 11px;
+    border: 1px solid var(--panel-edge);
+    background: var(--panel);
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: var(--shadow);
+    transition: transform .12s ease, border-color .18s ease, color .18s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--ink-faint); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  details.rules { border-top: 1px solid var(--panel-edge); padding-top: calc(var(--step) * .9); }
+  details.rules summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--ink-faint);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.rules summary::-webkit-details-marker { display: none; }
+  details.rules summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.rules[open] summary::before { transform: rotate(45deg); }
+  details.rules summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .rules-body { max-width: 62ch; margin-top: .7rem; font-size: .88rem; color: var(--ink-soft); display: grid; gap: .5rem; }
+  .rules-body strong { color: var(--ink); font-weight: 600; }
+  .rules-body ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd {
+    font: inherit; font-size: .8em;
+    background: var(--ground-deep); border: 1px solid var(--panel-edge);
+    border-radius: 5px; padding: .05em .35em;
+  }
+
+  .sr {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+
+  /* ---------- Au doigt : aucune commande sous 46 px ---------- */
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; padding-top: .62rem; padding-bottom: .62rem; }
+    .field select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .field::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Téléphone en paysage ----------
+     Fenêtre large mais basse : empilés, le titre, les réglages et le plateau
+     dépassaient la hauteur, et le bas du plateau sortait de l'écran. Le plateau
+     passe à gauche, dimensionné sur la hauteur disponible (60 % de la largeur
+     au plus) ; réglages, chrono, tour, score et boutons se rangent à droite ;
+     le titre n'est plus affiché (il reste lu par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .shell {
+      --haut: 100vh;
+      --marge-v: calc(var(--step) * .8);
+      --ecart: calc(var(--step) * .7);
+      --pad-haut: max(var(--marge-v), env(safe-area-inset-top, 0px));
+      --pad-bas: max(var(--marge-v), env(safe-area-inset-bottom, 0px));
+      --cote: min(60vw, calc((var(--haut) - var(--pad-haut) - var(--pad-bas)) * var(--board-ratio, 1)));
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      column-gap: calc(var(--step) * 1.1);
+      row-gap: 0;
+      align-items: start;
+      padding-top: var(--pad-haut);
+      padding-bottom: var(--pad-bas);
+    }
+    @supports (height: 100dvh) { .shell { --haut: 100dvh; } }
+    .wordmark {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    /* Les deux enveloppes s'effacent : leurs enfants se placent dans la grille. */
+    .play, .board-col { display: contents; }
+    header { grid-column: 2; grid-row: 1; margin-bottom: var(--ecart); }
+    .pace { grid-column: 2; grid-row: 2; max-width: none; margin-bottom: var(--ecart); }
+    .rail { grid-column: 2; grid-row: 3; gap: var(--ecart); }
+    .board-wrap, .panneau { grid-column: 1; grid-row: 1 / span 3; width: 100%; max-width: none; }
+    details.rules { grid-column: 1 / -1; grid-row: 4; margin-top: var(--ecart); }
+    /* Autant de boutons par ligne que la colonne de droite en contient. */
+    .controls { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+  }
+</style>
+
+<div class="shell">
+  <header>
+    <div class="wordmark">
+      <h1>Puissance 4</h1>
+      <span class="eyebrow" id="setupLabel">7 colonnes &middot; 6 rang&eacute;es</span>
+    </div>
+    <div class="settings">
+      <label class="field">
+        <span>Adversaire</span>
+        <select id="modeSel">
+          <option value="duo">&Agrave; deux, m&ecirc;me &eacute;cran</option>
+          <option value="ia">Contre la machine</option>
+          <option value="ligne">En ligne, &agrave; distance</option>
+        </select>
+      </label>
+      <label class="field" id="levelField" hidden>
+        <span>Niveau</span>
+        <select id="levelSel">
+          <option value="facile">Facile</option>
+          <option value="moyen" selected>Moyen</option>
+          <option value="difficile">Difficile</option>
+          <option value="expert">Expert</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Plateau</span>
+        <select id="boardSel">
+          <option value="7x6">7 &times; 6 &mdash; classique</option>
+          <option value="6x5">6 &times; 5 &mdash; court</option>
+          <option value="8x7">8 &times; 7 &mdash; grand</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Rythme</span>
+        <select id="paceSel">
+          <option value="libre">Sans limite</option>
+          <option value="enfant">Enfant &mdash; 12 s</option>
+          <option value="debutant">D&eacute;butant &mdash; 8 s</option>
+          <option value="joueur">Joueur &mdash; 5 s</option>
+          <option value="pro">Pro &mdash; 3 s</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="play">
+    <div class="board-col">
+      <div class="pace" id="pace" hidden>
+        <span class="pace-label" id="paceLabel">Pr&ecirc;t</span>
+        <div class="pace-track" role="timer" aria-label="Temps restant pour jouer ce coup">
+          <div class="pace-fill" id="paceFill"></div>
+        </div>
+        <span class="pace-num" id="paceNum">&mdash;</span>
+      </div>
+      <div class="panneau" id="panneau" hidden>
+        <div class="panneau-carte">
+          <h2 id="panTitre"></h2>
+          <p id="panTexte"></p>
+          <div id="panCorps"></div>
+          <div class="panneau-actions">
+            <button class="btn" id="panBtn" type="button"></button>
+            <button class="btn" id="panBtn2" type="button" hidden></button>
+          </div>
+        </div>
+      </div>
+      <div class="board-wrap">
+        <svg class="board" id="board" role="application"
+             aria-label="Grille de Puissance 4. Fl&egrave;ches gauche et droite pour choisir une colonne, Entr&eacute;e pour y laisser tomber un jeton.">
+          <defs>
+            <linearGradient id="boardFace" x1="0" y1="0" x2=".3" y2="1">
+              <stop offset="0%" stop-color="var(--board-hi)"/>
+              <stop offset="55%" stop-color="var(--board)"/>
+              <stop offset="100%" stop-color="var(--board-lo)"/>
+            </linearGradient>
+            <radialGradient id="disc1" cx=".34" cy=".3" r=".9">
+              <stop offset="0%" stop-color="var(--p1-hi)"/>
+              <stop offset="48%" stop-color="var(--p1)"/>
+              <stop offset="100%" stop-color="var(--p1-lo)"/>
+            </radialGradient>
+            <radialGradient id="disc2" cx=".34" cy=".3" r=".9">
+              <stop offset="0%" stop-color="var(--p2-hi)"/>
+              <stop offset="48%" stop-color="var(--p2)"/>
+              <stop offset="100%" stop-color="var(--p2-lo)"/>
+            </radialGradient>
+            <filter id="discShadow" x="-40%" y="-40%" width="180%" height="190%">
+              <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#03121a" flood-opacity=".38"/>
+            </filter>
+            <mask id="holes" maskUnits="userSpaceOnUse">
+              <rect id="maskBase" fill="#fff"/>
+              <g id="maskHoles"></g>
+            </mask>
+          </defs>
+
+          <rect id="plateEdge" fill="var(--board-edge)" rx="20"/>
+          <g id="discLayer"></g>
+          <rect id="plateFace" fill="url(#boardFace)" rx="18" mask="url(#holes)"/>
+          <g id="rimLayer"></g>
+          <g id="ghostLayer"></g>
+          <g id="winLayer"></g>
+          <g id="hitLayer"></g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="rail">
+      <div class="turn" id="turn">
+        <span class="turn-dot" id="turnDot" aria-hidden="true"></span>
+        <span class="turn-text">
+          <b id="turnName">Rouge</b>
+          <span id="turnHint">&Agrave; vous de jouer</span>
+        </span>
+      </div>
+
+      <dl class="score">
+        <div class="s1"><dt id="score1Label">Rouge</dt><dd id="score1">0</dd></div>
+        <div><dt>Nulles</dt><dd id="scoreD">0</dd></div>
+        <div class="s2"><dt id="score2Label">Jaune</dt><dd id="score2">0</dd></div>
+      </dl>
+
+      <div class="verdict" id="verdict" data-show="false" role="status">
+        <h2 id="verdictTitle"></h2>
+        <p id="verdictBody"></p>
+      </div>
+
+      <div class="controls">
+        <button class="btn" id="undoBtn" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11a5 5 0 0 1 0 10H8"/><path d="M7 4 3 8l4 4"/></svg>
+          Annuler
+        </button>
+        <button class="btn" id="newBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+          Nouvelle manche
+        </button>
+        <button class="btn" id="resetBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+          Remettre &agrave; z&eacute;ro
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <details class="rules">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="rules-body">
+      <p>Chacun son tour, on laisse tomber un jeton dans une colonne&nbsp;: il descend jusqu'&agrave; la premi&egrave;re case libre. Le premier qui aligne <strong>quatre jetons</strong> &mdash; horizontalement, verticalement ou en diagonale &mdash; gagne la manche. Si la grille se remplit sans alignement, la manche est nulle.</p>
+      <ul>
+        <li><strong>Rouge commence</strong> la premi&egrave;re manche&nbsp;; ensuite c'est le perdant de la manche pr&eacute;c&eacute;dente qui ouvre.</li>
+        <li><strong>Contre la machine&nbsp;:</strong> <em>Facile</em> joue au hasard mais saisit une victoire imm&eacute;diate&nbsp;; <em>Moyen</em> anticipe trois coups et choisit large parmi les bons&nbsp;; <em>Difficile</em> six&nbsp;; <em>Expert</em> cherche aussi profond&eacute;ment qu'il peut en une seconde et ne rate ni une victoire ni une parade.</li>
+        <li><strong>Rythme&nbsp;:</strong> avec une limite de temps, celui qui laisse filer le chrono perd la manche.</li>
+      </ul>
+      <p><strong>Pour jouer&nbsp;:</strong> touchez une colonne, ou survolez-la &agrave; la souris puis cliquez. Au clavier, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> choisissent la colonne et <kbd>Entr&eacute;e</kbd> laisse tomber le jeton&nbsp;; <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="live" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var CELL = 100, HOLE = 40, DISC = 38, CONNECT = 4;
+  var STORE = 'puissance4.v1';
+
+  var BOARDS = {
+    '7x6': { w: 7, h: 6, label: '7 colonnes · 6 rangées' },
+    '6x5': { w: 6, h: 5, label: '6 colonnes · 5 rangées' },
+    '8x7': { w: 8, h: 7, label: '8 colonnes · 7 rangées' }
+  };
+
+  var PACES = { libre: 0, enfant: 12, debutant: 8, joueur: 5, pro: 3 };
+
+  /* Moyen adouci (arbitrage Q6) : profondeur 3 et bruit 48 au lieu de 4 et 24.
+     Mesure (q6-moyen.js, 100 parties par paire) : il bat encore Facile a 97 %
+     au moins, perd contre Difficile a plus de 90 % (contre 77 a 81 % avant),
+     et l'ancien Moyen le bat a 77 %. Une vraie marche entre les deux. */
+  var LEVELS = {
+    facile:    { depth: 1, noise: 999, budget: 0 },
+    moyen:     { depth: 3, noise: 48,  budget: 0 },
+    difficile: { depth: 6, noise: 6,   budget: 0 },
+    expert:    { depth: 8, noise: 0,   budget: 900 }
+  };
+
+  /* ---------------- État ---------------- */
+
+  var boardKey = '7x6', mode = 'duo', level = 'moyen', pace = 'libre';
+  var W = 7, H = 6;
+  var grid = null;            /* 0 vide, 1 rouge, 2 jaune ; index = r * W + c, r = 0 en haut */
+  var heights = null;         /* jetons par colonne */
+  var history = [];           /* colonnes jouées */
+  var turn = 1;
+  var opener = 1;              /* qui a ouvert la manche en cours */
+  var ouvreurSuivant = 1;      /* qui ouvrira la prochaine */
+  var suspendu = false;        /* le chronometre a-t-il ete mis en pause ? */
+  var winner = 0;             /* 0 aucun, 1, 2, 3 = nulle */
+  /* Vrai quand la manche s'est perdue au chronometre : « Annuler » ne doit
+     pas pouvoir rendre le point et effacer la defaite. */
+  var finChrono = false;
+  var winCells = [];
+  var busy = false;           /* la machine réfléchit ou un jeton tombe */
+  var score = { 1: 0, 2: 0, d: 0 };
+  var focusCol = 3;
+  var windows = [];           /* toutes les fenêtres de 4 cases, pour l'évaluation */
+
+  var deadline = 0, leftMs = 0, rafId = null, ticking = false;
+  /* Chaque manche porte un numéro. Une réponse différée née d'une manche
+     précédente — réflexion de la machine, fin de chute — se reconnaît à ce
+     numéro et s'abandonne, au lieu de jouer sur le plateau suivant. */
+  var generation = 0;
+
+  /* Partie à distance : le serveur tient la vérité, le client ne fait qu'afficher. */
+  var ws = null;
+  /* Une connexion ne porte qu'UNE intention : la demande d'entree (creer,
+     rejoindre ou reprendre) a envoyer a l'ouverture. La derniere demande
+     remplace la precedente ; elle disparait avec la connexion. */
+  var intention = null;
+  var demandeEnCours = false;   /* une demande d'entree attend la reponse du serveur */
+  var dansSalon = false;        /* le serveur a confirme notre place sur CETTE connexion */
+  var dejaJoint = false;        /* une connexion a deja abouti depuis cette page */
+  var gardeOuverture = null;    /* minuterie du delai maximal d'ouverture */
+  var DELAI_OUVERTURE = 10000;
+  /* Version du dialogue avec le serveur, envoyee dans chaque demande d'entree
+     (creer, rejoindre, reprendre). Le serveur refuse une page plus ancienne
+     que lui (MISE_A_JOUR) ; la page compare la sienne a celle qu'il annonce. */
+  var PROTOCOLE = 2;
+  var derniereDemande = null;   /* type de la derniere demande d'entree envoyee */
+  var majDemandee = null;       /* promesse de registration.update(), si demandee */
+  /* La place a ete reprise par une autre connexion (autre onglet, autre
+     appareil : fermeture 4001). Plus aucune reprise automatique : deux onglets
+     se la seraient arrachee sans fin. Seul « Reprendre ici » la redemande. */
+  var remplacee = false;
+  /* La demande en cours vient d'un lien d'invitation : un refus se dit alors
+     en parlant du lien, et non avec la phrase brute du serveur. */
+  var viaInvitation = false;
+  var mancheSalon = 0;          /* numero de manche du dernier etat recu */
+  /* Nombre de coups de la manche dans le dernier etat recu. Il part avec chaque
+     coup (« numero ») : un coup renvoye apres une reprise, deja applique, est
+     refuse par le serveur (PERIME) au lieu d'etre joue deux fois. */
+  var coupsSalon = 0;
+  var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
+  /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
+     retrouver si le serveur la refuse. Nul des que le joueur a la main. */
+  var repriseDemarrage = null;
+  /* Reconnexion automatique : au retour de la page ou du reseau, trois essais
+     de reprise, attendus 1 s, 3 s puis 8 s, chacun multiplie par un facteur
+     tire entre 0,75 et 1,25 : apres un redemarrage du serveur, tous les
+     joueurs ne reviennent pas a la meme milliseconde. « essai » vaut 0 hors serie. */
+  var DELAIS_REPRISE = [1000, 3000, 8000];
+  var repriseAuto = { essai: 0, minuterie: null };
+  /* Veille de la connexion. Sur mobile, une socket peut mourir sans que le
+     navigateur le signale : en salon, page visible, on envoie « ping » toutes
+     les 20 s et on attend 8 s une reponse, quelle qu'elle soit ; un coup envoye
+     doit recevoir sa reponse (etat ou refus) sous 5 s. Passe ce delai, la
+     socket est tenue pour morte. */
+  var PING_MS = 20000, PONG_MS = 8000, COUP_MS = 5000;
+  var veille = { battement: null, pong: null, coup: null };
+  var JEU = 'puissance4';         /* les codes de salon sont communs a tous les jeux */
+  var salon = null;          /* { code, place, jeton } */
+  var nomsLigne = { 1: 'Rouge', 2: 'Jaune' };
+  var presents = { 1: false, 2: false };
+  var CLE_SALON = 'puissance4.salon';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var svg = $('board');
+  var discLayer = $('discLayer'), rimLayer = $('rimLayer');
+  var ghostLayer = $('ghostLayer'), winLayer = $('winLayer'), hitLayer = $('hitLayer');
+  var live = $('live');
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function cx(c) { return c * CELL + CELL / 2; }
+  function cy(r) { return r * CELL + CELL / 2; }
+  function landing(c) { return H - 1 - heights[c]; }
+  function playable(c) { return heights[c] < H; }
+  function name(p) {
+    if (mode === 'ligne') return nomsLigne[p] || (p === 1 ? 'Rouge' : 'Jaune');
+    if (mode === 'ia') return p === 1 ? 'Vous' : 'La machine';
+    return p === 1 ? 'Rouge' : 'Jaune';
+  }
+  function isHuman(p) {
+    if (mode === 'ligne') return !!salon && p === salon.place;
+    return mode === 'duo' || p === 1;
+  }
+
+  /* ---------------- Moteur ---------------- */
+
+  function buildWindows() {
+    windows = [];
+    var dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    for (var r = 0; r < H; r++) {
+      for (var c = 0; c < W; c++) {
+        for (var d = 0; d < dirs.length; d++) {
+          var rr = r + dirs[d][0] * (CONNECT - 1), cc = c + dirs[d][1] * (CONNECT - 1);
+          if (rr < 0 || rr >= H || cc < 0 || cc >= W) continue;
+          var win = [];
+          for (var k = 0; k < CONNECT; k++) win.push((r + dirs[d][0] * k) * W + (c + dirs[d][1] * k));
+          windows.push(win);
+        }
+      }
+    }
+  }
+
+  function drop(c, p) {
+    var r = landing(c);
+    grid[r * W + c] = p;
+    heights[c]++;
+    return r;
+  }
+
+  function undrop(c) {
+    heights[c]--;
+    grid[(H - 1 - heights[c]) * W + c] = 0;
+  }
+
+  /* Alignement passant par (r, c) ; renvoie les cases gagnantes ou null. */
+  function lineAt(r, c) {
+    var p = grid[r * W + c];
+    if (!p) return null;
+    var dirs = [[0, 1], [1, 0], [1, 1], [1, -1]];
+    for (var d = 0; d < dirs.length; d++) {
+      var dr = dirs[d][0], dc = dirs[d][1];
+      var cells = [r * W + c];
+      var k, rr, cc;
+      for (k = 1; k < CONNECT; k++) {
+        rr = r + dr * k; cc = c + dc * k;
+        if (rr < 0 || rr >= H || cc < 0 || cc >= W || grid[rr * W + cc] !== p) break;
+        cells.push(rr * W + cc);
+      }
+      for (k = 1; k < CONNECT; k++) {
+        rr = r - dr * k; cc = c - dc * k;
+        if (rr < 0 || rr >= H || cc < 0 || cc >= W || grid[rr * W + cc] !== p) break;
+        cells.unshift(rr * W + cc);
+      }
+      if (cells.length >= CONNECT) return cells.slice(0, Math.max(CONNECT, cells.length));
+    }
+    return null;
+  }
+
+  function boardFull() {
+    for (var c = 0; c < W; c++) if (playable(c)) return false;
+    return true;
+  }
+
+  function wouldWin(c, p) {
+    if (!playable(c)) return false;
+    var r = drop(c, p);
+    var line = lineAt(r, c);
+    undrop(c);
+    return !!line;
+  }
+
+  function orderedCols() {
+    var out = [];
+    for (var c = 0; c < W; c++) if (playable(c)) out.push(c);
+    var mid = (W - 1) / 2;
+    out.sort(function (a, b) { return Math.abs(a - mid) - Math.abs(b - mid); });
+    return out;
+  }
+
+  var WIN = 1000000;
+
+  function evaluate(me) {
+    var opp = 3 - me, s = 0;
+    for (var i = 0; i < windows.length; i++) {
+      var win = windows[i], a = 0, b = 0, e = 0;
+      for (var k = 0; k < CONNECT; k++) {
+        var v = grid[win[k]];
+        if (v === me) a++; else if (v === opp) b++; else e++;
+      }
+      if (a && b) continue;
+      if (a === 3 && e === 1) s += 60;
+      else if (a === 2 && e === 2) s += 9;
+      else if (a === 1 && e === 3) s += 1;
+      if (b === 3 && e === 1) s -= 66;
+      else if (b === 2 && e === 2) s -= 10;
+      else if (b === 1 && e === 3) s -= 1;
+    }
+    var midCol = Math.floor(W / 2);
+    for (var r = 0; r < H; r++) {
+      var v2 = grid[r * W + midCol];
+      if (v2 === me) s += 4; else if (v2 === opp) s -= 4;
+    }
+    return s;
+  }
+
+  var nodes = 0, stopAt = 0, aborted = false;
+
+  function negamax(depth, alpha, beta, me) {
+    var cols = orderedCols();
+    if (!cols.length) return 0;
+
+    for (var i = 0; i < cols.length; i++) {
+      if (wouldWin(cols[i], me)) return WIN - (100 - depth);
+    }
+    if (depth === 0) return evaluate(me);
+
+    if ((++nodes & 1023) === 0 && stopAt && Date.now() > stopAt) { aborted = true; return evaluate(me); }
+
+    var best = -Infinity;
+    for (var j = 0; j < cols.length; j++) {
+      drop(cols[j], me);
+      var v = -negamax(depth - 1, -beta, -alpha, 3 - me);
+      undrop(cols[j]);
+      if (aborted) return best === -Infinity ? v : best;
+      if (v > best) best = v;
+      if (best > alpha) alpha = best;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  /* Derniere recherche menee : profondeur de la derniere passe achevee. Ne sert
+     qu'aux bancs d'essai, pour savoir ce que le budget de temps a permis. */
+  var derniereRecherche = null;
+
+  /* Recherche a la racine. Le tirage au hasard « parmi les meilleurs » ne doit
+     porter que sur des coups dont la note est ETABLIE. Or une colonne examinee
+     avec une fenetre resserree ne rend qu'une borne superieure : l'ancienne
+     racine prenait cette borne pour une note exacte, et des qu'un gain force
+     etait trouve, toutes les autres colonnes revenaient « a egalite » avec lui,
+     coups perdants compris (mesure : jusqu'a 76 % des positions d'un corpus).
+     Chaque colonne est donc cherchee avec un plancher place SOUS la zone de
+     tirage : tout ce qui depasse le plancher est exact, tout ce qui reste en
+     dessous est certainement hors du tirage. Rend null si le budget de temps
+     a interrompu la passe. */
+  function racine(me, cols, depth, marge) {
+    var notes = [], alpha = -Infinity;
+    for (var k = 0; k < cols.length; k++) {
+      var plancher = alpha - marge - 1;
+      drop(cols[k], me);
+      var v = -negamax(depth - 1, -Infinity, -plancher, 3 - me);
+      undrop(cols[k]);
+      if (aborted) return null;
+      notes.push({ c: cols[k], v: v, exacte: v > plancher });
+      if (v > alpha) alpha = v;
+    }
+    return notes;
+  }
+
+  /* Colonnes a note exacte situees a « marge » au plus de la meilleure. */
+  function meilleurs(notes, marge) {
+    var top = -Infinity, k, bons = [];
+    for (k = 0; k < notes.length; k++) if (notes[k].exacte && notes[k].v > top) top = notes[k].v;
+    for (k = 0; k < notes.length; k++) {
+      if (notes[k].exacte && notes[k].v >= top - marge) bons.push(notes[k].c);
+    }
+    return bons;
+  }
+
+  function chooseMove(me) {
+    var cfg = LEVELS[level];
+    var cols = orderedCols();
+    if (!cols.length) return -1;
+
+    /* Une victoire immédiate se prend toujours, même en facile. */
+    for (var i = 0; i < cols.length; i++) if (wouldWin(cols[i], me)) return cols[i];
+    /* Une menace adverse se pare toujours, sauf en facile une fois sur trois. */
+    var block = -1;
+    for (var j = 0; j < cols.length; j++) if (wouldWin(cols[j], 3 - me)) { block = cols[j]; break; }
+    if (block >= 0 && (level !== 'facile' || Math.random() > 0.35)) return block;
+    if (level === 'facile') return cols[(Math.random() * cols.length) | 0];
+
+    var notes;
+    if (cfg.budget) {
+      /* La premiere passe va toujours a son terme : il faut un coup a jouer,
+         meme sur un appareil trop lent pour le budget. */
+      var echeance = Date.now() + cfg.budget;
+      stopAt = 0; aborted = false;
+      notes = racine(me, cols, 4, cfg.noise);
+      derniereRecherche = { profondeur: 4, interrompue: false };
+      stopAt = echeance;
+      for (var d = 5; d <= 14 && !aborted && Date.now() < stopAt; d++) {
+        var suite = racine(me, cols, d, cfg.noise);
+        /* Seule une passe ACHEVEE remplace la precedente. */
+        if (suite) { notes = suite; derniereRecherche.profondeur = d; }
+        else derniereRecherche.interrompue = true;
+      }
+      stopAt = 0; aborted = false;
+    } else {
+      stopAt = 0; aborted = false;
+      notes = racine(me, cols, cfg.depth, cfg.noise);
+      derniereRecherche = { profondeur: cfg.depth, interrompue: false };
+    }
+
+    var bons = meilleurs(notes, cfg.noise);
+    return bons[(Math.random() * bons.length) | 0];
+  }
+
+  /* ---------------- Rendu ---------------- */
+
+  function geometry() {
+    var vw = W * CELL + 48, vh = H * CELL + 156;
+    svg.setAttribute('viewBox', '-24 -132 ' + vw + ' ' + vh);
+    document.documentElement.style.setProperty('--board-w', 'min(100%, 68dvh)');
+    $('board').parentNode.style.aspectRatio = vw + ' / ' + vh;
+    /* Lu par la mise en page « paysage » : largeur du plateau = hauteur disponible x rapport. */
+    document.documentElement.style.setProperty('--board-ratio', (vw / vh).toFixed(4));
+
+    $('plateEdge').setAttribute('x', -12); $('plateEdge').setAttribute('y', -8);
+    $('plateEdge').setAttribute('width', W * CELL + 24); $('plateEdge').setAttribute('height', H * CELL + 20);
+    $('plateFace').setAttribute('x', -12); $('plateFace').setAttribute('y', -12);
+    $('plateFace').setAttribute('width', W * CELL + 24); $('plateFace').setAttribute('height', H * CELL + 24);
+
+    var base = $('maskBase');
+    base.setAttribute('x', -30); base.setAttribute('y', -30);
+    base.setAttribute('width', W * CELL + 60); base.setAttribute('height', H * CELL + 60);
+
+    var mh = $('maskHoles');
+    mh.textContent = '';
+    rimLayer.textContent = '';
+    hitLayer.textContent = '';
+
+    for (var c = 0; c < W; c++) {
+      for (var r = 0; r < H; r++) {
+        var hole = document.createElementNS(SVGNS, 'circle');
+        hole.setAttribute('cx', cx(c)); hole.setAttribute('cy', cy(r));
+        hole.setAttribute('r', HOLE); hole.setAttribute('fill', '#000');
+        mh.appendChild(hole);
+
+        var rim = document.createElementNS(SVGNS, 'circle');
+        rim.setAttribute('cx', cx(c)); rim.setAttribute('cy', cy(r));
+        rim.setAttribute('r', HOLE + 3);
+        rim.setAttribute('fill', 'none');
+        rim.setAttribute('stroke', 'rgba(0,0,0,.3)');
+        rim.setAttribute('stroke-width', 6);
+        rimLayer.appendChild(rim);
+      }
+
+      var hit = document.createElementNS(SVGNS, 'rect');
+      hit.setAttribute('class', 'col-hit');
+      hit.setAttribute('x', c * CELL); hit.setAttribute('y', -128);
+      hit.setAttribute('width', CELL); hit.setAttribute('height', H * CELL + 132);
+      hit.setAttribute('data-col', c);
+      hit.setAttribute('role', 'button');
+      hit.setAttribute('tabindex', c === focusCol ? '0' : '-1');
+      hitLayer.appendChild(hit);
+    }
+
+    var ghost = document.createElementNS(SVGNS, 'circle');
+    ghost.setAttribute('id', 'ghost');
+    ghost.setAttribute('class', 'ghost');
+    ghost.setAttribute('r', DISC);
+    ghost.setAttribute('cx', 0); ghost.setAttribute('cy', 0);
+    ghost.setAttribute('data-off', 'true');
+    ghostLayer.textContent = '';
+    ghostLayer.appendChild(ghost);
+  }
+
+  function makeDisc(c, r, p, animate) {
+    var g = document.createElementNS(SVGNS, 'g');
+    g.setAttribute('class', 'disc');
+    g.setAttribute('data-cell', r * W + c);
+    var startY = animate && !reduceMotion ? -72 : cy(r);
+    g.style.transform = 'translate(' + cx(c) + 'px,' + startY + 'px)';
+
+    var d = document.createElementNS(SVGNS, 'circle');
+    d.setAttribute('r', DISC);
+    d.setAttribute('fill', p === 1 ? 'url(#disc1)' : 'url(#disc2)');
+    d.setAttribute('filter', 'url(#discShadow)');
+    g.appendChild(d);
+
+    var lip = document.createElementNS(SVGNS, 'circle');
+    lip.setAttribute('r', DISC - 9);
+    lip.setAttribute('fill', 'none');
+    lip.setAttribute('stroke', 'rgba(0,0,0,.16)');
+    lip.setAttribute('stroke-width', 2);
+    g.appendChild(lip);
+
+    discLayer.appendChild(g);
+
+    if (animate && !reduceMotion) {
+      var fall = 120 + (r + 1) * 34;
+      g.style.transitionDuration = fall + 'ms';
+      /* reflow forcé pour que la transition parte du haut */
+      void g.getBoundingClientRect();
+      g.style.transform = 'translate(' + cx(c) + 'px,' + cy(r) + 'px)';
+      return fall;
+    }
+    return 0;
+  }
+
+  function paintWin() {
+    winLayer.textContent = '';
+    winCells.forEach(function (i) {
+      var ring = document.createElementNS(SVGNS, 'circle');
+      ring.setAttribute('class', 'win-ring');
+      ring.setAttribute('cx', cx(i % W)); ring.setAttribute('cy', cy(Math.floor(i / W)));
+      ring.setAttribute('r', DISC - 7);
+      winLayer.appendChild(ring);
+    });
+  }
+
+  function paintGhost(col) {
+    var g = $('ghost');
+    if (!g) return;
+    if (col === null || winner || busy || !playable(col) || !isHuman(turn)) {
+      g.setAttribute('data-off', 'true');
+      return;
+    }
+    g.setAttribute('data-off', 'false');
+    g.setAttribute('fill', turn === 1 ? 'url(#disc1)' : 'url(#disc2)');
+    g.style.transform = 'translate(' + cx(col) + 'px,-72px)';
+  }
+
+  var P = {
+    1: { hi: '--p1-hi', mid: '--p1', lo: '--p1-lo' },
+    2: { hi: '--p2-hi', mid: '--p2', lo: '--p2-lo' }
+  };
+
+  function refresh() {
+    var dot = $('turnDot');
+    var who = winner === 1 || winner === 2 ? winner : turn;
+    dot.style.setProperty('--dot-hi', 'var(' + P[who].hi + ')');
+    dot.style.setProperty('--dot', 'var(' + P[who].mid + ')');
+    dot.style.setProperty('--dot-lo', 'var(' + P[who].lo + ')');
+
+    $('turnName').textContent = winner ? (winner === 3 ? 'Match nul' : name(winner)) : name(turn);
+    $('turnHint').textContent = winner
+      ? (winner === 3 ? 'La grille est pleine' : 'gagne la manche')
+      : (isHuman(turn) ? 'À vous de jouer' : (mode === 'ligne' ? 'joue en ce moment' : 'réfléchit…'));
+
+    $('score1Label').textContent = name(1);
+    $('score2Label').textContent = name(2);
+    $('score1').textContent = score[1];
+    $('score2').textContent = score[2];
+    $('scoreD').textContent = score.d;
+
+    /* Le bouton reflete exactement ce que « Annuler » accepte de faire. */
+    $('undoBtn').disabled = busy || mode === 'ligne' || finChrono ||
+      history.length <= ((mode === 'ia' && opener === 2) ? 1 : 0);
+    $('setupLabel').textContent = BOARDS[boardKey].label;
+
+    for (var k = 0; k < hitLayer.children.length; k++) {
+      var node = hitLayer.children[k];
+      var c = +node.getAttribute('data-col');
+      node.setAttribute('class', 'col-hit' + (playable(c) ? '' : ' full'));
+      node.setAttribute('tabindex', c === focusCol ? '0' : '-1');
+      node.setAttribute('aria-label', 'Colonne ' + (c + 1) + (playable(c) ? ', ' + (H - heights[c]) + ' cases libres' : ', pleine'));
+    }
+    save();
+  }
+
+  function hideVerdict() {
+    $('verdict').setAttribute('data-show', 'false');
+    $('verdictTitle').textContent = '';
+    $('verdictBody').textContent = '';
+  }
+
+  function show(tone, title, body) {
+    var v = $('verdict');
+    v.setAttribute('data-show', 'true');
+    v.setAttribute('data-tone', tone);
+    $('verdictTitle').textContent = title;
+    $('verdictBody').textContent = body;
+  }
+
+  function announce(m) { live.textContent = m; }
+
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  /* ---------------- Déroulement ---------------- */
+
+  function newRound() {
+    generation++;
+    W = BOARDS[boardKey].w; H = BOARDS[boardKey].h;
+    grid = new Int8Array(W * H);
+    heights = new Int8Array(W);
+    history = [];
+    winner = 0; winCells = []; busy = false; finChrono = false;
+    /* L'ouvreur de la manche n'est fixe qu'ici : le vainqueur designe l'ouvreur
+       de la SUIVANTE, et confondre les deux faisait jouer le mauvais joueur
+       apres une annulation de victoire. */
+    opener = ouvreurSuivant;
+    turn = opener;
+    focusCol = Math.floor(W / 2);
+    buildWindows();
+    geometry();
+    discLayer.textContent = '';
+    winLayer.textContent = '';
+    hideVerdict();
+    stopCountdown();
+    refresh();
+    maybeMachine();
+  }
+
+  function place(c) {
+    if (winner || busy || !playable(c)) return;
+    if (mode === 'ligne') {
+      if (!salon || turn !== salon.place) return;
+      envoyer(avecManche({ type: 'coup', coup: c, numero: coupsSalon }));
+      attendreReponseAuCoup();
+      return;
+    }
+    /* Le coup etait enregistre, puis arbitre seulement a la chute du jeton,
+       pendant laquelle le chronometre continuait de courir : un coup joue dans
+       les temps pouvait donner un point A CHACUN des deux joueurs, ou etre
+       purement annule. On tranche donc l'echeance ici, puis on arrete le
+       compte a rebours des que le coup est accepte. */
+    if (ticking && Date.now() >= deadline) { timeUp(); return; }
+    stopCountdown();
+    var p = turn;
+    var r = drop(c, p);
+    history.push(c);
+    var fall = makeDisc(c, r, p, true);
+    busy = true;
+    paintGhost(null);
+    refresh();
+    buzz(12);
+
+    var ma = generation;
+    window.setTimeout(function () {
+      if (ma !== generation) return;
+      busy = false;
+      var line = lineAt(r, c);
+      if (line) {
+        winner = p; winCells = line;
+        score[p]++;
+        ouvreurSuivant = 3 - p;
+        paintWin();
+        stopCountdown();
+        show(p === 1 ? 'p1' : 'p2', name(p) + (mode === 'ia' && p === 2 ? ' gagne' : ' gagne la manche'),
+          'Quatre jetons alignés. La manche suivante sera ouverte par ' + name(3 - p).toLowerCase() + '.');
+        announce(name(p) + ' gagne la manche.');
+        buzz([30, 50, 90]);
+      } else if (boardFull()) {
+        winner = 3; score.d++;
+        ouvreurSuivant = 3 - opener;
+        stopCountdown();
+        show('draw', 'Match nul', 'La grille est pleine sans alignement.');
+        announce('Match nul.');
+      } else {
+        turn = 3 - p;
+        restartCountdown();
+        maybeMachine();
+      }
+      refresh();
+    }, fall + 20);
+  }
+
+  function maybeMachine() {
+    if (winner || mode !== 'ia' || turn !== 2) return;
+    busy = true;
+    refresh();
+    var ma = generation;
+    window.setTimeout(function () {
+      if (ma !== generation) return;
+      var c = chooseMove(2);
+      if (ma !== generation) return;
+      busy = false;
+      if (c >= 0) place(c);
+    }, 260);
+  }
+
+  /* Le joueur au trait ne se devine pas : il se déduit du nombre de coups joués. */
+  function toMove() { return history.length % 2 === 0 ? opener : 3 - opener; }
+
+  function undo() {
+    if (mode === 'ligne') return;          /* le serveur est seul arbitre */
+    if (busy) return;
+    /* Contre la machine qui ouvre la manche, son coup d'ouverture n'est pas a
+       nous : l'annuler laissait le trait a la machine sans la faire rejouer, et
+       la partie restait bloquee sur une grille vide. */
+    var planche = (mode === 'ia' && opener === 2) ? 1 : 0;
+    if (history.length <= planche) {
+      announce(planche ? 'Le coup d’ouverture de la machine ne s’annule pas.' : 'Aucun coup à annuler.');
+      return;
+    }
+    /* Une manche perdue au chronometre ne se rattrape pas : sinon « Annuler »
+       rendait le point et effacait la defaite au temps. */
+    if (finChrono) { announce('Le temps est ecoule : cette manche est terminee.'); return; }
+
+    /* Manche terminée : on rend le point et on rétablit l'ordre d'ouverture. */
+    if (winner === 1 || winner === 2) { score[winner]--; }
+    else if (winner === 3) { score.d--; }
+    ouvreurSuivant = opener;        /* la manche reprend : plus personne ne l'a gagnee */
+    winner = 0; winCells = [];
+    winLayer.textContent = '';
+    hideVerdict();
+
+    /* Contre la machine, on remonte jusqu'à ce que ce soit de nouveau à nous. */
+    do {
+      var c = history.pop();
+      undrop(c);
+      var last = discLayer.lastChild;
+      if (last) last.remove();
+      turn = toMove();
+    } while (mode === 'ia' && turn !== 1 && history.length);
+
+    /* On rend la main avec un chronometre neuf : l'arreter faisait de
+       « Annuler » une pause illimitee dans les parties chronometrees. */
+    restartCountdown();
+    refresh();
+    announce('Coup annulé.');
+  }
+
+  /* ---------------- Chrono du coup ---------------- */
+
+  function limitMs() { return PACES[pace] * 1000; }
+
+  function paintCountdown(left) {
+    var total = limitMs();
+    var ratio = total ? Math.max(0, Math.min(1, left / total)) : 1;
+    $('paceFill').style.width = (ratio * 100).toFixed(2) + '%';
+    $('paceNum').textContent = (Math.max(0, left) / 1000).toFixed(1).replace('.', ',') + ' s';
+    $('pace').setAttribute('data-state', ratio > 0.5 ? 'ok' : ratio > 0.25 ? 'warn' : 'danger');
+  }
+
+  function stopCountdown() {
+    ticking = false;
+    suspendu = false;
+    if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
+    var bar = $('pace');
+    if (!limitMs()) { bar.hidden = true; return; }
+    bar.hidden = false;
+    $('paceLabel').textContent = winner ? 'Fini' : 'Prêt';
+    $('paceFill').style.width = '100%';
+    $('paceNum').textContent = PACES[pace].toFixed(1).replace('.', ',') + ' s';
+    bar.setAttribute('data-state', 'ok');
+  }
+
+  function restartCountdown() {
+    if (mode === 'ligne') { stopCountdown(); return; }
+    if (!limitMs() || winner || !isHuman(turn)) { stopCountdown(); return; }
+    /* Page cachee (on a change d'onglet pendant l'animation du coup, ou pendant
+       que la machine jouait) : le compte a rebours partait quand meme, et le
+       joueur retrouvait sa manche perdue au temps. Il attend son retour. */
+    if (document.hidden) { stopCountdown(); leftMs = limitMs(); suspendu = true; return; }
+    leftMs = limitMs();
+    deadline = Date.now() + leftMs;
+    runCountdown();
+  }
+
+  function runCountdown() {
+    $('pace').hidden = false;
+    $('paceLabel').textContent = name(turn);
+    ticking = true;
+    if (rafId) window.cancelAnimationFrame(rafId);
+    var step = function () {
+      if (!ticking) return;
+      var left = deadline - Date.now();
+      paintCountdown(left);
+      if (left <= 0) { timeUp(); return; }
+      rafId = window.requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  function pauseCountdown() {
+    if (!ticking) return;
+    leftMs = Math.max(0, deadline - Date.now());
+    ticking = false;
+    suspendu = true;
+    if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  /* On ne reprend qu'un chronometre qu'on a soi-meme suspendu : sans ce drapeau,
+     un passage en arriere-plan apres une nouvelle manche relancait le temps
+     restant de la manche precedente, et le faisait meme en partie a distance. */
+  function resumeCountdown() {
+    if (!suspendu) return;
+    suspendu = false;
+    if (ticking || mode === 'ligne' || !limitMs() || winner || !isHuman(turn) || leftMs <= 0) return;
+    deadline = Date.now() + leftMs;
+    runCountdown();
+  }
+
+  function timeUp() {
+    ticking = false;
+    finChrono = true;
+    if (rafId) { window.cancelAnimationFrame(rafId); rafId = null; }
+    var loser = turn, won = 3 - turn;
+    winner = won;
+    score[won]++;
+    ouvreurSuivant = loser;
+    paintCountdown(0);
+    $('paceLabel').textContent = 'Fini';
+    show(won === 1 ? 'p1' : 'p2', 'Temps écoulé',
+      name(loser) + ' n’a pas joué dans les ' + PACES[pace] + ' secondes. ' + name(won) + ' remporte la manche.');
+    announce('Temps écoulé, ' + name(won) + ' gagne.');
+    buzz([40, 60, 120]);
+    refresh();
+  }
+
+  /* ---------------- Partie à distance ---------------- */
+
+  function ouvrirPanneau(titre, texte, corps, b1, f1, b2, f2) {
+    $('panTitre').textContent = titre;
+    $('panTexte').textContent = texte || '';
+    $('panTexte').hidden = !texte;
+    var corpsEl = $('panCorps');
+    corpsEl.textContent = '';
+    if (corps) corpsEl.appendChild(corps);
+    var un = $('panBtn'), deux = $('panBtn2');
+    un.hidden = !b1;
+    if (b1) { un.textContent = b1; un.onclick = f1; }
+    deux.hidden = !b2;
+    if (b2) { deux.textContent = b2; deux.onclick = f2; }
+    $('panneau').hidden = false;
+    document.querySelector('.board-wrap').hidden = true;
+    $('pace').hidden = true;
+  }
+
+  function fermerPanneau() {
+    $('panneau').hidden = true;
+    document.querySelector('.board-wrap').hidden = false;
+  }
+
+  function envoyer(objet) {
+    if (ws && ws.readyState === 1) ws.send(JSON.stringify(objet));
+  }
+
+  /* Le serveur numerote les manches. En renvoyant ce numero avec un coup ou une
+     demande de revanche, un message parti pour la manche precedente est refuse
+     (code PERIME) au lieu d'agir sur la suivante. */
+  function avecManche(objet) {
+    if (mancheSalon) objet.manche = mancheSalon;
+    return objet;
+  }
+
+  function adresseWs() {
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  }
+
+  function memoriserSalon() {
+    try {
+      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
+      else window.localStorage.removeItem(CLE_SALON);
+    } catch (e) {}
+  }
+
+  function salonMemorise() {
+    try {
+      var brut = window.localStorage.getItem(CLE_SALON);
+      return brut ? JSON.parse(brut) : null;
+    } catch (e) { return null; }
+  }
+
+  function annulerGarde() {
+    if (gardeOuverture) { window.clearTimeout(gardeOuverture); gardeOuverture = null; }
+  }
+
+  function arreterReprise() {
+    if (repriseAuto.minuterie) { window.clearTimeout(repriseAuto.minuterie); repriseAuto.minuterie = null; }
+    repriseAuto.essai = 0;
+  }
+
+  /* Programme l'essai suivant de la serie. Rend false quand les trois ont
+     echoue : l'appelant affiche alors le panneau habituel, et la suite
+     redevient un geste du joueur. */
+  function programmerReprise() {
+    if (repriseAuto.minuterie) { window.clearTimeout(repriseAuto.minuterie); repriseAuto.minuterie = null; }
+    if (repriseAuto.essai >= DELAIS_REPRISE.length) { repriseAuto.essai = 0; return false; }
+    var n = ++repriseAuto.essai;
+    ouvrirPanneau('Connexion perdue',
+      'Reconnexion automatique, essai ' + n + ' sur ' + DELAIS_REPRISE.length + '… Votre place est gardée.',
+      null, 'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+    repriseAuto.minuterie = window.setTimeout(function () {
+      repriseAuto.minuterie = null;
+      if (mode !== 'ligne' || !salon) { repriseAuto.essai = 0; return; }
+      reprendre();
+    }, Math.round(DELAIS_REPRISE[n - 1] * (0.75 + Math.random() * 0.5)));
+    return true;
+  }
+
+  /* La page redevient visible, ou le reseau revient : si l'on tenait une place
+     et que la connexion est tombee, on la reprend sans attendre un clic. Sur
+     l'accueil, sans salon, il n'y a rien a reprendre. */
+  function lancerReprise() {
+    if (mode !== 'ligne' || repriseAuto.essai || document.hidden || remplacee) return;
+    if (!salon || !salon.code || !salon.jeton) return;
+    if (ws && ws.readyState <= 1) return;         /* ouverte, ou en cours d'ouverture */
+    if (ws) fermerConnexion();                    /* fermee, mais pas encore signalee */
+    programmerReprise();
+  }
+
+  /* Les noms et les presences appartiennent a un salon : hors salon ils ne
+     valent plus rien, et les garder les faisait reparaitre a l'ecran d'accueil
+     puis dans le salon suivant, jusqu'a son premier etat. */
+  function oublierNoms() {
+    nomsLigne = { 1: 'Rouge', 2: 'Jaune' };
+    presents = { 1: false, 2: false };
+  }
+
+  function arreterVeille() {
+    if (veille.battement) { window.clearInterval(veille.battement); veille.battement = null; }
+    if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
+    if (veille.coup) { window.clearTimeout(veille.coup); veille.coup = null; }
+  }
+
+  /* La socket ne repond plus : on la ferme nous-memes, on le dit, et la
+     reconnexion automatique prend la suite (si la page est visible). */
+  function socketMorte() {
+    fermerConnexion();
+    if (mode !== 'ligne') return;
+    ouvrirPanneau('Connexion perdue',
+      'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+      null, 'Reprendre', reprendre);
+    lancerReprise();
+  }
+
+  /* Hors salon, pas de ping : le serveur n'y repond que dans un salon. */
+  function sonder() {
+    if (!ws || ws.readyState !== 1 || !dansSalon || document.hidden || veille.pong) return;
+    envoyer({ type: 'ping' });
+    veille.pong = window.setTimeout(function () { veille.pong = null; socketMorte(); }, PONG_MS);
+  }
+
+  function attendreReponseAuCoup() {
+    if (!ws || ws.readyState !== 1) return;
+    if (veille.coup) window.clearTimeout(veille.coup);
+    veille.coup = window.setTimeout(function () { veille.coup = null; socketMorte(); }, COUP_MS);
+  }
+
+  /* Fermeture choisie. La socket est detachee AVANT d'etre fermee : aucun de
+     ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
+     drapeau global « fermetureVoulue » survivait a la socket qu'il visait et
+     faisait taire la coupure, bien reelle, de la connexion suivante. */
+  function fermerConnexion() {
+    var s = ws;
+    ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+    annulerGarde();
+    arreterVeille();
+    oublierNoms();
+    if (s) {
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+  }
+
+  function ouvrirConnexion() {
+    if (ws) return;
+    var socket;
+    try { socket = new WebSocket(adresseWs()); }
+    catch (e) { intention = null; panneauInjoignable(); return; }
+    ws = socket;
+    var ouvert = false;
+
+    /* Une socket qui ne s'ouvre jamais laissait le joueur devant un plateau
+       fige, sans un mot : passe ce delai, on y renonce et on le dit. */
+    annulerGarde();
+    gardeOuverture = window.setTimeout(function () {
+      gardeOuverture = null;
+      if (ws !== socket || ouvert) return;
+      fermerConnexion();
+      if (mode !== 'ligne') return;
+      if (repriseAuto.essai && programmerReprise()) return;
+      panneauInjoignable();
+    }, DELAI_OUVERTURE);
+
+    socket.onopen = function () {
+      if (ws !== socket) return;
+      ouvert = true; dejaJoint = true;
+      annulerGarde();
+      arreterVeille();
+      veille.battement = window.setInterval(sonder, PING_MS);
+      var demande = intention; intention = null;
+      if (demande) { demandeEnCours = true; socket.send(JSON.stringify(demande)); }
+    };
+    socket.onmessage = function (ev) {
+      if (ws !== socket || mode !== 'ligne') return;
+      var m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      /* Tout message prouve que la socket vit ; seuls un etat ou un refus
+         repondent au coup en attente. */
+      if (veille.pong) { window.clearTimeout(veille.pong); veille.pong = null; }
+      if (veille.coup && (m.type === 'etat' || m.type === 'erreur')) { window.clearTimeout(veille.coup); veille.coup = null; }
+      recevoir(m);
+    };
+    socket.onclose = function (ev) {
+      if (ws !== socket) return;
+      var etait = dansSalon, attendait = demandeEnCours || !!intention;
+      ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+      annulerGarde();
+      arreterVeille();
+      if (mode !== 'ligne') return;
+      var code = ev && ev.code;
+      /* 4001 : la meme place a ete reprise ailleurs. On ne la redemande pas. */
+      if (code === 4001) { partieRemplacee(); return; }
+      /* Essai de reconnexion automatique manque : on passe au suivant. */
+      if (repriseAuto.essai && code !== 1008 && programmerReprise()) return;
+      if (!ouvert) { panneauInjoignable(); return; }
+      /* 1008 : le serveur a coupe apres trop de codes refuses. On le dit, et on
+         ne rouvre rien de soi-meme : la prochaine connexion sera un geste du joueur. */
+      if (code === 1008) {
+        arreterReprise();
+        salon = null;
+        accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
+        return;
+      }
+      if (etait || (attendait && salon)) {
+        ouvrirPanneau('Connexion perdue',
+          code === 1012
+            ? 'Le serveur redémarre. Patientez quelques secondes, puis reprenez : si la partie n’a pas survécu au redémarrage, vous reviendrez à l’accueil du jeu à distance.'
+            : 'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+          null, 'Reprendre', reprendre);
+        return;
+      }
+      /* Sur l'accueil, sans salon : rien n'est perdu. Une demande restee sans
+         reponse est signalee ; sinon la prochaine demande rouvrira une connexion. */
+      if (attendait) accueilLigne('La connexion a été coupée avant la réponse du serveur. Réessayez.');
+    };
+  }
+
+  /* Demande d'entree dans un salon : envoyee tout de suite si la connexion est
+     ouverte, sinon gardee comme intention unique de la connexion a venir. Des
+     clics repetes ne creent donc ni file ni salons en serie. */
+  function demander(objet) {
+    if (mode !== 'ligne') return;
+    objet.protocole = PROTOCOLE;
+    derniereDemande = objet.type;
+    viaInvitation = false;        /* l'appelant le remet pour un lien d'invitation */
+    if (ws && ws.readyState === 1) {
+      if (dansSalon || demandeEnCours) return;
+      demandeEnCours = true;
+      ws.send(JSON.stringify(objet));
+      return;
+    }
+    if (ws && ws.readyState > 1) fermerConnexion();
+    intention = objet;
+    if (!ws) ouvrirConnexion();
+    if ($('panneau').hidden === false) {
+      $('panTexte').textContent = 'Connexion au serveur…';
+      $('panTexte').hidden = false;
+    }
+  }
+
+  function partieRemplacee() {
+    arreterReprise();
+    remplacee = true;
+    repriseDemarrage = null;
+    ouvrirPanneau('Partie ouverte dans un autre onglet',
+      'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
+      'Vous pouvez la reprendre ici : l’autre fenêtre perdra alors la main.',
+      null, 'Reprendre ici', function () { remplacee = false; reprendre(); },
+      'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+    announce('Partie ouverte dans un autre onglet.');
+  }
+
+  /* Refus d'un lien d'invitation, dit en clair. */
+  function texteInvitation(m) {
+    var c = m.code;
+    if (c === 'SALON_INCONNU' || c === 'SALON_EXPIRE' || c === 'REPRISE_IMPOSSIBLE') {
+      return 'Ce lien d’invitation ne mène plus à aucune partie : le salon a expiré ou a été fermé. ' +
+        'Demandez un nouveau lien, ou créez votre salon.';
+    }
+    if (c === 'SALON_COMPLET') {
+      return 'Ce lien d’invitation mène à un salon déjà complet : deux joueurs y sont assis. ' +
+        'Demandez un nouveau lien, ou créez votre salon.';
+    }
+    if (c === 'JEU_INCOMPATIBLE') {
+      return 'Ce lien d’invitation mène à une partie d’un autre jeu : ouvrez-le depuis la page de ce jeu-là.';
+    }
+    return m.message;
+  }
+
+  /* Rend une place tenue dans un salon que l'on quitte sans y etre connecte :
+     connexion jetable, « reprendre » puis « quitter », refermee a la reponse
+     (comme a la bataille navale). Sans reseau, la place expirera d'elle-meme. */
+  function rendrePlace(garde) {
+    if (!garde || !garde.code || !garde.jeton) return;
+    var s, clos = false, delai = null;
+    try { s = new WebSocket(adresseWs()); } catch (e) { return; }
+    function clore() {
+      if (clos) return;
+      clos = true;
+      window.clearTimeout(delai);
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+    delai = window.setTimeout(clore, DELAI_OUVERTURE);
+    s.onopen = function () {
+      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton, protocole: PROTOCOLE }));
+      s.send(JSON.stringify({ type: 'quitter' }));
+    };
+    s.onmessage = function (ev) {
+      var m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === 'parti' || m.type === 'erreur') clore();
+    };
+    s.onerror = s.onclose = clore;
+  }
+
+  /* Lien d'invitation alors qu'une partie a distance est en cours dans un autre
+     salon : on demande. Oui, l'ancienne place est rendue (forfait si la manche
+     est entamee) ; non, l'ancienne partie reprend et le lien est oublie. */
+  function confirmerInvitation(code, garde, modeCharge) {
+    ouvrirPanneau('Quitter votre partie en cours ?',
+      'Vous avez une partie à distance en cours (salon ' + garde.code + '). Rejoindre le salon ' + code +
+      ' vous la fera quitter : votre place y sera rendue, et une manche entamée sera perdue.',
+      null,
+      'Rejoindre le salon ' + code, function () {
+        rendrePlace(garde);
+        salon = null;
+        memoriserSalon();
+        entrerEnLigne(code);
+      },
+      'Reprendre ma partie', function () {
+        entrerEnLigne();
+        repriseDemarrage = modeCharge;
+      });
+  }
+
+  function panneauInjoignable() {
+    var retour = function () { revenirAuLocal('duo', false, false); };
+    /* Une place memorisee prouve que cette adresse a deja joint le serveur :
+       apres un rechargement, c'est le serveur qui manque, pas le bac a sable. */
+    if (dejaJoint || salonMemorise()) {
+      ouvrirPanneau('Le serveur de jeu ne répond pas',
+        'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
+        (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
+        null, 'Réessayer', reprendre, 'Revenir au jeu à deux', retour);
+      return;
+    }
+    ouvrirPanneau('Le jeu à distance n’est pas disponible ici',
+      'Cette page doit être servie par le serveur de jeu pour qu’une partie à distance soit possible. ' +
+      'Depuis un lien partagé, la page est enfermée dans un bac à sable qui bloque toute connexion sortante. ' +
+      'Le jeu à deux sur le même écran et contre la machine fonctionnent normalement.',
+      null,
+      'Revenir au jeu à deux', retour);
+  }
+
+  /* Page en cache plus ancienne que le serveur : on demande au service worker
+     de chercher la nouvelle version, et le joueur recharge d'un geste. La place
+     memorisee est gardee : la page rechargee tentera de la reprendre. */
+  function demanderMiseAJour() {
+    majDemandee = null;
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        majDemandee = navigator.serviceWorker.getRegistration()
+          .then(function (r) { return r && r.update ? r.update() : null; })
+          .then(null, function () {});
+      }
+    } catch (e) { majDemandee = null; }
+  }
+
+  function recharger() {
+    var fait = false;
+    var go = function () { if (fait) return; fait = true; window.location.reload(); };
+    /* La mise a jour du service worker peut ne jamais repondre : 3 s au plus. */
+    if (majDemandee) { majDemandee.then(go, go); window.setTimeout(go, 3000); } else go();
+  }
+
+  function panneauMiseAJour() {
+    var vers = repriseDemarrage || 'duo';
+    arreterReprise();
+    fermerConnexion();
+    repriseDemarrage = null;
+    demanderMiseAJour();
+    ouvrirPanneau('Une nouvelle version est disponible',
+      'Le jeu a été mis à jour : rechargez la page pour continuer.',
+      null, 'Recharger', recharger,
+      'Revenir au jeu à deux', function () { revenirAuLocal(vers, false, false); });
+    announce('Une nouvelle version est disponible : rechargez la page.');
+  }
+
+  /* Serveur plus ancien que la page : on ne joue pas en melangeant deux
+     versions du dialogue. Une place neuve (creer, rejoindre) est rendue et
+     oubliee ; une place reprise est gardee pour quand le serveur sera a jour. */
+  function serveurAncien() {
+    var vers = repriseDemarrage || 'duo';
+    var garder = derniereDemande === 'reprendre';
+    arreterReprise();
+    if (!garder) { envoyer({ type: 'quitter' }); salon = null; memoriserSalon(); }
+    fermerConnexion();
+    repriseDemarrage = null;
+    ouvrirPanneau('Le serveur de jeu n’est pas encore à jour.',
+      'Le jeu à distance reviendra dès qu’il le sera. Le jeu sur cet écran fonctionne normalement.' +
+        (garder ? ' Votre place dans le salon reste gardée.' : ''),
+      null, 'Revenir au jeu à deux', function () { revenirAuLocal(vers, false, false); },
+      'Réessayer', reprendre);
+    announce('Le serveur de jeu n’est pas encore à jour.');
+  }
+
+  function recevoir(m) {
+    /* Version du dialogue : annoncee par le serveur dans « salon » et « etat ». */
+    if ((m.type === 'salon' || m.type === 'etat') && typeof m.protocole === 'number' && m.protocole !== PROTOCOLE) {
+      if (m.protocole > PROTOCOLE) panneauMiseAJour(); else serveurAncien();
+      return;
+    }
+    if (m.type === 'erreur' && m.code === 'MISE_A_JOUR') { panneauMiseAJour(); return; }
+    if (m.type === 'erreur') {
+      demandeEnCours = false;
+      arreterReprise();           /* le serveur repond : la suite se lit a l'ecran */
+      /* Message parti pour une manche deja close : l'etat recu fait foi, il n'y
+         a rien a signaler au joueur. */
+      if (m.code === 'PERIME') return;
+      var texte = viaInvitation ? texteInvitation(m) : m.message;
+      viaInvitation = false;
+      /* Plafond de codes : le serveur dit combien attendre. La page le dit et
+         ne reessaie pas d'elle-meme : le prochain essai est un geste du joueur. */
+      if (m.code === 'TROP_DE_TENTATIVES') {
+        texte = typeof m.attente === 'number' && m.attente > 0 && isFinite(m.attente)
+          ? 'Trop d’essais, réessayez dans ' + Math.ceil(m.attente / 1000) + ' s.'
+          : 'Trop d’essais, réessayez dans un instant.';
+      }
+      announce(texte);
+      /* On lisait la nature de l'erreur dans la phrase francaise du serveur :
+         une place memorisee devenue invalide n'etait alors jamais effacee et
+         le joueur restait bloque sur un salon disparu. */
+      /* Protocole 2 : tout echec d'une reprise rend REPRISE_IMPOSSIBLE, sans
+         dire pourquoi. Les anciens codes restent lus (vieux serveur). */
+      var perdu = m.code === 'REPRISE_IMPOSSIBLE' || m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
+                  m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
+      if (perdu) {
+        salon = null; dansSalon = false;
+        memoriserSalon();
+        /* Reprise tentee d'office au demarrage : le joueur n'a rien demande,
+           il retrouve son jeu local, et on lui dit pourquoi. */
+        if (repriseDemarrage) {
+          var vers = repriseDemarrage;
+          revenirAuLocal(vers, true, false);
+          show('draw', 'Partie à distance terminée', m.message + ' Vous revoici en jeu sur cet écran.');
+          announce(m.message + ' Retour au jeu sur cet écran.');
+          return;
+        }
+        accueilLigne(texte);
+        return;
+      }
+      /* Hors salon, tout refus doit se LIRE : la zone d'annonce ne se voit pas.
+         (Trop de tentatives, trop de salons, serveur plein, salon complet…)
+         La place memorisee, elle, n'est pas oubliee pour autant. */
+      if (!dansSalon) { salon = null; accueilLigne(texte); }
+      return;
+    }
+    if (m.type === 'salon') {
+      viaInvitation = false;
+      salon = { code: m.code, place: m.place, jeton: m.jeton };
+      dansSalon = true; demandeEnCours = false;
+      repriseDemarrage = null;
+      arreterReprise();
+      memoriserSalon();
+      return;
+    }
+    if (m.type === 'etat') appliquerEtat(m);
+  }
+
+  function cleDeGrille(l, h) {
+    for (var k in BOARDS) if (BOARDS[k].w === l && BOARDS[k].h === h) return k;
+    return boardKey;
+  }
+
+  function appliquerEtat(m) {
+    /* Dernier verrou : un etat qui ne vient pas de ce jeu n'est pas interpretable
+       ici, et le lire comme un plateau local menait a une exception. */
+    if (m.jeu && m.jeu !== JEU) {
+      announce('Ce salon appartient à un autre jeu.');
+      salon = null; memoriserSalon();
+      accueilLigne('Ce code est celui d’un autre jeu.');
+      return;
+    }
+    if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    if (typeof m.manche === 'number') mancheSalon = m.manche;
+
+    m.joueurs.forEach(function (j) {
+      nomsLigne[j.place] = j.nom || (j.place === 1 ? 'Rouge' : 'Jaune');
+      presents[j.place] = j.present;
+    });
+
+    var p = m.partie;
+    if (typeof p.coups === 'number') coupsSalon = p.coups;
+    if (W !== p.largeur || H !== p.hauteur) {
+      generation++;
+      W = p.largeur; H = p.hauteur;
+      boardKey = cleDeGrille(W, H);
+      $('boardSel').value = boardKey;
+      buildWindows();
+      focusCol = Math.floor(W / 2);
+      geometry();
+      grid = new Int8Array(W * H);
+    }
+
+    var avant = grid;
+    /* Int8Array.from est de l'ES6 : le constructeur accepte le tableau partout. */
+    grid = new Int8Array(p.cases);
+    heights = new Int8Array(W);
+    for (var c = 0; c < W; c++) {
+      var n = 0;
+      for (var r = 0; r < H; r++) if (grid[r * W + c]) n++;
+      heights[c] = n;
+    }
+
+    discLayer.textContent = '';
+    for (var i = 0; i < grid.length; i++) {
+      if (!grid[i]) continue;
+      var neuf = !(avant && avant.length === grid.length && avant[i]);
+      makeDisc(i % W, Math.floor(i / W), grid[i], neuf);
+    }
+
+    turn = p.trait;
+    winner = p.fini;
+    winCells = p.ligne || [];
+    winLayer.textContent = '';
+    paintGhost(null);
+    if (winner === 1 || winner === 2) paintWin();
+
+    score = { 1: m.score[1], 2: m.score[2], d: m.score.nulles };
+    busy = false;
+
+    if (!(presents[1] && presents[2])) {
+      attendreAdversaire();
+    } else {
+      fermerPanneau();
+      if (winner === 1 || winner === 2) {
+        show(winner === 1 ? 'p1' : 'p2', name(winner) + ' gagne la manche', 'Quatre jetons alignés.');
+      } else if (winner === 3) {
+        show('draw', 'Match nul', 'La grille est pleine sans alignement.');
+      } else {
+        hideVerdict();
+      }
+    }
+    refresh();
+  }
+
+  /* Lien d'invitation : l'adresse de cette page suivie de « ?salon=CODE ». Qui
+     l'ouvre rejoint le salon sans rien saisir (voir le demarrage). */
+  function lienInvitation(code) {
+    return location.origin + location.pathname + '?salon=' + code;
+  }
+
+  /* Hors http(s) (fichier ouvert du disque, apercu enferme), le lien ne menerait
+     nulle part : pas de bouton. */
+  function invitationPossible() {
+    return !!salon && /^https?:$/.test(location.protocol);
+  }
+
+  function inviter() {
+    if (!salon) return;
+    var url = lienInvitation(salon.code);
+    var dire = function (texte) {
+      $('panTexte').textContent = texte;
+      $('panTexte').hidden = false;
+      announce(texte);
+    };
+    var copie = function () { dire('Lien copié. Collez-le dans un message à votre adversaire.'); };
+    /* Dernier recours, sans presse-papiers : la copie par selection, puis le
+       lien en clair, a recopier. */
+    var aLaMain = function () {
+      var ok = false;
+      try {
+        var zone = document.createElement('textarea');
+        zone.value = url;
+        zone.setAttribute('readonly', '');
+        zone.style.position = 'fixed';
+        zone.style.opacity = '0';
+        document.body.appendChild(zone);
+        zone.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(zone);
+      } catch (e) { ok = false; }
+      if (ok) copie(); else dire('Envoyez ce lien à votre adversaire : ' + url);
+    };
+    var copier = function () {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(copie, aLaMain);
+          return;
+        }
+      } catch (e) {}
+      aLaMain();
+    };
+    try {
+      if (navigator.share) {
+        navigator.share({ title: 'Puissance 4', text: 'Rejoignez ma partie de Puissance 4 (code ' + salon.code + ').', url: url })
+          /* Feuille de partage refermee sans choisir : ce n'est pas une panne. */
+          .then(null, function (e) { if (!e || e.name !== 'AbortError') copier(); });
+        return;
+      }
+    } catch (e) {}
+    copier();
+  }
+
+  function attendreAdversaire() {
+    var code = document.createElement('div');
+    code.className = 'code-salon';
+    code.textContent = salon ? salon.code : '······';
+    var lien = invitationPossible();
+    ouvrirPanneau('En attente de votre adversaire',
+      'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.' +
+        (lien ? ' Ou envoyez-lui le lien d’invitation : il arrivera directement ici.' : ''),
+      code,
+      'Quitter le salon', quitterSalon,
+      lien ? 'Inviter' : null, inviter);
+  }
+
+  /* Le prenom tape depuis le chargement. Il n'etait garde que dans localStorage :
+     stockage refuse (navigation privee, reglage du navigateur), le serveur
+     recevait un prenom vide. Nul tant que rien n'a ete saisi. */
+  var prenomSaisi = null;
+
+  function monNom() {
+    if (prenomSaisi !== null) return prenomSaisi;
+    try { return window.localStorage.getItem('puissance4.nom') || ''; } catch (e) { return ''; }
+  }
+
+  function accueilLigne(message) {
+    repriseDemarrage = null;
+    /* L'accueil, c'est « aucun salon » : les etiquettes sont repeintes sans
+       les noms du salon precedent (la connexion peut etre restee ouverte). */
+    oublierNoms();
+    refresh();
+    var bloc = document.createElement('div');
+    bloc.className = 'panneau-actions';
+
+    var prenom = document.createElement('input');
+    prenom.type = 'text';
+    prenom.id = 'champNom';
+    prenom.className = 'champ-code';
+    prenom.style.letterSpacing = 'normal';
+    prenom.style.textTransform = 'none';
+    prenom.style.width = '9rem';
+    prenom.maxLength = 18;
+    prenom.placeholder = 'Votre prénom';
+    prenom.autocomplete = 'off';
+    prenom.setAttribute('aria-label', 'Votre prénom');
+    prenom.value = monNom();
+    prenom.addEventListener('input', function () {
+      prenomSaisi = prenom.value.trim().slice(0, 18);
+      try { window.localStorage.setItem('puissance4.nom', prenomSaisi); } catch (e) {}
+    });
+    bloc.appendChild(prenom);
+
+    var champ = document.createElement('input');
+    champ.type = 'text';
+    champ.id = 'champCode';
+    champ.className = 'champ-code';
+    /* Six caracteres depuis le protocole 2 ; quatre restent valables (salons
+       anterieurs, repris de la sauvegarde du serveur). */
+    champ.maxLength = 6;
+    champ.placeholder = 'CODE';
+    champ.autocomplete = 'off';
+    /* Clavier de telephone : capitales d'office, ni correction ni soulignement
+       sur un code de quatre a six signes, et une touche « Aller » pour valider. */
+    champ.setAttribute('autocapitalize', 'characters');
+    champ.setAttribute('autocorrect', 'off');
+    champ.setAttribute('spellcheck', 'false');
+    champ.setAttribute('enterkeyhint', 'go');
+    champ.setAttribute('aria-label', 'Code du salon');
+
+    var rejoindre = document.createElement('button');
+    rejoindre.className = 'btn';
+    rejoindre.type = 'button';
+    rejoindre.textContent = 'Rejoindre';
+    rejoindre.onclick = function () {
+      var code = (champ.value || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,6}$/.test(code)) {
+        /* Dit a l'ecran : la zone d'annonce seule ne se voit pas. */
+        var dit = 'Un code de salon compte de 4 à 6 caractères, lettres et chiffres.';
+        $('panTexte').textContent = dit;
+        $('panTexte').hidden = false;
+        announce(dit);
+        champ.focus();
+        return;
+      }
+      demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
+    };
+    champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
+
+    bloc.appendChild(champ);
+    bloc.appendChild(rejoindre);
+
+    ouvrirPanneau('Jouer à distance',
+      message || 'Créez un salon et donnez son code à votre adversaire, ou entrez le code qu’on vous a donné.',
+      bloc,
+      'Créer un salon', function () {
+        demander({ type: 'creer', jeu: JEU, options: { grille: local ? local.boardKey : boardKey }, nom: monNom() });
+      },
+      'Revenir au jeu à deux', function () { revenirAuLocal('duo', true, false); });
+  }
+
+  function reprendre() {
+    var garde = salon || salonMemorise();
+    if (garde && garde.code && garde.jeton) {
+      salon = garde;
+      demander({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
+    } else {
+      salon = null;
+      accueilLigne();
+      if (!ws) ouvrirConnexion();
+    }
+  }
+
+  function quitterSalon() {
+    arreterReprise();
+    envoyer({ type: 'quitter' });
+    salon = null;
+    memoriserSalon();
+    fermerConnexion();
+    accueilLigne();
+  }
+
+  function entrerEnLigne(invitation) {
+    /* Une animation locale en cours gardait son rappel differe : il pouvait
+       encore designer un vainqueur et toucher au score pendant la partie a
+       distance. On change de generation pour l'invalider. */
+    generation++;
+    busy = false;
+    history = [];
+    winner = 0; winCells = [];
+    paintGhost(null);
+    winLayer.textContent = '';
+    /* Le salon imposera sa grille et son score : ceux du jeu local sont mis
+       de cote, pour revenir tels quels a la sortie. */
+    local = { boardKey: boardKey, score: { 1: score[1], 2: score[2], d: score.d }, ouvreur: ouvreurSuivant };
+    salon = null; mancheSalon = 0;
+    stopCountdown();
+    hideVerdict();
+    var garde = salonMemorise();
+    if (invitation) {
+      /* Arrivee par un lien d'invitation : la demande part toute seule. Un
+         refus (salon complet, code inconnu) se lira sur cet accueil. */
+      accueilLigne();
+      demander({ type: 'rejoindre', jeu: JEU, code: invitation, nom: monNom() });
+      viaInvitation = true;
+    } else if (garde && garde.code && garde.jeton) {
+      ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+        'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+      reprendre();
+    } else {
+      accueilLigne();
+      ouvrirConnexion();
+    }
+  }
+
+  /* Sortie du jeu a distance, par quelque chemin que ce soit : la connexion est
+     fermee (son intention avec elle), et les reglages locaux reviennent. Le
+     score et la grille du salon ne doivent pas fuir dans la partie locale ni
+     dans sa sauvegarde.
+       oublier : la place memorisee dans le salon est abandonnee ;
+       aZero   : changement de mode par le selecteur, qui remet le score a zero
+                 comme tout changement de mode ; sinon le score local revient. */
+  function revenirAuLocal(versMode, oublier, aZero) {
+    repriseDemarrage = null;
+    remplacee = false;
+    arreterReprise();
+    fermerConnexion();
+    salon = null; mancheSalon = 0;
+    if (oublier) memoriserSalon();
+    mode = versMode;
+    $('modeSel').value = mode;
+    $('levelField').hidden = mode !== 'ia';
+    if (local) {
+      boardKey = local.boardKey;
+      $('boardSel').value = boardKey;
+      score = local.score;
+      ouvreurSuivant = local.ouvreur;
+      local = null;
+    }
+    if (aZero) { score = { 1: 0, 2: 0, d: 0 }; ouvreurSuivant = 1; }
+    syncLigne();
+    fermerPanneau();
+    newRound();
+  }
+
+  /* En ligne, l'annulation et le chrono n'ont pas de sens : le serveur arbitre. */
+  function syncLigne() {
+    var dehors = mode !== 'ligne';
+    $('undoBtn').hidden = !dehors;
+    /* Le plateau est decide par le salon : le changer en ligne effacait la
+       grille et la manche en cours jusqu'au message suivant du serveur. */
+    if ($('boardSel')) $('boardSel').disabled = !dehors;
+    if ($('levelSel')) $('levelSel').disabled = !dehors;
+    /* Pas de :has() ici : la pseudo-classe est inconnue de Firefox < 121 et
+       de Safari < 15.4, ou querySelector leve alors un SyntaxError qui
+       interrompait tout le script avant le dessin du plateau. */
+    var champRythme = $('paceSel');
+    while (champRythme && champRythme !== document.body &&
+           !(champRythme.className && String(champRythme.className).indexOf('field') !== -1)) {
+      champRythme = champRythme.parentNode;
+    }
+    if (champRythme && champRythme !== document.body) champRythme.hidden = !dehors;
+    $('resetBtn').lastChild.textContent = dehors ? ' Remettre à zéro' : ' Quitter le salon';
+  }
+
+  /* ---------------- Entrées ---------------- */
+
+  /* Au doigt, un simple toucher laissait le jeton fantome suspendu au-dessus de
+     la colonne pour tout le tour suivant : il n'est peint qu'a la souris. */
+  hitLayer.addEventListener('pointerup', function (e) {
+    if (e.pointerType !== 'mouse') paintGhost(null);
+  });
+  hitLayer.addEventListener('pointercancel', function () { paintGhost(null); });
+  hitLayer.addEventListener('pointermove', function (e) {
+    if (e.pointerType !== 'mouse') return;
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-col')) return;
+    paintGhost(+e.target.getAttribute('data-col'));
+  });
+  hitLayer.addEventListener('pointerleave', function () { paintGhost(null); });
+
+  hitLayer.addEventListener('click', function (e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-col')) return;
+    var c = +e.target.getAttribute('data-col');
+    focusCol = c;
+    if (!isHuman(turn)) return;
+    place(c);
+  });
+
+  hitLayer.addEventListener('focusin', function (e) {
+    if (e.target.hasAttribute && e.target.hasAttribute('data-col')) {
+      focusCol = +e.target.getAttribute('data-col');
+      paintGhost(focusCol);
+    }
+  });
+
+  function moveFocus(c) {
+    focusCol = (c + W) % W;
+    var node = hitLayer.querySelector('[data-col="' + focusCol + '"]');
+    if (node) {
+      for (var k = 0; k < hitLayer.children.length; k++) hitLayer.children[k].setAttribute('tabindex', '-1');
+      node.setAttribute('tabindex', '0');
+      node.focus();
+    }
+  }
+
+  hitLayer.addEventListener('keydown', function (e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-col')) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); moveFocus(focusCol - 1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); moveFocus(focusCol + 1); }
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat) return;        /* touche maintenue : un seul jeton */
+      if (isHuman(turn)) place(focusCol);
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    /* Ctrl+Z appartient d'abord au champ de saisie ou se trouve le curseur. */
+    var ou = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (ou === 'input' || ou === 'textarea' || (e.target && e.target.isContentEditable)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+  });
+
+  /* ---------------- Commandes ---------------- */
+
+  $('undoBtn').addEventListener('click', undo);
+
+  $('newBtn').addEventListener('click', function () {
+    if (mode === 'ligne') { envoyer(avecManche({ type: 'nouvelle' })); return; }
+    newRound();
+    announce('Nouvelle manche.');
+  });
+
+  $('resetBtn').addEventListener('click', function () {
+    if (mode === 'ligne') { quitterSalon(); return; }
+    score = { 1: 0, 2: 0, d: 0 };
+    ouvreurSuivant = 1;
+    newRound();
+    announce('Score remis à zéro.');
+  });
+
+  $('modeSel').addEventListener('change', function () {
+    var avant = mode;
+    if (avant === 'ligne' && this.value !== 'ligne') {
+      /* Sans « quitter », le serveur gardait la place : l'adversaire restait
+         devant « En attente », et personne ne pouvait reprendre le salon. */
+      envoyer({ type: 'quitter' });
+      revenirAuLocal(this.value, true, true);
+      return;
+    }
+    mode = this.value;
+    $('levelField').hidden = mode !== 'ia';
+    syncLigne();
+    if (mode === 'ligne') { entrerEnLigne(); return; }
+    score = { 1: 0, 2: 0, d: 0 };
+    ouvreurSuivant = 1;
+    newRound();
+  });
+  $('levelSel').addEventListener('change', function () { level = this.value; save(); });
+  $('boardSel').addEventListener('change', function () { boardKey = this.value; newRound(); });
+  $('paceSel').addEventListener('change', function () {
+    pace = this.value;
+    if (history.length && !winner) restartCountdown(); else stopCountdown();
+    save();
+  });
+
+  /* ---------------- Sauvegarde ---------------- */
+
+  function save() {
+    /* En ligne, le score affiche est celui du salon : l'enregistrer ecrasait les
+       statistiques de la partie locale du joueur. */
+    if (mode === 'ligne') return;
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({
+        boardKey: boardKey, mode: mode === 'ligne' ? 'duo' : mode, level: level, pace: pace,
+        /* L'ouvreur enregistre est celui de la PROCHAINE manche : apres une
+           manche gagnee, un rechargement rouvrait avec le meme ouvreur,
+           contre ce que le verdict venait d'annoncer. En cours de manche,
+           les deux sont egaux. */
+        score: score, opener: ouvreurSuivant
+      }));
+    } catch (e) {}
+  }
+
+  /* Une propriete heritee d'Object.prototype passe le test « la clef existe » :
+     BOARDS['constructor'] est vrai sans etre une grille. */
+  function sienne(table, clef) {
+    return typeof clef === 'string' && Object.prototype.hasOwnProperty.call(table, clef);
+  }
+  function entierPositif(v) {
+    return typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e6 ? Math.floor(v) : 0;
+  }
+
+  function load() {
+    var raw = null;
+    try { raw = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!raw) return;
+    var d;
+    try { d = JSON.parse(raw); } catch (e) { return; }
+    /* JSON.parse('null') rend null, et « null.boardKey » levait une exception
+       qui interrompait tout le script : la grille n'etait jamais construite. */
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (sienne(BOARDS, d.boardKey)) boardKey = d.boardKey;
+    if (d.mode === 'duo' || d.mode === 'ia') mode = d.mode;
+    if (sienne(LEVELS, d.level)) level = d.level;
+    if (sienne(PACES, d.pace)) pace = d.pace;
+    if (d.score && typeof d.score === 'object') {
+      score = { 1: entierPositif(d.score[1]), 2: entierPositif(d.score[2]), d: entierPositif(d.score.d) };
+    }
+    if (d.opener === 1 || d.opener === 2) { opener = d.opener; ouvreurSuivant = d.opener; }
+  }
+
+  /* ---------------- Démarrage ---------------- */
+
+  load();
+  $('modeSel').value = mode;
+  $('levelSel').value = level;
+  $('boardSel').value = boardKey;
+  $('paceSel').value = pace;
+  $('levelField').hidden = mode !== 'ia';
+  syncLigne();
+  newRound();
+
+  /* Lien d'invitation : « ?salon=CODE » dans l'adresse. Le parametre est retire
+     aussitot lu, pour qu'un rechargement reprenne la place obtenue (ci-dessous)
+     au lieu de rejoindre une seconde fois. « history » designe ici la liste des
+     coups : l'historique du navigateur est window.history. */
+  function codeInvitation() {
+    var brut = null, reste = [], morceaux = String(location.search || '').replace(/^\?/, '').split('&');
+    for (var i = 0; i < morceaux.length; i++) {
+      if (!morceaux[i]) continue;
+      var egal = morceaux[i].indexOf('=');
+      if ((egal < 0 ? morceaux[i] : morceaux[i].slice(0, egal)) !== 'salon') { reste.push(morceaux[i]); continue; }
+      if (brut === null) brut = egal < 0 ? '' : morceaux[i].slice(egal + 1);
+    }
+    if (brut === null) return null;
+    try {
+      window.history.replaceState(null, '', location.pathname + (reste.length ? '?' + reste.join('&') : '') + location.hash);
+    } catch (e) {}
+    try { brut = decodeURIComponent(brut); } catch (e) { return null; }
+    brut = brut.replace(/^\s+|\s+$/g, '').toUpperCase();
+    return /^[A-Z0-9]{4,8}$/.test(brut) ? brut : null;
+  }
+
+  /* Une partie a distance etait en cours quand la page a ete rechargee, ou
+     dechargee par le telephone : on y retourne au lieu de rouvrir, sans un
+     mot, un jeu local. Les reglages locaux charges ci-dessus sont mis de cote
+     par entrerEnLigne() et reviennent si le salon a disparu. Une invitation
+     passe avant, sauf si elle designe le salon ou l'on tient deja une place. */
+  (function () {
+    var invitation = codeInvitation();
+    var garde = salonMemorise();
+    var tenue = !!(garde && garde.code && garde.jeton);
+    if (!invitation && !tenue) return;
+    var modeCharge = mode;
+    mode = 'ligne';
+    $('modeSel').value = mode;
+    $('levelField').hidden = true;
+    syncLigne();
+    /* Le lien de son propre salon ne fait pas « rejoindre » : on y tient deja
+       une place, on la reprend. */
+    if (invitation && tenue && garde.code !== invitation) { confirmerInvitation(invitation, garde, modeCharge); return; }
+    if (invitation && !tenue) { entrerEnLigne(invitation); return; }
+    entrerEnLigne();
+    repriseDemarrage = modeCharge;
+  })();
+
+  window.addEventListener('beforeunload', save);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { pauseCountdown(); save(); } else { resumeCountdown(); lancerReprise(); sonder(); }
+  });
+  window.addEventListener('online', function () { lancerReprise(); sonder(); });
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>

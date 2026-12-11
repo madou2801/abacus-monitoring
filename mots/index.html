@@ -1,0 +1,874 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Mots mêlés : retrouvez les mots cachés dans la grille, en ligne, en colonne ou en diagonale. Six thèmes en français, trois tailles.">
+<meta name="theme-color" content="#2F4A7A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Mots mêlés</title>
+<meta name="claude:search" content="Mots mêlés en français, aussi appelés mots cachés ou word search. Une grille de lettres où retrouver une liste de mots en glissant le doigt d'une extrémité à l'autre, en ligne, en colonne ou en diagonale. Six thèmes : animaux, fruits et légumes, métiers, villes de France, bord de mer, cuisine. Trois tailles de grille, chronomètre et records. Lettres sur papier quadrillé, mots trouvés surlignés.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Polices hébergées par le site lui-même (licence OFL : /polices/LICENCE-OFL.txt) :
+   aucun appel à un service tiers, et le service worker les garde pour jouer
+   hors ligne. Hors du site (aperçu, fichier ouvert tel quel), elles sont
+   introuvables et la police du système prend le relais. */
+@font-face { font-family: "Archivo"; src: url("/polices/archivo-v1.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/polices/bricolage-grotesque-v1.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+</style>
+<style>
+  /* Une feuille de cahier à carreaux : la grille de lettres à gauche, la liste
+     des mots à chercher à droite, ou dessous sur un téléphone. */
+  :root {
+    --fond:        #E4E7EC;
+    --fond-creux:  #D2D7DF;
+    --panneau:     #F4F5F8;
+    --trait:       #C6CCD6;
+    --encre:       #161B26;
+    --encre-douce: #535C6C;
+    --encre-pale:  #545C69;
+
+    --papier:      #FBFAF5;
+    --carreau:     #C9D6E8;
+    --marge:       #E08A8A;
+    --lettre:      #1D2A44;
+
+    --accent:      #2F4A7A;
+    --accent-ink:  #26406E;
+    --vert:        #2F7D5E;
+
+    --ombre:       0 1px 2px rgba(22,27,38,.06), 0 8px 28px -12px rgba(22,27,38,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #12151B;
+      --fond-creux:  #0B0D12;
+      --panneau:     #1B1F28;
+      --trait:       #2E3441;
+      --encre:       #E5E9F0;
+      --encre-douce: #9AA3B3;
+      --encre-pale:  #7F8898;
+      --papier:      #1E2330;
+      --carreau:     #303A4E;
+      --marge:       #8A4F58;
+      --lettre:      #E3E9F5;
+      --accent:      #7FA2E0;
+      --accent-ink:  #A5BFEC;
+      --vert:        #58B189;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #12151B;
+    --fond-creux:  #0B0D12;
+    --panneau:     #1B1F28;
+    --trait:       #2E3441;
+    --encre:       #E5E9F0;
+    --encre-douce: #9AA3B3;
+    --encre-pale:  #7F8898;
+    --papier:      #1E2330;
+    --carreau:     #303A4E;
+    --marge:       #8A4F58;
+    --lettre:      #E3E9F5;
+    --accent:      #7FA2E0;
+    --accent-ink:  #A5BFEC;
+    --vert:        #58B189;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0; min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 1040px; margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  h1 {
+    font-family: var(--display); font-optical-sizing: auto; font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em; line-height: 1; margin: 0;
+  }
+  .sourcil { font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--encre-pale); }
+
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+  }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  .cahier {
+    display: grid; gap: calc(var(--pas) * 1.1);
+    grid-template-columns: 1fr; align-items: start; flex: 1; align-content: start;
+  }
+  @media (min-width: 860px) { .cahier { grid-template-columns: minmax(0, 1fr) 260px; } }
+
+  /* ---------- La feuille ---------- */
+  .feuille {
+    width: 100%; max-width: min(100%, 70dvh); margin-inline: auto;
+    background: var(--papier);
+    border-radius: 12px;
+    box-shadow: var(--ombre), inset 3px 0 0 var(--marge);
+    padding: 2.5%;
+  }
+  svg.grille { width: 100%; height: auto; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .lettre {
+    font-family: var(--display); font-weight: 700; font-size: 56px;
+    fill: var(--lettre); text-anchor: middle; pointer-events: none;
+  }
+  .case { fill: transparent; cursor: pointer; outline: none; }
+  .case:focus-visible { fill: rgba(47,74,122,.16); }
+  .trace { fill: none; stroke-linecap: round; stroke-width: 74; opacity: .36; }
+  .trace.en-cours { stroke: var(--accent); opacity: .3; }
+  .trace.faux { stroke: #C4443A; opacity: .3; }
+
+  /* ---------- La liste ---------- */
+  .rail { display: flex; flex-direction: column; gap: calc(var(--pas) * .9); }
+  .liste {
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: .7rem .8rem; box-shadow: var(--ombre);
+  }
+  .liste h2 { font-family: var(--display); font-size: .98rem; font-weight: 700; letter-spacing: -.012em; margin: 0 0 .45rem; display: flex; justify-content: space-between; align-items: baseline; }
+  .liste h2 span { font-family: var(--texte); font-size: .76rem; font-weight: 500; color: var(--encre-pale); font-variant-numeric: tabular-nums; }
+  .liste ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .16rem .8rem; }
+  .liste li { font-size: .9rem; font-weight: 500; display: flex; align-items: center; gap: .4rem; min-width: 0; }
+  .liste li i { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--trait); }
+  .liste li[data-trouve="true"] { color: var(--encre-pale); text-decoration: line-through; }
+
+  .compteurs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .compteurs div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .compteurs dt { font-size: .64rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem; }
+  .compteurs dd { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.4rem; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; color: var(--vert); }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    padding: .62rem .8rem; border-radius: 11px; width: 100%;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre);
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover { border-color: var(--encre-pale); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 62ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : la grille passe à gauche, sur toute
+     la hauteur utile ; le thème, la taille, la liste des mots et les compteurs
+     passent à droite. Le titre n'est plus affiché (il reste lu par les
+     lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas: "feuille entete" "feuille rail" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    /* le sous-titre répète le thème, la taille et le nombre de mots, déjà visibles à droite */
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    /* les deux listes tiennent sur une rangée dès que la colonne le permet, pour laisser la place aux mots */
+    .reglages { width: 100%; }
+    .champ { flex: 1 1 auto; min-width: 0; }
+    .champ select { width: 100%; font-size: .8rem; padding-left: .5rem; padding-right: 1.5rem; }
+    .champ::after { right: .55rem; }
+    .cahier { display: contents; }
+    /* la grille reste à l'écran quand on fait défiler la liste des mots */
+    .feuille { grid-area: feuille; width: var(--cote); max-width: none; margin: 0; position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    .rail { grid-area: rail; gap: .5rem; }
+    .liste { padding: .5rem .7rem; }
+    .liste h2 { margin-bottom: .25rem; }
+    .compteurs { margin: 0; }
+    details.regle { grid-area: regle; }
+  }
+</style>
+
+<div class="coque">
+  <header>
+    <div class="marque">
+      <h1>Mots m&ecirc;l&eacute;s</h1>
+      <span class="sourcil" id="libelleMise">&mdash;</span>
+    </div>
+    <div class="reglages">
+      <label class="champ">
+        <span>Th&egrave;me</span>
+        <select id="selTheme"></select>
+      </label>
+      <label class="champ">
+        <span>Grille</span>
+        <select id="selTaille">
+          <option value="8">8 &times; 8 &mdash; facile</option>
+          <option value="10" selected>10 &times; 10 &mdash; avec diagonales</option>
+          <option value="12">12 &times; 12 &mdash; mots &agrave; l'envers</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="cahier">
+    <div class="feuille">
+      <svg class="grille" id="grille" role="application"
+           aria-label="Grille de lettres. Glissez d'une extr&eacute;mit&eacute; d'un mot &agrave; l'autre. Au clavier : fl&egrave;ches pour se d&eacute;placer, Entr&eacute;e sur la premi&egrave;re puis sur la derni&egrave;re lettre."></svg>
+    </div>
+
+    <div class="rail">
+      <div class="liste">
+        <h2>Mots &agrave; trouver <span id="avancement">0 / 0</span></h2>
+        <ul id="listeMots"></ul>
+      </div>
+
+      <dl class="compteurs">
+        <div><dt>Temps</dt><dd id="chrono">0:00</dd></div>
+        <div><dt>Record</dt><dd id="record">&mdash;</dd></div>
+      </dl>
+
+      <div class="verdict" id="verdict" data-montre="false" role="status">
+        <h2 id="verdictTitre"></h2>
+        <p id="verdictTexte"></p>
+      </div>
+
+      <button class="btn" id="btnNouvelle" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+        Nouvelle grille
+      </button>
+    </div>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Tous les mots de la liste sont cach&eacute;s dans la grille, en ligne droite. Retrouvez-les tous&nbsp;: le chronom&egrave;tre part au premier geste.</p>
+      <ul>
+        <li><strong>Pour relever un mot&nbsp;:</strong> posez le doigt sur sa premi&egrave;re lettre, glissez jusqu'&agrave; la derni&egrave;re et rel&acirc;chez. On peut aussi toucher la premi&egrave;re lettre puis la derni&egrave;re.</li>
+        <li><strong>8 &times; 8&nbsp;:</strong> les mots se lisent de gauche &agrave; droite ou de haut en bas. <strong>10 &times; 10&nbsp;:</strong> les diagonales s'ajoutent. <strong>12 &times; 12&nbsp;:</strong> les mots peuvent aussi &ecirc;tre &eacute;crits &agrave; l'envers.</li>
+        <li>Les accents ne sont pas &eacute;crits dans la grille&nbsp;: <em>h&eacute;risson</em> s'y lit HERISSON.</li>
+        <li>Chaque mot n'appara&icirc;t qu'une seule fois, et deux mots peuvent se croiser sur une lettre commune.</li>
+      </ul>
+      <p><strong>Au clavier&nbsp;:</strong> les <kbd>fl&egrave;ches</kbd> d&eacute;placent le curseur, <kbd>Entr&eacute;e</kbd> pose le d&eacute;but puis la fin du mot, <kbd>&Eacute;chap</kbd> abandonne la s&eacute;lection.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var STORE = 'mots.v1';
+  var CASE = 100;
+
+  var THEMES = {
+    animaux: { nom: 'Animaux', mots: ['chat', 'chien', 'cheval', 'lapin', 'renard', 'hérisson', 'écureuil', 'tortue', 'girafe', 'éléphant', 'baleine', 'dauphin', 'hibou', 'mouton', 'canard', 'souris', 'loup', 'ours', 'tigre', 'zèbre', 'castor', 'pigeon', 'abeille', 'fourmi'] },
+    potager: { nom: 'Fruits et légumes', mots: ['pomme', 'poire', 'cerise', 'fraise', 'banane', 'citron', 'orange', 'raisin', 'melon', 'abricot', 'prune', 'figue', 'carotte', 'poivron', 'tomate', 'radis', 'navet', 'courge', 'épinard', 'oignon', 'salade', 'haricot', 'pêche', 'kiwi'] },
+    metiers: { nom: 'Métiers', mots: ['boulanger', 'plombier', 'médecin', 'pilote', 'facteur', 'maçon', 'peintre', 'libraire', 'jardinier', 'pompier', 'notaire', 'avocat', 'coiffeur', 'berger', 'vigneron', 'tailleur', 'cuisinier', 'infirmier', 'menuisier', 'serveur', 'forgeron', 'pêcheur', 'juge', 'guide'] },
+    villes: { nom: 'Villes de France', mots: ['Paris', 'Lyon', 'Marseille', 'Lille', 'Nantes', 'Bordeaux', 'Toulouse', 'Rennes', 'Reims', 'Dijon', 'Angers', 'Nîmes', 'Brest', 'Tours', 'Metz', 'Rouen', 'Caen', 'Nancy', 'Orléans', 'Amiens', 'Limoges', 'Annecy', 'Grenoble', 'Bayonne'] },
+    mer: { nom: 'Bord de mer', mots: ['bateau', 'phare', 'marée', 'vague', 'plage', 'sable', 'mouette', 'crabe', 'algue', 'ancre', 'voile', 'port', 'digue', 'galet', 'écume', 'océan', 'récif', 'corail', 'requin', 'méduse', 'coquille', 'falaise', 'dune', 'houle'] },
+    cuisine: { nom: 'Cuisine', mots: ['farine', 'beurre', 'sucre', 'sel', 'poivre', 'crème', 'fromage', 'tarte', 'soupe', 'gratin', 'purée', 'omelette', 'crêpe', 'brioche', 'ragoût', 'sauce', 'moutarde', 'vinaigre', 'huile', 'levure', 'miel', 'confiture', 'potage', 'rôti'] }
+  };
+
+  /* Directions permises par taille : [dl, dc]. */
+  var H = [0, 1], V = [1, 0], D1 = [1, 1], D2 = [-1, 1];
+  var TAILLES = {
+    '8':  { n: 8,  mots: 8,  dirs: [H, V], libelle: '8 × 8 · 8 mots' },
+    '10': { n: 10, mots: 12, dirs: [H, V, D1, D2], libelle: '10 × 10 · 12 mots' },
+    '12': { n: 12, mots: 16, dirs: [H, V, D1, D2, [0, -1], [-1, 0], [-1, -1], [1, -1]], libelle: '12 × 12 · 16 mots' }
+  };
+
+  /* Fréquence approximative des lettres en français, pour un remplissage qui
+     ressemble à du texte plutôt qu'à du bruit. */
+  var URNE = 'EEEEEEEEEEEEEEEAAAAAAAAIIIIIIIISSSSSSSSNNNNNNNRRRRRRRTTTTTTTOOOOOOLLLLLUUUUUUDDDDCCCMMMPPPGGBBVVHHFFQYXJKWZ';
+
+  /* Le hasard écrit parfois ce qu'on ne veut pas lire dans un jeu de famille.
+     Un remplissage qui fait apparaître l'un de ces mots est refait. Ceux que
+     les mots de la liste contiennent déjà (maÇON, CONfiture) ne comptent pas. */
+  var MALVENUS = ['CON', 'CUL', 'PUTE', 'BITE', 'MERDE', 'NIQUE', 'SEXE', 'ANUS', 'CHIER', 'NAZI', 'VIOL', 'SALOPE', 'ENCULE'];
+
+  var COULEURS = ['#C8962E', '#2C7E9C', '#C4443A', '#3F8A5C', '#8A5FB0', '#C56A8A', '#4F6FB8', '#B5722E'];
+
+  var cleTheme = 'animaux', cleTaille = '10';
+  var N = 10;
+  var lettres = [];           /* lettres[l * N + c] */
+  var mots = [];              /* { affiche, grille, cases: [...], trouve, couleur } */
+  var depart = -1, visee = -1, curseur = 0;
+  var secondes = 0, debut = 0, minuteur = null, fini = false;
+  var records = {};
+  var doigt = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var svg = $('grille');
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function sienne(table, c) { return typeof c === 'string' && Object.prototype.hasOwnProperty.call(table, c); }
+
+  /* ---------------- Mots ---------------- */
+
+  var ACCENTS = { 'à': 'a', 'â': 'a', 'ä': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'î': 'i', 'ï': 'i', 'ô': 'o', 'ö': 'o', 'ù': 'u', 'û': 'u', 'ü': 'u', 'ç': 'c', 'œ': 'oe', 'æ': 'ae' };
+
+  /* La forme écrite dans la grille : majuscules, sans accents. */
+  function formeGrille(mot) {
+    var s = mot.toLowerCase(), out = '';
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      out += Object.prototype.hasOwnProperty.call(ACCENTS, ch) ? ACCENTS[ch] : ch;
+    }
+    return out.toUpperCase();
+  }
+
+  function melanger(t) {
+    var a = t.slice(), i, j, x;
+    for (i = a.length - 1; i > 0; i--) { j = (Math.random() * (i + 1)) | 0; x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  }
+
+  /* ---------------- Génération ---------------- */
+
+  function casesDuTrace(l, c, d, longueur, n) {
+    var fl = l + d[0] * (longueur - 1), fc = c + d[1] * (longueur - 1);
+    if (fl < 0 || fl >= n || fc < 0 || fc >= n) return null;
+    var out = [];
+    for (var k = 0; k < longueur; k++) out.push((l + d[0] * k) * n + (c + d[1] * k));
+    return out;
+  }
+
+  /* Compte les emplacements distincts où un mot se lit, dans les huit sens. */
+  function occurrences(grille, n, mot) {
+    var HUIT = [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]];
+    var vus = {}, total = 0;
+    for (var p = 0; p < n * n; p++) {
+      if (grille[p] !== mot.charAt(0)) continue;
+      for (var d = 0; d < 8; d++) {
+        var cs = casesDuTrace(Math.floor(p / n), p % n, HUIT[d], mot.length, n);
+        if (!cs) continue;
+        var bon = true;
+        for (var k = 0; k < cs.length; k++) if (grille[cs[k]] !== mot.charAt(k)) { bon = false; break; }
+        if (!bon) continue;
+        var a = cs[0], b = cs[cs.length - 1];
+        var clef = Math.min(a, b) + '-' + Math.max(a, b);
+        if (!vus[clef]) { vus[clef] = true; total++; }
+      }
+    }
+    return total;
+  }
+
+  /* Pose les mots, du plus long au plus court, en autorisant les croisements
+     sur une lettre commune ; puis remplit et vérifie que chaque mot ne se lit
+     qu'à un seul endroit. Renvoie null si la tentative échoue. */
+  function tenter(cle, taille) {
+    var t = TAILLES[taille], n = t.n;
+    var candidats = melanger(THEMES[cle].mots).filter(function (m) { return formeGrille(m).length <= n; });
+    var choisis = candidats.slice(0, t.mots).sort(function (a, b) { return formeGrille(b).length - formeGrille(a).length; });
+    if (choisis.length < t.mots) return null;
+
+    var g = [], i, k;
+    for (i = 0; i < n * n; i++) g.push('');
+    var poses = [];
+
+    for (i = 0; i < choisis.length; i++) {
+      var forme = formeGrille(choisis[i]), place = null;
+      for (var essai = 0; essai < 400 && !place; essai++) {
+        var d = t.dirs[(Math.random() * t.dirs.length) | 0];
+        var cs = casesDuTrace((Math.random() * n) | 0, (Math.random() * n) | 0, d, forme.length, n);
+        if (!cs) continue;
+        var bon = true;
+        for (k = 0; k < cs.length; k++) if (g[cs[k]] && g[cs[k]] !== forme.charAt(k)) { bon = false; break; }
+        if (bon) place = { cases: cs, dir: d };
+      }
+      if (!place) return null;
+      for (k = 0; k < place.cases.length; k++) g[place.cases[k]] = forme.charAt(k);
+      poses.push({ affiche: choisis[i], grille: forme, cases: place.cases, dir: place.dir, trouve: false, couleur: COULEURS[i % COULEURS.length] });
+    }
+
+    /* remplissage, repris tant qu'un mot se lit à deux endroits */
+    for (var tour = 0; tour < 30; tour++) {
+      var plein = g.slice();
+      for (i = 0; i < plein.length; i++) if (!plein[i]) plein[i] = URNE.charAt((Math.random() * URNE.length) | 0);
+      var unique = true;
+      for (i = 0; i < poses.length; i++) if (occurrences(plein, n, poses[i].grille) !== 1) { unique = false; break; }
+      for (i = 0; unique && i < MALVENUS.length; i++) {
+        if (occurrences(plein, n, MALVENUS[i]) > occurrences(g, n, MALVENUS[i])) unique = false;
+      }
+      if (unique) return { n: n, lettres: plein, mots: poses };
+    }
+    return null;
+  }
+
+  function generer(cle, taille) {
+    for (var k = 0; k < 200; k++) { var r = tenter(cle, taille); if (r) return r; }
+    return null;
+  }
+
+  /* ---------------- Rendu ---------------- */
+
+  function centre(p) { return { x: (p % N) * CASE + CASE / 2, y: Math.floor(p / N) * CASE + CASE / 2 }; }
+
+  function traitSvg(a, b, classe, couleur) {
+    var l = document.createElementNS(SVGNS, 'line'), ca = centre(a), cb = centre(b);
+    l.setAttribute('x1', ca.x); l.setAttribute('y1', ca.y);
+    l.setAttribute('x2', cb.x); l.setAttribute('y2', cb.y);
+    l.setAttribute('class', classe);
+    if (couleur) l.setAttribute('stroke', couleur);
+    return l;
+  }
+
+  function construire() {
+    svg.textContent = '';
+    var cote = N * CASE;
+    svg.setAttribute('viewBox', '0 0 ' + cote + ' ' + cote);
+
+    var q = document.createElementNS(SVGNS, 'g');
+    for (var k = 0; k <= N; k++) {
+      [[k * CASE, 0, k * CASE, cote], [0, k * CASE, cote, k * CASE]].forEach(function (d) {
+        var l = document.createElementNS(SVGNS, 'line');
+        l.setAttribute('x1', d[0]); l.setAttribute('y1', d[1]); l.setAttribute('x2', d[2]); l.setAttribute('y2', d[3]);
+        l.setAttribute('stroke', 'var(--carreau)'); l.setAttribute('stroke-width', 2);
+        q.appendChild(l);
+      });
+    }
+    svg.appendChild(q);
+
+    var traces = document.createElementNS(SVGNS, 'g'); traces.setAttribute('id', 'traces'); svg.appendChild(traces);
+    var cours = document.createElementNS(SVGNS, 'g'); cours.setAttribute('id', 'cours'); svg.appendChild(cours);
+
+    var txt = document.createElementNS(SVGNS, 'g');
+    var cases = document.createElementNS(SVGNS, 'g');
+    for (var p = 0; p < N * N; p++) {
+      var c = centre(p);
+      var t = document.createElementNS(SVGNS, 'text');
+      t.setAttribute('class', 'lettre'); t.setAttribute('x', c.x); t.setAttribute('y', c.y + 20);
+      t.textContent = lettres[p];
+      txt.appendChild(t);
+      var r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('class', 'case');
+      r.setAttribute('x', (p % N) * CASE); r.setAttribute('y', Math.floor(p / N) * CASE);
+      r.setAttribute('width', CASE); r.setAttribute('height', CASE);
+      r.setAttribute('data-case', p); r.setAttribute('role', 'button');
+      cases.appendChild(r);
+    }
+    svg.appendChild(txt);
+    svg.appendChild(cases);
+  }
+
+  function peindre() {
+    var traces = $('traces'), cours = $('cours');
+    traces.textContent = '';
+    var trouves = 0;
+    mots.forEach(function (m) {
+      if (!m.trouve) return;
+      trouves++;
+      traces.appendChild(traitSvg(m.cases[0], m.cases[m.cases.length - 1], 'trace', m.couleur));
+    });
+    peindreCours();
+
+    var cases = svg.querySelectorAll('.case');
+    for (var p = 0; p < cases.length; p++) {
+      cases[p].setAttribute('tabindex', p === curseur ? '0' : '-1');
+      cases[p].setAttribute('aria-label', 'Lettre ' + lettres[p] + ', rangée ' + (Math.floor(p / N) + 1) + ', colonne ' + (p % N + 1) +
+        (p === depart ? ', début de la sélection' : ''));
+    }
+
+    var l = $('listeMots');
+    l.textContent = '';
+    mots.slice().sort(function (a, b) { return a.affiche.localeCompare(b.affiche, 'fr'); }).forEach(function (m) {
+      var li = document.createElement('li');
+      li.setAttribute('data-trouve', m.trouve ? 'true' : 'false');
+      var puce = document.createElement('i');
+      if (m.trouve) puce.style.background = m.couleur;
+      li.appendChild(puce);
+      li.appendChild(document.createTextNode(m.affiche));
+      l.appendChild(li);
+    });
+    $('avancement').textContent = trouves + ' / ' + mots.length;
+    $('libelleMise').textContent = THEMES[cleTheme].nom + ' · ' + TAILLES[cleTaille].libelle;
+    $('chrono').textContent = duree(secondes);
+    var r = records[cleTaille];
+    $('record').textContent = r ? duree(r) : '—';
+  }
+
+  /* Le tracé en cours, seul : c'est tout ce qui change pendant un glissement. */
+  function peindreCours() {
+    var cours = $('cours');
+    cours.textContent = '';
+    if (depart < 0) return;
+    var fin = visee >= 0 ? visee : depart;
+    cours.appendChild(traitSvg(depart, alignee(depart, fin) ? fin : depart, 'trace en-cours'));
+  }
+
+  function duree(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+
+  function lancerChrono() {
+    if (minuteur || fini) return;
+    debut = Date.now() - secondes * 1000;
+    minuteur = window.setInterval(function () {
+      secondes = Math.floor((Date.now() - debut) / 1000);
+      $('chrono').textContent = duree(secondes);
+    }, 250);
+  }
+  function arreterChrono() { if (minuteur) { window.clearInterval(minuteur); minuteur = null; } }
+
+  /* ---------------- Sélection ---------------- */
+
+  /* Deux cases sont alignées si elles sont sur une même rangée, colonne ou
+     diagonale. */
+  function alignee(a, b) {
+    var dl = Math.floor(b / N) - Math.floor(a / N), dc = (b % N) - (a % N);
+    return dl === 0 || dc === 0 || Math.abs(dl) === Math.abs(dc);
+  }
+
+  function casesEntre(a, b) {
+    if (!alignee(a, b)) return null;
+    var dl = Math.floor(b / N) - Math.floor(a / N), dc = (b % N) - (a % N);
+    var pas = Math.max(Math.abs(dl), Math.abs(dc)), out = [];
+    var sl = dl === 0 ? 0 : dl / Math.abs(dl), sc = dc === 0 ? 0 : dc / Math.abs(dc);
+    for (var k = 0; k <= pas; k++) out.push((Math.floor(a / N) + sl * k) * N + (a % N) + sc * k);
+    return out;
+  }
+
+  /* Valide la sélection de a à b. Un mot compte dans les deux sens de lecture. */
+  function valider(a, b) {
+    var cs = casesEntre(a, b);
+    depart = -1; visee = -1;
+    if (!cs || cs.length < 2) { peindre(); return false; }
+    var lu = '', k;
+    for (k = 0; k < cs.length; k++) lu += lettres[cs[k]];
+    var envers = lu.split('').reverse().join('');
+    for (k = 0; k < mots.length; k++) {
+      var m = mots[k];
+      if (m.trouve) continue;
+      if (m.grille === lu || m.grille === envers) {
+        m.trouve = true;
+        vibrer([12, 24, 12]);
+        annoncer(m.affiche + ' trouvé.');
+        if (mots.every(function (x) { return x.trouve; })) terminer();
+        peindre();
+        return true;
+      }
+    }
+    annoncer(lu + ' n’est pas dans la liste.');
+    peindre();
+    return false;
+  }
+
+  function terminer() {
+    fini = true;
+    arreterChrono();
+    secondes = debut ? Math.floor((Date.now() - debut) / 1000) : secondes;
+    var mieux = !records[cleTaille] || secondes < records[cleTaille];
+    if (mieux && secondes > 0) records[cleTaille] = secondes;
+    $('verdictTitre').textContent = 'Grille terminée';
+    $('verdictTexte').textContent = mots.length + ' mots en ' + duree(secondes) + '.' + (mieux ? ' Record battu.' : '');
+    $('verdict').setAttribute('data-montre', 'true');
+    annoncer('Grille terminée en ' + duree(secondes) + '.');
+    vibrer([30, 50, 90]);
+    sauver();
+  }
+
+  function nouvelleGrille() {
+    var g = generer(cleTheme, cleTaille);
+    if (!g) { annoncer('La grille n’a pas pu être composée, réessayez.'); return; }
+    N = g.n; lettres = g.lettres; mots = g.mots;
+    depart = -1; visee = -1; curseur = 0; doigt = null;
+    secondes = 0; fini = false;
+    arreterChrono();
+    $('verdict').setAttribute('data-montre', 'false');
+    construire();
+    peindre();
+    sauver();
+  }
+
+  /* ---------------- Sauvegarde : réglages et records ---------------- */
+
+  function sauver() {
+    try { window.localStorage.setItem(STORE, JSON.stringify({ theme: cleTheme, taille: cleTaille, records: records })); } catch (e) {}
+  }
+
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!brut) return;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (sienne(THEMES, d.theme)) cleTheme = d.theme;
+    if (sienne(TAILLES, d.taille)) cleTaille = d.taille;
+    if (d.records && typeof d.records === 'object' && !Array.isArray(d.records)) {
+      for (var k in TAILLES) {
+        if (!sienne(TAILLES, k) || !sienne(d.records, k)) continue;
+        var v = d.records[k];
+        if (typeof v === 'number' && isFinite(v) && v > 0 && v < 1e6) records[k] = Math.floor(v);
+      }
+    }
+  }
+
+  /* ---------------- Interactions ---------------- */
+
+  /* Le point visé, en unités de la grille. */
+  function pointGrille(ev) {
+    var r = svg.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return { x: (ev.clientX - r.left) / r.width * N * CASE, y: (ev.clientY - r.top) / r.height * N * CASE };
+  }
+
+  /* La case visée depuis le début posé. Le doigt ne suit jamais exactement une
+     diagonale : la visée est donc ramenée sur la plus proche des huit
+     directions, à la longueur projetée, et bornée par le bord de la grille. Le
+     doigt peut ainsi déborder de la feuille sans perdre le mot. */
+  function caseAimantee(ev, origine) {
+    var pt = pointGrille(ev);
+    if (!pt) return -1;
+    var c0 = centre(origine), dx = pt.x - c0.x, dy = pt.y - c0.y;
+    if (dx * dx + dy * dy < (CASE / 2) * (CASE / 2)) return origine;
+    var k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+    var sc = Math.round(Math.cos(k * Math.PI / 4)), sl = Math.round(Math.sin(k * Math.PI / 4));
+    var diag = sc !== 0 && sl !== 0;
+    /* longueur projetée sur la direction, en cases */
+    var pas = Math.round((dx * sc + dy * sl) / (diag ? 2 : 1) / CASE);
+    var l0 = Math.floor(origine / N), col0 = origine % N;
+    while (pas > 0) {
+      var l = l0 + sl * pas, c = col0 + sc * pas;
+      if (l >= 0 && l < N && c >= 0 && c < N) break;
+      pas--;
+    }
+    if (pas < 0) pas = 0;
+    return (l0 + sl * pas) * N + col0 + sc * pas;
+  }
+
+  svg.addEventListener('pointerdown', function (e) {
+    if (fini) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (doigt || e.isPrimary === false) return;
+    var p = e.target.hasAttribute && e.target.hasAttribute('data-case') ? +e.target.getAttribute('data-case') : -1;
+    if (p < 0) return;
+    e.preventDefault();
+    lancerChrono();
+    doigt = { id: e.pointerId, origine: p, bouge: false, dejaPose: depart, x0: e.clientX, y0: e.clientY };
+    try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+    /* Si un début est déjà posé (mode « deux touchers »), ce toucher est la fin. */
+    if (depart < 0) depart = p;
+    visee = p; curseur = p;
+    peindre();
+  });
+
+  svg.addEventListener('pointermove', function (e) {
+    if (!doigt || e.pointerId !== doigt.id) return;
+    e.preventDefault();
+    /* Un glissement qui part d'une autre case que le début déjà posé est une
+       nouvelle sélection, pas la fin de la précédente. */
+    var ancre = doigt.bouge ? depart : doigt.origine;
+    var p = caseAimantee(e, ancre);
+    if (p < 0) return;
+    if (!doigt.bouge) {
+      /* Un doigt posé tremble : en deçà d'une petite course, c'est un toucher. */
+      var r = svg.getBoundingClientRect(), seuil = Math.max(8, r.width / N * 0.4);
+      var ex = e.clientX - doigt.x0, ey = e.clientY - doigt.y0;
+      if (ex * ex + ey * ey < seuil * seuil) return;
+      if (p === doigt.origine) return;
+      doigt.bouge = true;
+      depart = doigt.origine;
+    }
+    if (p === visee) return;
+    visee = p;
+    peindreCours();
+  });
+
+  svg.addEventListener('pointerup', function (e) {
+    if (!doigt || e.pointerId !== doigt.id) return;
+    e.preventDefault();
+    var d = doigt, p = d.origine;
+    doigt = null;
+    try { if (svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId); } catch (err) {}
+    if (d.bouge) {
+      var fin = caseAimantee(e, depart);
+      valider(depart, fin < 0 ? visee : fin);
+      return;
+    }
+    /* un simple toucher : premier toucher = début, second = fin */
+    if (d.dejaPose >= 0 && d.dejaPose !== p) { valider(d.dejaPose, p); return; }
+    if (d.dejaPose === p) { depart = -1; visee = -1; peindre(); return; }
+    depart = p; visee = p;
+    peindre();
+    annoncer('Début posé sur ' + lettres[p] + '. Touchez la dernière lettre.');
+  });
+
+  function abandonner() { doigt = null; depart = -1; visee = -1; peindre(); }
+  svg.addEventListener('pointercancel', function (e) { if (doigt && e.pointerId === doigt.id) abandonner(); });
+  svg.addEventListener('lostpointercapture', function (e) { if (doigt && e.pointerId === doigt.id) abandonner(); });
+  svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  svg.addEventListener('keydown', function (e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-case')) return;
+    var p = +e.target.getAttribute('data-case'), l = Math.floor(p / N), c = p % N, vers = -1;
+    if (e.key === 'ArrowUp' && l > 0) vers = p - N;
+    else if (e.key === 'ArrowDown' && l < N - 1) vers = p + N;
+    else if (e.key === 'ArrowLeft' && c > 0) vers = p - 1;
+    else if (e.key === 'ArrowRight' && c < N - 1) vers = p + 1;
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat || fini) return;
+      lancerChrono();
+      if (depart < 0) { depart = p; visee = p; peindre(); annoncer('Début posé sur ' + lettres[p] + '.'); }
+      else { valider(depart, p); }
+      var meme = svg.querySelector('[data-case="' + p + '"]');
+      if (meme) meme.focus();
+      return;
+    } else return;
+    e.preventDefault();
+    if (vers >= 0) {
+      curseur = vers;
+      if (depart >= 0) visee = vers;
+      peindre();
+      svg.querySelector('[data-case="' + vers + '"]').focus();
+    }
+  });
+
+  /* Échap abandonne la sélection où que soit le focus : un début posé au doigt
+     ou à la souris ne donne pas le focus à la grille. */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || depart < 0) return;
+    e.preventDefault();
+    abandonner();
+    annoncer('Sélection abandonnée.');
+  });
+
+  $('btnNouvelle').addEventListener('click', function () { nouvelleGrille(); annoncer('Nouvelle grille.'); });
+  $('selTheme').addEventListener('change', function () { if (sienne(THEMES, this.value)) { cleTheme = this.value; nouvelleGrille(); } });
+  $('selTaille').addEventListener('change', function () { if (sienne(TAILLES, this.value)) { cleTaille = this.value; nouvelleGrille(); } });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) arreterChrono();
+    else if (!fini && secondes > 0) lancerChrono();
+  });
+
+  /* ---------------- Démarrage ---------------- */
+
+  (function () {
+    var s = $('selTheme');
+    for (var k in THEMES) {
+      if (!sienne(THEMES, k)) continue;
+      var o = document.createElement('option');
+      o.value = k; o.textContent = THEMES[k].nom;
+      s.appendChild(o);
+    }
+  })();
+
+  charger();
+  $('selTheme').value = cleTheme;
+  $('selTaille').value = cleTaille;
+  nouvelleGrille();
+
+  window.__mots = {
+    etat: function () {
+      return { theme: cleTheme, taille: cleTaille, n: N, lettres: lettres.slice(),
+               mots: mots.map(function (m) { return { affiche: m.affiche, grille: m.grille, cases: m.cases.slice(), dir: m.dir, trouve: m.trouve }; }),
+               depart: depart, fini: fini, records: JSON.parse(JSON.stringify(records)) };
+    },
+    generer: generer,
+    occurrences: occurrences,
+    formeGrille: formeGrille,
+    valider: valider,
+    themes: function () { var o = {}; for (var k in THEMES) if (sienne(THEMES, k)) o[k] = THEMES[k].mots.slice(); return o; },
+    tailles: function () { var o = {}; for (var k in TAILLES) if (sienne(TAILLES, k)) o[k] = { n: TAILLES[k].n, mots: TAILLES[k].mots, dirs: TAILLES[k].dirs }; return o; }
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>

@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Memory : retournez les cartes deux par deux et retrouvez les paires. Seul contre la montre, ou de deux à quatre joueurs sur le même écran.">
+<meta name="theme-color" content="#1F4D3A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Memory</title>
+<meta name="claude:search" content="Memory, le jeu des paires à retrouver, aussi appelé jeu de mémoire ou concentration. On retourne deux cartes à la fois sur un tapis vert pour retrouver les motifs identiques : soleil, lune, bateau, poisson. De 12 à 30 cartes, seul avec chronomètre et records, ou de deux à quatre joueurs chacun son tour sur le même écran.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Polices hébergées par le site lui-même (licence OFL : /polices/LICENCE-OFL.txt) :
+   aucun appel à un service tiers, et le service worker les garde pour jouer
+   hors ligne. Hors du site (aperçu, fichier ouvert tel quel), elles sont
+   introuvables et la police du système prend le relais. */
+@font-face { font-family: "Archivo"; src: url("/polices/archivo-v1.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/polices/bricolage-grotesque-v1.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+</style>
+<style>
+  /* Un tapis de jeu vert, les cartes posées dessus en rangées ; les scores se
+     rangent à droite, ou dessous sur un téléphone. */
+  :root {
+    --fond:        #E3E8E2;
+    --fond-creux:  #D0D8CF;
+    --panneau:     #F2F5F0;
+    --trait:       #C5CEC4;
+    --encre:       #16201A;
+    --encre-douce: #515F56;
+    --encre-pale:  #545E57;
+
+    /* Le tapis et les cartes sont des objets : ils gardent leurs couleurs. */
+    --tapis-haut:  #2A6249;
+    --tapis:       #1F4D3A;
+    --tapis-bas:   #153627;
+    --dos:         #8C2F39;
+    --dos-motif:   #A9444E;
+    --face:        #F6F1E4;
+    --face-bord:   #D9CFB8;
+    --trouvee:     #CFE3D6;
+
+    --accent:      #2F7D5E;
+    --accent-ink:  #1F6549;
+    --or:          #B5862F;
+
+    --ombre:       0 1px 2px rgba(22,32,26,.06), 0 8px 28px -12px rgba(22,32,26,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #121714;
+      --fond-creux:  #0B0F0D;
+      --panneau:     #1B221E;
+      --trait:       #2E3832;
+      --encre:       #E4EBE6;
+      --encre-douce: #98A69D;
+      --encre-pale:  #7D8D83;
+      --accent:      #58B189;
+      --accent-ink:  #8ACDAB;
+      --or:          #E0B45A;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #121714;
+    --fond-creux:  #0B0F0D;
+    --panneau:     #1B221E;
+    --trait:       #2E3832;
+    --encre:       #E4EBE6;
+    --encre-douce: #98A69D;
+    --encre-pale:  #7D8D83;
+    --accent:      #58B189;
+    --accent-ink:  #8ACDAB;
+    --or:          #E0B45A;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0; min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 1040px; margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  h1 {
+    font-family: var(--display); font-optical-sizing: auto; font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em; line-height: 1; margin: 0;
+  }
+  .sourcil {
+    font-size: .72rem; font-weight: 600; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--encre-pale);
+  }
+
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span {
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem;
+  }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+  }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  .table {
+    display: grid; gap: calc(var(--pas) * 1.1);
+    grid-template-columns: 1fr; align-items: start; flex: 1; align-content: start;
+  }
+  @media (min-width: 860px) {
+    .table { grid-template-columns: minmax(0, 1fr) 244px; }
+  }
+
+  /* ---------- Le tapis ---------- */
+  .tapis {
+    border-radius: 18px;
+    padding: clamp(.6rem, 1.6vw, 1.1rem);
+    background: radial-gradient(130% 100% at 30% 0%, var(--tapis-haut), var(--tapis) 55%, var(--tapis-bas));
+    box-shadow: var(--ombre), inset 0 0 0 5px rgba(0,0,0,.14);
+  }
+  .cartes {
+    display: grid;
+    grid-template-columns: repeat(var(--colonnes, 4), minmax(0, 1fr));
+    gap: clamp(.34rem, 1.1vw, .6rem);
+    max-width: calc(var(--colonnes, 4) * 124px);
+    margin-inline: auto;
+  }
+  @media (min-width: 860px) {
+    /* Écran large et peu haut (portable, tablette couchée) : la grille est
+       bornée par la hauteur de l'écran pour que toutes ses rangées tiennent
+       au-dessus du pli. Une carte fait 5 de large pour 6 de haut ; 16,5 rem
+       couvrent l'en-tête, les marges, le bord du tapis et la ligne « Règle du
+       jeu ». --rangees est posée par le script, à côté de --colonnes. */
+    .cartes {
+      --ecart: .6rem;
+      --haut-cartes: calc(100vh - 16.5rem);
+      --haut-cartes: calc(100dvh - 16.5rem);
+      gap: var(--ecart);
+      max-width: min(calc(var(--colonnes, 4) * 124px),
+        calc((var(--haut-cartes) - (var(--rangees, 4) - 1) * var(--ecart)) * 5 * var(--colonnes, 4) / (6 * var(--rangees, 4))
+             + (var(--colonnes, 4) - 1) * var(--ecart)));
+    }
+  }
+  .carte {
+    appearance: none; border: 0; padding: 0; margin: 0;
+    background: transparent; cursor: pointer;
+    aspect-ratio: 5 / 6;
+    perspective: 600px;
+    border-radius: 10px;
+  }
+  .carte:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .carte-corps {
+    position: relative; display: block; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform .34s cubic-bezier(.4,.1,.3,1);
+  }
+  .carte[data-vue="true"] .carte-corps { transform: rotateY(180deg); }
+  .carte-dos, .carte-face {
+    position: absolute; inset: 0; border-radius: 10px;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    display: grid; place-items: center;
+    box-shadow: 0 2px 5px rgba(0,0,0,.35);
+  }
+  .carte-dos {
+    background:
+      repeating-linear-gradient(45deg, transparent 0 7px, var(--dos-motif) 7px 8.5px),
+      repeating-linear-gradient(-45deg, transparent 0 7px, var(--dos-motif) 7px 8.5px),
+      var(--dos);
+    border: 3px solid var(--face);
+  }
+  .carte-face {
+    background: var(--face); border: 1px solid var(--face-bord);
+    transform: rotateY(180deg);
+  }
+  .carte-face svg { width: 74%; height: 74%; display: block; }
+  .carte[data-trouvee="true"] { cursor: default; }
+  .carte[data-trouvee="true"] .carte-face { background: var(--trouvee); box-shadow: none; opacity: .82; }
+  @media (prefers-reduced-motion: reduce) { .carte-corps { transition-duration: .01ms; } }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: flex; flex-direction: column; gap: calc(var(--pas) * .9); }
+
+  .joueurs { display: grid; gap: .4rem; }
+  .joueur {
+    display: flex; align-items: center; gap: .6rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: 12px; padding: .5rem .7rem; box-shadow: var(--ombre);
+  }
+  .joueur[data-actif="true"] { border-color: var(--accent); box-shadow: var(--ombre), inset 3px 0 0 var(--accent); }
+  .joueur .nom { font-family: var(--display); font-weight: 700; font-size: .96rem; letter-spacing: -.01em; }
+  .joueur .tour { font-size: .72rem; color: var(--encre-pale); }
+  .joueur .paires {
+    margin-left: auto; font-family: var(--display); font-weight: 700; font-size: 1.4rem;
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+
+  .compteurs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .compteurs div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .compteurs dt {
+    font-size: .64rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem;
+  }
+  .compteurs dd {
+    margin: 0; font-family: var(--display); font-weight: 700;
+    font-size: 1.5rem; line-height: 1.05; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .compteurs .record dd { font-size: 1.05rem; color: var(--encre-douce); padding-top: .2rem; }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; color: var(--accent-ink); }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    padding: .62rem .8rem; border-radius: 11px;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre); width: 100%;
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover { border-color: var(--encre-pale); }
+  .btn:active { transform: translateY(1px); }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 62ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : le tapis passe à gauche et toutes
+     les cartes tiennent dans la hauteur de l'écran ; les réglages, les scores
+     et le bouton passent à droite. Le titre n'est plus affiché (il reste lu
+     par les lecteurs d'écran). */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --haut: calc(100vh - 2 * var(--marge));
+      --haut: calc(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas: "tapis entete" "tapis rail" "regle regle";
+      align-items: start;
+      gap: .6rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .reglages { width: 100%; }
+    .champ { flex: 1 1 auto; min-width: 0; }
+    .champ select { width: 100%; }
+    .table { display: contents; }
+    /* le tapis reste à l'écran si la colonne de droite (quatre joueurs) est plus haute que lui */
+    .tapis { grid-area: tapis; padding: .5rem; position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    /* La largeur de la grille est celle qui fait tenir ses rangées dans la
+       hauteur : une carte fait 5 de large pour 6 de haut. Elle ne dépasse pas
+       60 % de la largeur de l'écran. --rangees est posée par le script. */
+    .cartes {
+      --ecart: .4rem;
+      --haut-cartes: calc(var(--haut) - 1rem);
+      gap: var(--ecart);
+      width: min(60vw - 1rem,
+        calc((var(--haut-cartes) - (var(--rangees, 4) - 1) * var(--ecart)) * 5 * var(--colonnes, 4) / (6 * var(--rangees, 4))
+             + (var(--colonnes, 4) - 1) * var(--ecart)));
+      max-width: none; margin: 0;
+    }
+    .rail { grid-area: rail; gap: .6rem; }
+    .joueurs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    details.regle { grid-area: regle; }
+  }
+</style>
+
+<div class="coque">
+  <header>
+    <div class="marque">
+      <h1>Memory</h1>
+      <span class="sourcil" id="libelleMise">16 cartes &middot; 8 paires</span>
+    </div>
+    <div class="reglages">
+      <label class="champ">
+        <span>Joueurs</span>
+        <select id="selJoueurs">
+          <option value="1">Seul</option>
+          <option value="2">2 joueurs</option>
+          <option value="3">3 joueurs</option>
+          <option value="4">4 joueurs</option>
+        </select>
+      </label>
+      <label class="champ">
+        <span>Cartes</span>
+        <select id="selTaille">
+          <option value="12">12 cartes &mdash; 6 paires</option>
+          <option value="16" selected>16 cartes &mdash; 8 paires</option>
+          <option value="20">20 cartes &mdash; 10 paires</option>
+          <option value="30">30 cartes &mdash; 15 paires</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="table">
+    <div class="tapis">
+      <div class="cartes" id="cartes" role="application"
+           aria-label="Tapis de jeu. Fl&egrave;ches pour se d&eacute;placer entre les cartes, Entr&eacute;e pour en retourner une."></div>
+    </div>
+
+    <div class="rail">
+      <div class="joueurs" id="joueurs" hidden></div>
+
+      <dl class="compteurs" id="compteurs">
+        <div><dt>Essais</dt><dd id="nbEssais">0</dd></div>
+        <div><dt>Temps</dt><dd id="chrono">0:00</dd></div>
+        <div class="record"><dt>Record essais</dt><dd id="recEssais">&mdash;</dd></div>
+        <div class="record"><dt>Record temps</dt><dd id="recTemps">&mdash;</dd></div>
+      </dl>
+
+      <div class="verdict" id="verdict" data-montre="false" role="status">
+        <h2 id="verdictTitre"></h2>
+        <p id="verdictTexte"></p>
+      </div>
+
+      <button class="btn" id="btnNouvelle" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+        Nouvelle partie
+      </button>
+    </div>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Les cartes sont pos&eacute;es face cach&eacute;e sur le tapis. &Agrave; son tour, on en retourne <strong>deux</strong>. Si elles portent le m&ecirc;me motif, la paire est gagn&eacute;e et reste visible&nbsp;; sinon elles se retournent et il faut se souvenir de ce qu'on a vu.</p>
+      <ul>
+        <li><strong>Seul&nbsp;:</strong> on compte les essais et le temps. Le chronom&egrave;tre part &agrave; la premi&egrave;re carte retourn&eacute;e, et les records sont gard&eacute;s par taille de jeu.</li>
+        <li><strong>&Agrave; plusieurs&nbsp;:</strong> celui qui trouve une paire <strong>rejoue</strong>&nbsp;; celui qui se trompe passe la main. Le joueur qui a le plus de paires &agrave; la fin gagne.</li>
+        <li>Apr&egrave;s une erreur, les deux cartes restent visibles un instant&nbsp;: touchez n'importe o&ugrave; pour les retourner tout de suite.</li>
+      </ul>
+      <p><strong>Au clavier&nbsp;:</strong> les <kbd>fl&egrave;ches</kbd> d&eacute;placent la s&eacute;lection, <kbd>Entr&eacute;e</kbd> retourne la carte.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORE = 'memory.v1';
+
+  /* Colonnes sur écran large, puis sur écran étroit. */
+  var TAILLES = {
+    '12': { paires: 6,  large: 4, etroit: 3, libelle: '12 cartes · 6 paires' },
+    '16': { paires: 8,  large: 4, etroit: 4, libelle: '16 cartes · 8 paires' },
+    '20': { paires: 10, large: 5, etroit: 4, libelle: '20 cartes · 10 paires' },
+    '30': { paires: 15, large: 6, etroit: 5, libelle: '30 cartes · 15 paires' }
+  };
+
+  /* Les motifs se distinguent par leur forme, jamais par la seule couleur. */
+  var C = { or: '#C8962E', bleu: '#2C7E9C', rouge: '#C4443A', vert: '#3F8A5C', brun: '#7A5233', nuit: '#34495E', rose: '#C56A8A' };
+  var MOTIFS = [
+    { nom: 'soleil', dessin: '<circle cx="50" cy="50" r="18" fill="' + C.or + '"/><g stroke="' + C.or + '" stroke-width="7" stroke-linecap="round"><path d="M50 10v12M50 78v12M10 50h12M78 50h12M22 22l8 8M70 70l8 8M22 78l8-8M70 30l8-8"/></g>' },
+    { nom: 'lune', dessin: '<path d="M64 14a38 38 0 1 0 22 62A30 30 0 0 1 64 14z" fill="' + C.nuit + '"/>' },
+    { nom: 'étoile', dessin: '<path d="M50 8l12 27 29 3-22 20 7 29-26-15-26 15 7-29L9 38l29-3z" fill="' + C.or + '"/>' },
+    { nom: 'cœur', dessin: '<path d="M50 88C16 62 8 44 14 28c6-15 26-17 36-2 10-15 30-13 36 2 6 16-2 34-36 60z" fill="' + C.rouge + '"/>' },
+    { nom: 'feuille', dessin: '<path d="M18 82C14 40 40 14 84 16c2 44-24 70-66 66z" fill="' + C.vert + '"/><path d="M22 78L70 30" stroke="#F6F1E4" stroke-width="5" stroke-linecap="round"/>' },
+    { nom: 'poisson', dessin: '<ellipse cx="42" cy="50" rx="30" ry="19" fill="' + C.bleu + '"/><path d="M66 50l24-18v36z" fill="' + C.bleu + '"/><circle cx="26" cy="45" r="4" fill="#F6F1E4"/>' },
+    { nom: 'maison', dessin: '<path d="M50 12L10 46h12v40h56V46h12z" fill="' + C.rouge + '"/><rect x="42" y="58" width="16" height="28" fill="#F6F1E4"/>' },
+    { nom: 'bateau', dessin: '<path d="M12 62h76l-12 22H24z" fill="' + C.brun + '"/><path d="M48 12v46" stroke="' + C.brun + '" stroke-width="5" stroke-linecap="round"/><path d="M54 16l28 38H54z" fill="' + C.bleu + '"/>' },
+    { nom: 'arbre', dessin: '<rect x="43" y="56" width="14" height="34" rx="3" fill="' + C.brun + '"/><circle cx="50" cy="38" r="28" fill="' + C.vert + '"/>' },
+    { nom: 'fleur', dessin: '<g fill="' + C.rose + '"><circle cx="50" cy="24" r="14"/><circle cx="75" cy="42" r="14"/><circle cx="66" cy="72" r="14"/><circle cx="34" cy="72" r="14"/><circle cx="25" cy="42" r="14"/></g><circle cx="50" cy="50" r="12" fill="' + C.or + '"/>' },
+    { nom: 'nuage', dessin: '<g fill="' + C.bleu + '"><circle cx="34" cy="56" r="18"/><circle cx="56" cy="42" r="22"/><circle cx="72" cy="60" r="15"/><rect x="34" y="56" width="40" height="19" rx="4"/></g>' },
+    { nom: 'clef', dessin: '<circle cx="30" cy="50" r="18" fill="none" stroke="' + C.or + '" stroke-width="9"/><path d="M48 50h42M74 50v16M88 50v12" stroke="' + C.or + '" stroke-width="9" stroke-linecap="round"/>' },
+    { nom: 'cloche', dessin: '<path d="M50 12c-18 0-26 14-26 32v16l-10 14h72L76 60V44c0-18-8-32-26-32z" fill="' + C.or + '"/><circle cx="50" cy="84" r="8" fill="' + C.brun + '"/>' },
+    { nom: 'champignon', dessin: '<path d="M10 52a40 34 0 0 1 80 0z" fill="' + C.rouge + '"/><rect x="38" y="52" width="24" height="36" rx="8" fill="#E6DCC4" stroke="' + C.brun + '" stroke-width="3"/><circle cx="34" cy="36" r="6" fill="#F6F1E4"/><circle cx="62" cy="30" r="7" fill="#F6F1E4"/>' },
+    { nom: 'papillon', dessin: '<g fill="' + C.rose + '"><path d="M48 50C30 14 6 20 10 44c2 14 20 14 38 6z"/><path d="M52 50C70 14 94 20 90 44c-2 14-20 14-38 6z"/></g><g fill="' + C.nuit + '"><path d="M48 52C34 60 18 62 22 78c4 12 20 4 26-22z"/><path d="M52 52c14 8 30 10 26 26-4 12-20 4-26-22z"/><rect x="47" y="30" width="6" height="48" rx="3"/></g>' },
+    { nom: 'ancre', dessin: '<circle cx="50" cy="18" r="9" fill="none" stroke="' + C.nuit + '" stroke-width="7"/><path d="M50 27v58M30 42h40M14 62c4 18 18 24 36 24s32-6 36-24" fill="none" stroke="' + C.nuit + '" stroke-width="8" stroke-linecap="round"/>' }
+  ];
+
+  var cleTaille = '16', nbJoueurs = 1;
+  var paquet = [];            /* paquet[i] = indice de motif */
+  var vues = [];              /* cartes retournées en ce moment (0, 1 ou 2 indices) */
+  var trouvees = [];          /* trouvees[i] = vrai si la paire est gagnée */
+  var scores = [], actif = 0;
+  var essais = 0, secondes = 0, debut = 0, minuteur = null;
+  var fini = false, attente = null, generation = 0, curseur = 0;
+  var records = {};
+
+  var $ = function (id) { return document.getElementById(id); };
+  var grille = $('cartes');
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function sienne(table, c) { return typeof c === 'string' && Object.prototype.hasOwnProperty.call(table, c); }
+
+  /* ---------------- Mise en place ---------------- */
+
+  function battre(n) {
+    /* n paires tirées parmi les motifs, puis mélange de Fisher-Yates */
+    var choix = [], i, j, t;
+    for (i = 0; i < MOTIFS.length; i++) choix.push(i);
+    for (i = choix.length - 1; i > 0; i--) { j = (Math.random() * (i + 1)) | 0; t = choix[i]; choix[i] = choix[j]; choix[j] = t; }
+    var p = [];
+    for (i = 0; i < n; i++) { p.push(choix[i]); p.push(choix[i]); }
+    for (i = p.length - 1; i > 0; i--) { j = (Math.random() * (i + 1)) | 0; t = p[i]; p[i] = p[j]; p[j] = t; }
+    return p;
+  }
+
+  function colonnes() {
+    var t = TAILLES[cleTaille];
+    return window.innerWidth < 560 ? t.etroit : t.large;
+  }
+
+  /* Le nombre de colonnes dépend de la largeur de l'écran ; le nombre de
+     rangées s'en déduit. La feuille de style en a besoin pour faire tenir la
+     grille dans la hauteur de l'écran. */
+  function poserGrille() {
+    var c = colonnes();
+    grille.style.setProperty('--colonnes', c);
+    grille.style.setProperty('--rangees', Math.ceil(paquet.length / c));
+  }
+
+  function construire() {
+    grille.textContent = '';
+    poserGrille();
+    for (var i = 0; i < paquet.length; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'carte';
+      b.setAttribute('data-carte', i);
+      b.innerHTML = '<span class="carte-corps"><span class="carte-dos"></span>' +
+        '<span class="carte-face"><svg viewBox="0 0 100 100" aria-hidden="true">' + MOTIFS[paquet[i]].dessin + '</svg></span></span>';
+      grille.appendChild(b);
+    }
+  }
+
+  function peindre() {
+    var enfants = grille.children;
+    for (var i = 0; i < enfants.length; i++) {
+      var vue = trouvees[i] || vues.indexOf(i) !== -1;
+      enfants[i].setAttribute('data-vue', vue ? 'true' : 'false');
+      enfants[i].setAttribute('data-trouvee', trouvees[i] ? 'true' : 'false');
+      enfants[i].setAttribute('tabindex', i === curseur ? '0' : '-1');
+      enfants[i].setAttribute('aria-label', 'Carte ' + (i + 1) + ', ' +
+        (trouvees[i] ? 'paire trouvée : ' + MOTIFS[paquet[i]].nom
+          : vue ? 'retournée : ' + MOTIFS[paquet[i]].nom : 'face cachée'));
+    }
+
+    var seul = nbJoueurs === 1;
+    $('joueurs').hidden = seul;
+    $('compteurs').hidden = !seul;
+    $('libelleMise').textContent = TAILLES[cleTaille].libelle;
+
+    if (seul) {
+      $('nbEssais').textContent = essais;
+      $('chrono').textContent = duree(secondes);
+      var r = records[cleTaille];
+      $('recEssais').textContent = r && r.essais ? r.essais : '—';
+      $('recTemps').textContent = r && r.temps ? duree(r.temps) : '—';
+    } else {
+      var l = $('joueurs');
+      l.textContent = '';
+      for (var p = 0; p < nbJoueurs; p++) {
+        var d = document.createElement('div');
+        d.className = 'joueur';
+        d.setAttribute('data-actif', (!fini && p === actif) ? 'true' : 'false');
+        d.innerHTML = '<span><span class="nom"></span><br><span class="tour"></span></span><span class="paires"></span>';
+        d.querySelector('.nom').textContent = 'Joueur ' + (p + 1);
+        d.querySelector('.tour').textContent = (!fini && p === actif) ? 'à vous de jouer' : (scores[p] > 1 ? 'paires' : 'paire');
+        d.querySelector('.paires').textContent = scores[p];
+        l.appendChild(d);
+      }
+    }
+  }
+
+  function duree(s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; }
+
+  function lancerChrono() {
+    if (minuteur || nbJoueurs !== 1) return;
+    debut = Date.now() - secondes * 1000;
+    minuteur = window.setInterval(function () {
+      secondes = Math.floor((Date.now() - debut) / 1000);
+      $('chrono').textContent = duree(secondes);
+    }, 250);
+  }
+  function arreterChrono() { if (minuteur) { window.clearInterval(minuteur); minuteur = null; } }
+
+  /* ---------------- Déroulement ---------------- */
+
+  function nouvellePartie() {
+    generation++;
+    if (attente) { window.clearTimeout(attente); attente = null; }
+    paquet = battre(TAILLES[cleTaille].paires);
+    vues = []; trouvees = [];
+    for (var i = 0; i < paquet.length; i++) trouvees.push(false);
+    scores = [];
+    for (var p = 0; p < nbJoueurs; p++) scores.push(0);
+    actif = 0; essais = 0; secondes = 0; fini = false; curseur = 0;
+    arreterChrono();
+    $('verdict').setAttribute('data-montre', 'false');
+    construire();
+    peindre();
+    sauver();
+  }
+
+  /* Deux cartes dépareillées restent visibles un instant ; ce rappel les
+     retourne et passe la main. */
+  function refermer() {
+    if (attente) { window.clearTimeout(attente); attente = null; }
+    if (vues.length !== 2) return;
+    vues = [];
+    if (nbJoueurs > 1) {
+      actif = (actif + 1) % nbJoueurs;
+      annoncer('Au tour du joueur ' + (actif + 1) + '.');
+    }
+    peindre();
+  }
+
+  function retourner(i) {
+    if (fini) return;
+    if (typeof i !== 'number' || i < 0 || i >= paquet.length) return;
+    /* Un appui pendant l'attente retourne tout de suite les deux cartes. */
+    if (vues.length === 2) { refermer(); return; }
+    if (trouvees[i] || vues.indexOf(i) !== -1) return;
+
+    lancerChrono();
+    vues.push(i);
+    curseur = i;
+    vibrer(6);
+
+    if (vues.length < 2) {
+      peindre();
+      annoncer(MOTIFS[paquet[i]].nom + '.');
+      return;
+    }
+
+    essais++;
+    var a = vues[0], b = vues[1];
+    if (paquet[a] === paquet[b]) {
+      trouvees[a] = true; trouvees[b] = true;
+      vues = [];
+      scores[actif]++;
+      vibrer([14, 30, 14]);
+      annoncer('Paire trouvée : ' + MOTIFS[paquet[a]].nom + '.' + (nbJoueurs > 1 ? ' Le joueur ' + (actif + 1) + ' rejoue.' : ''));
+      if (trouvees.every(function (x) { return x; })) terminer();
+      peindre();
+      sauver();
+      return;
+    }
+
+    annoncer(MOTIFS[paquet[b]].nom + '. Ce n’est pas une paire.');
+    peindre();
+    var ma = generation;
+    attente = window.setTimeout(function () {
+      attente = null;
+      if (ma !== generation) return;
+      refermer();
+    }, 1100);
+  }
+
+  function terminer() {
+    fini = true;
+    arreterChrono();
+    if (nbJoueurs === 1) {
+      secondes = debut ? Math.floor((Date.now() - debut) / 1000) : secondes;
+      var r = records[cleTaille] || {};
+      var mE = !r.essais || essais < r.essais, mT = !r.temps || secondes < r.temps;
+      if (mE) r.essais = essais;
+      if (mT) r.temps = secondes;
+      records[cleTaille] = r;
+      $('verdictTitre').textContent = 'Toutes les paires sont trouvées';
+      $('verdictTexte').textContent = essais + ' essais en ' + duree(secondes) + '.' +
+        (mE && mT ? ' Deux records battus.' : mE ? ' Record d’essais battu.' : mT ? ' Record de temps battu.' : '');
+    } else {
+      var max = Math.max.apply(null, scores), gagnants = [];
+      for (var p = 0; p < scores.length; p++) if (scores[p] === max) gagnants.push('Joueur ' + (p + 1));
+      $('verdictTitre').textContent = gagnants.length === 1
+        ? gagnants[0] + ' gagne' : 'Égalité';
+      $('verdictTexte').textContent = gagnants.length === 1
+        ? max + ' paires sur ' + TAILLES[cleTaille].paires + '.'
+        : gagnants.join(' et ') + ' ont ' + max + ' paires chacun.';
+    }
+    $('verdict').setAttribute('data-montre', 'true');
+    annoncer($('verdictTitre').textContent + '.');
+    vibrer([30, 50, 90]);
+  }
+
+  /* ---------------- Sauvegarde : réglages et records seulement ---------------- */
+
+  function sauver() {
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({ taille: cleTaille, joueurs: nbJoueurs, records: records }));
+    } catch (e) {}
+  }
+
+  function entier(v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.floor(v) : 0; }
+
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!brut) return;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (sienne(TAILLES, d.taille)) cleTaille = d.taille;
+    if (d.joueurs === 1 || d.joueurs === 2 || d.joueurs === 3 || d.joueurs === 4) nbJoueurs = d.joueurs;
+    if (d.records && typeof d.records === 'object' && !Array.isArray(d.records)) {
+      for (var k in TAILLES) {
+        if (!sienne(TAILLES, k) || !sienne(d.records, k)) continue;
+        var r = d.records[k];
+        if (r && typeof r === 'object') records[k] = { essais: entier(r.essais, 1e6), temps: entier(r.temps, 1e6) };
+      }
+    }
+  }
+
+  /* ---------------- Interactions ---------------- */
+
+  grille.addEventListener('click', function (e) {
+    var n = e.target;
+    while (n && n !== grille) {
+      if (n.hasAttribute && n.hasAttribute('data-carte')) { retourner(+n.getAttribute('data-carte')); return; }
+      n = n.parentNode;
+    }
+    /* un appui sur le tapis, entre les cartes, referme aussi */
+    if (vues.length === 2) refermer();
+  });
+
+  grille.addEventListener('keydown', function (e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-carte')) return;
+    var i = +e.target.getAttribute('data-carte');
+    var c = colonnes(), n = paquet.length, vers = -1;
+    if (e.key === 'ArrowRight' && i % c < c - 1 && i + 1 < n) vers = i + 1;
+    else if (e.key === 'ArrowLeft' && i % c > 0) vers = i - 1;
+    else if (e.key === 'ArrowDown' && i + c < n) vers = i + c;
+    else if (e.key === 'ArrowUp' && i - c >= 0) vers = i - c;
+    else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat) return;
+      retourner(i);
+      var meme = grille.children[curseur];
+      if (meme) meme.focus();
+      return;
+    } else return;
+    e.preventDefault();
+    if (vers >= 0) { curseur = vers; peindre(); grille.children[vers].focus(); }
+  });
+
+  $('btnNouvelle').addEventListener('click', function () { nouvellePartie(); annoncer('Cartes battues.'); });
+  $('selTaille').addEventListener('change', function () {
+    if (!sienne(TAILLES, this.value)) return;
+    cleTaille = this.value; nouvellePartie();
+  });
+  $('selJoueurs').addEventListener('change', function () {
+    var n = parseInt(this.value, 10);
+    if (!(n >= 1 && n <= 4)) return;
+    nbJoueurs = n; nouvellePartie();
+  });
+
+  var redim = null;
+  window.addEventListener('resize', function () {
+    if (redim) window.clearTimeout(redim);
+    redim = window.setTimeout(poserGrille, 120);
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) arreterChrono();
+    else if (nbJoueurs === 1 && !fini && essais + vues.length > 0) lancerChrono();
+  });
+
+  /* ---------------- Démarrage ---------------- */
+
+  charger();
+  $('selTaille').value = cleTaille;
+  $('selJoueurs').value = String(nbJoueurs);
+  nouvellePartie();
+
+  window.__memory = {
+    etat: function () {
+      return { taille: cleTaille, joueurs: nbJoueurs, paquet: paquet.slice(), vues: vues.slice(),
+               trouvees: trouvees.slice(), scores: scores.slice(), actif: actif, essais: essais,
+               fini: fini, records: JSON.parse(JSON.stringify(records)) };
+    },
+    retourner: retourner,
+    refermer: refermer,
+    motifs: MOTIFS.length
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>

@@ -1,0 +1,2576 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Bataille navale : placez votre flotte, puis cherchez celle de l'adversaire case par case. Seul contre la machine, à deux sur le même écran, ou à distance.">
+<meta name="theme-color" content="#143A4E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Bataille navale</title>
+<meta name="claude:search" content="Bataille navale jouable dans le navigateur, aussi appelée touché-coulé ou Battleship. On place sa flotte sur une mer quadrillée, puis on tire case par case pour couler celle de l'adversaire : contre la machine à trois niveaux, à deux sur le même écran, ou à distance. Deux grilles bleu nuit côte à côte, navires gris, croix rouges pour les coups au but.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Polices hébergées par le site lui-même (licence OFL : /polices/LICENCE-OFL.txt) :
+   aucun appel à un service tiers, et le service worker les garde pour jouer
+   hors ligne. Hors du site (aperçu, fichier ouvert tel quel), elles sont
+   introuvables et la police du système prend le relais. */
+@font-face { font-family: "Archivo"; src: url("/polices/archivo-v1.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/polices/bricolage-grotesque-v1.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+</style>
+<style>
+  /* ---------- Jetons de style ---------- */
+  :root {
+    --fond:        #E2E8EB;
+    --fond-creux:  #CFD8DD;
+    --panneau:     #F3F6F7;
+    --trait:       #C4CDD2;
+    --encre:       #131D23;
+    --encre-douce: #4F5E68;
+    --encre-pale:  #515E66;
+
+    /* La mer est un objet : elle garde sa couleur dans les deux thèmes. */
+    --mer-haut:    #1D5570;
+    --mer:         #143A4E;
+    --mer-bas:     #0D2838;
+    --quadrillage: rgba(222, 238, 246, .17);
+
+    --coque:       #566B74;
+    --coque-haut:  #7B9099;
+    --touche:      #CE4438;
+    --touche-vif:  #E8837A;
+    --rate:        #DEE8EE;
+    --coule:       #8A2820;
+
+    --accent:      #2A8AA0;
+    --accent-ink:  #1E6F82;
+    --alerte:      #B04A2E;
+    --vert:        #2F7D5E;
+
+    --ombre:       0 1px 2px rgba(19,29,35,.06), 0 8px 28px -12px rgba(19,29,35,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #121719;
+      --fond-creux:  #0B0F11;
+      --panneau:     #1B2226;
+      --trait:       #2D373D;
+      --encre:       #E5ECEF;
+      --encre-douce: #96A5AE;
+      --encre-pale:  #7C8C94;
+      --accent:      #48AFC6;
+      --accent-ink:  #7FCDDD;
+      --vert:        #58B189;
+      --rate:        #AEBEC7;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #121719;
+    --fond-creux:  #0B0F11;
+    --panneau:     #1B2226;
+    --trait:       #2D373D;
+    --encre:       #E5ECEF;
+    --encre-douce: #96A5AE;
+    --encre-pale:  #7C8C94;
+    --accent:      #48AFC6;
+    --accent-ink:  #7FCDDD;
+    --vert:        #58B189;
+    --rate:        #AEBEC7;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  /* hidden doit l'emporter sur un display fixé par une autre règle */
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+
+  h1 {
+    font-family: var(--display);
+    font-optical-sizing: auto;
+    font-weight: 800;
+    font-size: clamp(1.4rem, 1.02rem + 1.8vw, 2.2rem);
+    letter-spacing: -.022em;
+    line-height: 1;
+    margin: 0;
+  }
+
+  .sourcil {
+    font-size: .72rem; font-weight: 600; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--encre-pale);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span {
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem;
+  }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+    transition: border-color .18s ease;
+  }
+  .champ select:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .champ select:disabled { opacity: .5; cursor: not-allowed; }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  /* ---------- Les deux plateaux ---------- */
+  .pont {
+    display: grid; gap: calc(var(--pas) * 1.1);
+    grid-template-columns: 1fr; align-items: start; align-content: start; flex: 1;
+  }
+  @media (min-width: 900px) {
+    .pont { grid-template-columns: minmax(0, 1fr) 248px; align-items: start; }
+  }
+
+  .plateaux { display: grid; gap: calc(var(--pas) * .9); justify-items: center; width: 100%; }
+  @media (min-width: 620px) {
+    .plateaux[data-deux="true"] { grid-template-columns: 1fr 1fr; align-items: start; }
+  }
+
+  .cadre { width: 100%; max-width: min(100%, 62dvh); display: grid; gap: .3rem; }
+  .cadre-titre {
+    font-size: .68rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--encre-pale);
+    display: flex; justify-content: space-between; gap: .5rem; align-items: baseline;
+  }
+  .cadre-titre b { font-family: var(--display); font-size: .86rem; color: var(--encre-douce); letter-spacing: -.01em; }
+  .cadre[data-actif="true"] .cadre-titre b { color: var(--accent-ink); }
+
+  svg.grille {
+    width: 100%; height: auto; display: block;
+    border-radius: 10px;
+    /* none, et non manipulation : sans cela le navigateur prend le glissement
+       de placement pour un défilement. */
+    touch-action: none;
+    user-select: none; -webkit-user-select: none;
+  }
+
+  .case-tir { fill: transparent; cursor: pointer; outline: none; }
+  .case-tir.morte { cursor: default; }
+  .case-tir:focus-visible { fill: rgba(222,238,246,.2); }
+
+  .nav { fill: var(--coque); stroke: var(--coque-haut); stroke-width: 2; }
+  .nav.coule { fill: var(--coule); stroke: var(--touche); }
+  .nav.pose-faux { fill: rgba(206,68,56,.45); stroke: var(--touche); }
+  .nav.apercu { fill: rgba(123,144,153,.5); stroke: var(--coque-haut); stroke-dasharray: 5 4; }
+
+  .marque-rate { fill: none; stroke: var(--rate); stroke-width: 3.4; stroke-linecap: round; opacity: .9; }
+  .marque-touche { fill: none; stroke: var(--touche-vif); stroke-width: 5; stroke-linecap: round; }
+  .halo { fill: var(--touche); opacity: .22; }
+  /* La case visée au doigt, en attente de confirmation. */
+  .visee { fill: rgba(240,206,114,.2); stroke: #F0CE72; stroke-width: 6; pointer-events: none; }
+
+  .anim-tir { animation: tombe .3s ease-out both; }
+  @keyframes tombe { from { opacity: 0; transform: scale(1.7); } to { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .anim-tir { animation-duration: .01ms; } }
+
+  /* ---------- Le chantier de placement ---------- */
+  .chantier {
+    display: grid; gap: .45rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: .7rem .75rem; box-shadow: var(--ombre);
+  }
+  .chantier h2 {
+    font-family: var(--display); font-size: .98rem; font-weight: 700;
+    letter-spacing: -.012em; margin: 0;
+  }
+  .chantier p { margin: 0; font-size: .82rem; color: var(--encre-douce); }
+  .flotte { display: grid; gap: .3rem; }
+  .navire {
+    appearance: none; font: inherit; text-align: left;
+    display: flex; align-items: center; gap: .5rem;
+    padding: .42rem .55rem; border-radius: 10px;
+    border: 1px solid var(--trait); background: var(--fond);
+    color: var(--encre); cursor: pointer;
+  }
+  .navire:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .navire:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .navire[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--fond)); }
+  .navire[data-pose="true"] { opacity: .5; }
+  .navire .silhouette { display: flex; gap: 2px; flex: none; }
+  .navire .silhouette i { width: 9px; height: 9px; background: var(--coque); border-radius: 2px; }
+  .navire[data-pose="true"] .silhouette i { background: var(--vert); }
+  .navire .nom { font-size: .84rem; font-weight: 500; }
+  .navire .taille { margin-left: auto; font-size: .76rem; color: var(--encre-pale); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Panneau (passage d'appareil, salon, fin) ---------- */
+  .panneau { width: 100%; max-width: min(100%, 62dvh); }
+  .panneau-carte {
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: calc(var(--pas) * 1.3);
+    box-shadow: var(--ombre); display: grid; gap: .8rem;
+  }
+  .panneau-carte h2 {
+    font-family: var(--display); font-size: clamp(1.02rem, .9rem + .7vw, 1.36rem);
+    font-weight: 700; letter-spacing: -.018em; margin: 0; text-wrap: balance;
+  }
+  .panneau-carte > p { margin: 0; font-size: .88rem; color: var(--encre-douce); max-width: 46ch; }
+  .panneau-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; }
+
+  .code-salon {
+    font-family: var(--display); font-weight: 800;
+    font-size: clamp(2.1rem, 1.4rem + 3.2vw, 3.2rem);
+    letter-spacing: .14em; line-height: 1;
+    color: #F0CE72; background: var(--mer-bas);
+    border-radius: 12px; padding: .5rem .7rem .55rem;
+    text-align: center; user-select: all;
+  }
+  .champ-code {
+    font: inherit; font-size: 1.1rem; font-weight: 600;
+    letter-spacing: .18em; text-transform: uppercase; width: 7.5rem;
+    color: var(--encre); background: var(--fond-creux);
+    border: 1px solid var(--trait); border-radius: 10px; padding: .45rem .6rem;
+  }
+  .champ-code:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .attente { display: grid; gap: .7rem; }
+  .note-serveur {
+    margin: 0; font-size: .84rem; color: var(--encre-douce);
+    border: 1px dashed var(--trait); border-radius: 10px; padding: .5rem .7rem;
+  }
+  .invite-dit { font-size: .84rem; color: var(--encre-douce); overflow-wrap: anywhere; user-select: all; }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: flex; flex-direction: column; gap: calc(var(--pas) * .9); }
+
+  .trait-courant {
+    display: flex; align-items: center; gap: .62rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: .62rem .75rem; box-shadow: var(--ombre);
+  }
+  .pastille {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    background: linear-gradient(160deg, var(--coque-haut), var(--coque));
+  }
+  .trait-courant[data-qui="2"] .pastille { background: linear-gradient(160deg, var(--touche-vif), var(--touche)); }
+  .trait-texte { display: grid; gap: .04rem; }
+  .trait-texte b { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+  .trait-texte span { font-size: .74rem; color: var(--encre-pale); }
+
+  .score {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1px;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .score div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .score dt {
+    font-size: .64rem; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .score dd {
+    margin: 0; font-family: var(--display); font-weight: 700;
+    font-size: 1.5rem; line-height: 1.05; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .score .j1 dd { color: var(--accent-ink); }
+  .score .j2 dd { color: var(--touche); }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+  .verdict[data-ton="gagne"] h2 { color: var(--vert); }
+  .verdict[data-ton="perdu"] h2 { color: var(--alerte); }
+
+  .commandes { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+  @media (min-width: 900px) { .commandes { grid-template-columns: 1fr; } }
+
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .88rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+    padding: .62rem .8rem; border-radius: 11px;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre);
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+  .btn.fort { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, var(--panneau)); }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 62ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  /* ---------- Au doigt : aucune commande sous 46 px ---------- */
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; padding-top: .62rem; padding-bottom: .62rem; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+    .navire { min-height: 46px; }
+  }
+
+  /* ---------- Tablette en paysage, fenêtre large mais basse ----------
+     À 1024 × 768 la page dépassait la fenêtre de 20 à 95 px pendant le
+     placement : on resserre les marges verticales, et le chantier range ses
+     quatre commandes sur deux colonnes dans une colonne un peu plus large. */
+  @media (min-width: 900px) and (max-height: 820px) {
+    .coque { padding-block: 10px 12px; gap: 9px; }
+    .pont { grid-template-columns: minmax(0, 1fr) 272px; }
+    details.regle { padding-top: 7px; }
+    .chantier { gap: .35rem; padding: .55rem .65rem; }
+    .chantier .commandes { grid-template-columns: repeat(2, 1fr); gap: .4rem; }
+    .chantier .btn { padding-left: .5rem; padding-right: .5rem; gap: .35rem; }
+  }
+
+  /* ---------- Téléphone en paysage ----------
+     La hauteur manque : les mers passent à gauche, dimensionnées sur la hauteur
+     de la fenêtre, et tout le reste (réglages, chantier, trait, score) descend
+     dans une colonne à droite. Le titre est masqué à l'œil, pas au lecteur d'écran. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge-v: 8px;
+      --utile: calc(100vw - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px)));
+      /* Côté d'une mer seule (placement) : la hauteur moins les marges et la
+         ligne de titre du cadre, sans dépasser 60 % de la largeur. */
+      --cote: min(100dvh - 46px - env(safe-area-inset-bottom, 0px), 60vw);
+      /* Deux mers côte à côte (bataille) : on garde en plus la place du bouton
+         « Tirer » sous la mer adverse, et 180 px de colonne à droite. */
+      --cote-deux: min(100dvh - 100px - env(safe-area-inset-bottom, 0px), (var(--utile) - 200px) / 2);
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr auto;
+      align-items: start;
+      gap: 8px 12px;
+      max-width: none;
+      padding-block: var(--marge-v) max(var(--marge-v), env(safe-area-inset-bottom, 0px));
+    }
+    .pont { display: contents; }
+    .scene { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: var(--marge-v); }
+    header { grid-column: 2; grid-row: 1; }
+    .rail { grid-column: 2; grid-row: 2; gap: 8px; }
+    details.regle { grid-column: 1 / -1; grid-row: 4; }
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    .plateaux { width: auto; gap: 8px; justify-items: start; }
+    .plateaux[data-deux="true"] { grid-template-columns: auto auto; align-items: start; }
+    .cadre { width: var(--cote); max-width: none; }
+    .plateaux[data-deux="true"] .cadre { width: var(--cote-deux); }
+    .panneau { width: min(60vw, 30rem); max-width: none; }
+    .panneau-carte { padding: .7rem .8rem; gap: .55rem; }
+    .commandes { grid-template-columns: 1fr; }
+    .chantier .commandes { grid-template-columns: repeat(2, 1fr); }
+
+    /* Colonne étroite : les listes s'y plient, et leurs étiquettes (que la
+       valeur choisie rend évidentes) ne gardent que leur rôle pour le lecteur d'écran. */
+    .champ { max-width: 100%; }
+    .champ select { max-width: 100%; text-overflow: ellipsis; }
+    .champ > span { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  }
+</style>
+
+<div class="coque">
+  <header>
+    <div class="marque">
+      <h1>Bataille navale</h1>
+      <span class="sourcil" id="libelleMise">10 &times; 10 &middot; 5 navires</span>
+    </div>
+    <div class="reglages">
+      <label class="champ">
+        <span>Adversaire</span>
+        <select id="selMode">
+          <option value="ia">Contre la machine</option>
+          <option value="duo">&Agrave; deux, m&ecirc;me &eacute;cran</option>
+          <option value="ligne">En ligne, &agrave; distance</option>
+        </select>
+      </label>
+      <label class="champ" id="champNiveau">
+        <span>Niveau</span>
+        <select id="selNiveau">
+          <option value="facile">Mousse</option>
+          <option value="moyen" selected>Officier</option>
+          <option value="fort">Amiral</option>
+        </select>
+      </label>
+      <label class="champ">
+        <span>Mer</span>
+        <select id="selMer">
+          <option value="10">10 &times; 10 &mdash; 5 navires</option>
+          <option value="8">8 &times; 8 &mdash; 4 navires</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="pont">
+    <div class="scene">
+      <div class="panneau" id="panneau" hidden>
+        <div class="panneau-carte">
+          <h2 id="panTitre"></h2>
+          <p id="panTexte"></p>
+          <div id="panCorps"></div>
+          <div class="panneau-actions">
+            <button class="btn fort" id="panBtn" type="button"></button>
+            <button class="btn" id="panBtn2" type="button" hidden></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="plateaux" id="plateaux" data-deux="false">
+        <div class="cadre" id="cadreCible" hidden>
+          <div class="cadre-titre"><span>Mer adverse</span><b id="titreCible">&mdash;</b></div>
+          <svg class="grille" id="grilleCible" role="application"
+               aria-label="Mer adverse. Fl&egrave;ches pour d&eacute;placer la vis&eacute;e, Entr&eacute;e pour tirer."></svg>
+          <button class="btn fort" id="btnTirer" type="button" hidden>Tirer</button>
+        </div>
+        <div class="cadre" id="cadreMoi">
+          <div class="cadre-titre"><span>Ma flotte</span><b id="titreMoi">&mdash;</b></div>
+          <svg class="grille" id="grilleMoi" role="application"
+               aria-label="Ma flotte. Fl&egrave;ches pour d&eacute;placer le curseur, Entr&eacute;e pour poser le navire retenu."></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="rail">
+      <p class="note-serveur" id="noteServeur" role="status" hidden>Le serveur de jeu n&rsquo;est pas encore &agrave; jour.</p>
+      <div class="chantier" id="chantier">
+        <h2 id="chantierTitre">Placez votre flotte</h2>
+        <p id="chantierTexte">Choisissez un navire, puis touchez une case&nbsp;: il part de l&agrave;.</p>
+        <div class="flotte" id="listeFlotte"></div>
+        <div class="commandes">
+          <button class="btn" id="btnPivot" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 8-8 8 8 0 0 1 5.7 2.4"/><path d="M18 3v4h-4"/></svg>
+            <span id="libPivot">Horizontal</span>
+          </button>
+          <button class="btn" id="btnHasard" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.3" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg>
+            Au hasard
+          </button>
+          <button class="btn" id="btnEffacer" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+            Tout retirer
+          </button>
+          <button class="btn fort" id="btnPret" type="button" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+            Pr&ecirc;t
+          </button>
+        </div>
+      </div>
+
+      <div class="trait-courant" id="traitCourant" data-qui="1" hidden>
+        <span class="pastille" aria-hidden="true"></span>
+        <span class="trait-texte">
+          <b id="traitNom">&mdash;</b>
+          <span id="traitIndice">&mdash;</span>
+        </span>
+      </div>
+
+      <dl class="score" id="tableauScore" hidden>
+        <div class="j1"><dt id="scoreNom1">Vous</dt><dd id="score1">0</dd></div>
+        <div class="j2"><dt id="scoreNom2">Machine</dt><dd id="score2">0</dd></div>
+      </dl>
+
+      <div class="verdict" id="verdict" data-montre="false" role="status">
+        <h2 id="verdictTitre"></h2>
+        <p id="verdictTexte"></p>
+      </div>
+
+      <div class="commandes" id="commandesPartie" hidden>
+        <button class="btn" id="btnManche" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+          Nouvelle manche
+        </button>
+        <button class="btn" id="btnZero" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+          Remettre &agrave; z&eacute;ro
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Chacun cache sa flotte sur sa propre mer, puis annonce une case &agrave; la fois. L'autre r&eacute;pond&nbsp;: <strong>&agrave; l'eau</strong>, <strong>touch&eacute;</strong>, ou <strong>coul&eacute;</strong> quand toutes les cases d'un navire ont &eacute;t&eacute; atteintes. Le premier &agrave; couler toute la flotte adverse gagne la manche.</p>
+      <ul>
+        <li><strong>Placement&nbsp;:</strong> choisissez un navire dans la liste, puis touchez la case o&ugrave; il commence. Le bouton <em>Horizontal</em> le fait pivoter. Les navires ne se touchent pas&nbsp;: ils peuvent &ecirc;tre c&ocirc;te &agrave; c&ocirc;te, mais jamais se chevaucher ni sortir de la mer.</li>
+        <li><strong>Au hasard</strong> place toute la flotte d'un coup, <strong>Tout retirer</strong> la vide.</li>
+        <li><strong>Au doigt</strong>, le tir se fait en deux temps&nbsp;: un premier toucher vise la case, un second sur la m&ecirc;me case &mdash; ou le bouton <em>Tirer</em> &mdash; confirme. Toucher une autre case d&eacute;place la vis&eacute;e.</li>
+        <li><strong>On tire &agrave; tour de r&ocirc;le</strong>, m&ecirc;me apr&egrave;s un coup au but&nbsp;: toucher ne donne pas de second tir.</li>
+        <li><strong>Mousse</strong> tire au hasard. <strong>Officier</strong> ach&egrave;ve ce qu'il a touch&eacute;. <strong>Amiral</strong> cherche en damier et ne vise que les cases o&ugrave; un navire entier peut encore tenir&nbsp;: il met environ deux fois moins de coups que le hasard.</li>
+        <li><strong>&Agrave; deux sur le m&ecirc;me &eacute;cran&nbsp;:</strong> les flottes sont secr&egrave;tes, l'appareil se passe entre chaque tir et un &eacute;cran de transition cache la mer entre-temps.</li>
+        <li><strong>&Agrave; distance&nbsp;:</strong> le serveur garde les deux flottes et <strong>n'envoie jamais la v&ocirc;tre &agrave; l'adversaire</strong>. Il ne lui transmet que le r&eacute;sultat de ses tirs.</li>
+      </ul>
+      <p><strong>Au clavier&nbsp;:</strong> les <kbd>fl&egrave;ches</kbd> d&eacute;placent la vis&eacute;e, <kbd>Entr&eacute;e</kbd> tire ou pose le navire retenu, <kbd>R</kbd> fait pivoter.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var CASE = 100;
+  var STORE = 'bataille.v1';
+
+  /* Deux mers, deux flottes. Les clefs des navires doivent rester uniques :
+     deux navires de taille 3 cohabitent sur la grande mer. */
+  var MERS = {
+    '10': {
+      n: 10, libelle: '10 × 10 · 5 navires',
+      flotte: [
+        { cle: 'porte-avions', nom: 'Porte-avions', taille: 5 },
+        { cle: 'croiseur', nom: 'Croiseur', taille: 4 },
+        { cle: 'contre-torpilleur', nom: 'Contre-torpilleur', taille: 3 },
+        { cle: 'sous-marin', nom: 'Sous-marin', taille: 3 },
+        { cle: 'torpilleur', nom: 'Torpilleur', taille: 2 }
+      ]
+    },
+    '8': {
+      n: 8, libelle: '8 × 8 · 4 navires',
+      flotte: [
+        { cle: 'croiseur', nom: 'Croiseur', taille: 4 },
+        { cle: 'contre-torpilleur', nom: 'Contre-torpilleur', taille: 3 },
+        { cle: 'sous-marin', nom: 'Sous-marin', taille: 3 },
+        { cle: 'torpilleur', nom: 'Torpilleur', taille: 2 }
+      ]
+    }
+  };
+
+  var RIEN = 0, RATE = 1, TOUCHE = 2;
+
+  /* ---------------- État ---------------- */
+
+  var cleMer = '10', mode = 'ia', niveau = 'moyen';
+  var N = 10, modele = [];
+  var flottes = { 1: [], 2: [] };
+  var tirs = { 1: null, 2: null };          /* ce que le joueur p a tiré chez l'autre */
+  var coulesVus = { 1: [], 2: [] };         /* navires adverses coulés, tels que le tireur les connaît */
+  var pret = { 1: false, 2: false };
+  var trait = 1;
+  var fini = 0;
+  var phase = 'placement';                  /* placement | transition | bataille | fin */
+  var score = { 1: 0, 2: 0 };
+  var joueurLocal = 1;                      /* en duo, qui tient l'appareil */
+  var enPassage = false;                    /* en duo, l'écran « Passez l'appareil » est affiché */
+  var orientation = 'h';
+  var navireRetenu = null;
+  var viseur = 0, curseurMoi = 0;
+  var visee = -1;                           /* au doigt : la case visée, en attente de confirmation */
+  var occupe = false;                       /* un tir est en cours d'animation */
+  var generation = 0;
+  var nomsLigne = { 1: 'Joueur 1', 2: 'Joueur 2' };
+  var presents = { 1: false, 2: false };
+
+  /* Partie à distance */
+  var ws = null, salon = null;
+  var JEU = 'bataille';
+  /* Version du dialogue avec le serveur, envoyée dans chaque demande d'entrée
+     (creer, rejoindre, reprendre) et comparée à celle qu'il annonce. */
+  var PROTOCOLE = 2;
+  /* Le serveur parle un protocole plus récent : cette page (souvent gardée en
+     cache) n'est plus à jour. Plus rien ne se relance d'elle-même. */
+  var pageDepassee = false;
+  /* Le serveur parle un protocole plus ancien : on joue quand même (il ignore
+     ce qu'il ne connaît pas), mais on le dit, sans bloquer la partie. */
+  var serveurAncien = false;
+  /* La place a été reprise ailleurs (autre onglet, autre appareil : fermeture
+     4001). Rien ne la reprend d'office : sinon deux onglets qui partagent la
+     place mémorisée s'expulsaient l'un l'autre à chaque retour au premier plan. */
+  var remplacee = false;
+  var CLE_SALON = 'bataille.salon';
+  /* Une connexion ne porte qu'UNE intention : la demande d'entrée (créer,
+     rejoindre ou reprendre) à envoyer à l'ouverture. La dernière demande
+     remplace la précédente ; elle disparaît avec la connexion. */
+  var intention = null;
+  var demandeEnCours = false;   /* une demande d'entrée attend la réponse du serveur */
+  var dansSalon = false;        /* le serveur a confirmé notre place sur CETTE connexion */
+  var dejaJoint = false;        /* une connexion a déjà abouti depuis cette page */
+  var gardeOuverture = null;    /* minuterie du délai maximal d'ouverture */
+  var DELAI_OUVERTURE = 10000;
+  /* Reprise lancée d'elle-même au chargement de la page (place mémorisée) :
+     si le serveur la refuse, on revient au jeu local au lieu de laisser le
+     joueur sur un accueil « à distance » qu'il n'a pas demandé. */
+  var repriseAuDepart = false;
+  var modeLocal = 'ia';         /* le mode local enregistré, pour y revenir */
+  /* Lien d'invitation (?salon=CODE) suivi au chargement : { code, ancienne,
+     demandee }. « ancienne » est la place mémorisée dans un AUTRE salon : elle
+     n'est rendue que si le lien aboutit, et reprise s'il est refusé. */
+  var invitation = null;
+  var scoreDuSalon = false;     /* le score affiché est celui d'un salon, pas du jeu local */
+  /* Reconnexion automatique : quand la page redevient visible ou que le réseau
+     revient, trois essais espacés, puis le panneau habituel. */
+  var DELAIS_RELANCE = [1000, 3000, 8000];
+  var relance = null;           /* { essai, minuterie } pendant une série d'essais */
+  /* Veille de la connexion : une socket peut rester « ouverte » pour le
+     navigateur alors que plus rien ne passe (changement de réseau, tunnel).
+     Le serveur répond « pong » à « ping » ; sans réponse, on la tient pour morte. */
+  var PING_MS = 20000;          /* un ping toutes les 20 s, page visible */
+  var DELAI_PONG = 8000;        /* sans nouvelle du serveur sous 8 s : socket morte */
+  var DELAI_COUP = 5000;        /* un coup resté 5 s sans réponse : socket morte */
+  var gardePong = null, gardeCoup = null;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+  function sienne(table, clef) {
+    return typeof clef === 'string' && Object.prototype.hasOwnProperty.call(table, clef);
+  }
+
+  /* ---------------- Géométrie ---------------- */
+
+  function lig(i) { return Math.floor(i / N); }
+  function col(i) { return i % N; }
+
+  /* Les cases d'un navire posé en « depart », ou null s'il sort de la mer. */
+  function casesPour(depart, taille, sens) {
+    var l = lig(depart), c = col(depart), out = [], k;
+    if (sens === 'h') {
+      if (c + taille > N) return null;
+      for (k = 0; k < taille; k++) out.push(l * N + c + k);
+    } else {
+      if (l + taille > N) return null;
+      for (k = 0; k < taille; k++) out.push((l + k) * N + c);
+    }
+    return out;
+  }
+
+  /* Deux navires peuvent être côte à côte, jamais se chevaucher. */
+  function chevauche(p, cases, saufCle) {
+    var f = flottes[p], i, k;
+    for (i = 0; i < f.length; i++) {
+      if (f[i].cle === saufCle) continue;
+      for (k = 0; k < cases.length; k++) {
+        if (f[i].cases.indexOf(cases[k]) !== -1) return true;
+      }
+    }
+    return false;
+  }
+
+  function navirePose(p, cle) {
+    var f = flottes[p];
+    for (var i = 0; i < f.length; i++) if (f[i].cle === cle) return f[i];
+    return null;
+  }
+
+  function modeleDe(cle) {
+    for (var i = 0; i < modele.length; i++) if (modele[i].cle === cle) return modele[i];
+    return null;
+  }
+
+  function poser(p, cle, depart, sens) {
+    var m = modeleDe(cle);
+    if (!m) return false;
+    var cases = casesPour(depart, m.taille, sens);
+    if (!cases) return false;
+    if (chevauche(p, cases, cle)) return false;
+    retirer(p, cle);
+    flottes[p].push({ cle: cle, nom: m.nom, taille: m.taille, cases: cases, touches: 0, sens: sens });
+    return true;
+  }
+
+  function retirer(p, cle) {
+    flottes[p] = flottes[p].filter(function (n) { return n.cle !== cle; });
+  }
+
+  function flotteComplete(p) { return flottes[p].length === modele.length; }
+
+  function flotteAuHasard(p) {
+    flottes[p] = [];
+    for (var i = 0; i < modele.length; i++) {
+      var m = modele[i], garde = 0, ok = false;
+      while (!ok && garde++ < 4000) {
+        var sens = Math.random() < 0.5 ? 'h' : 'v';
+        var depart = (Math.random() * N * N) | 0;
+        ok = poser(p, m.cle, depart, sens);
+      }
+      /* Garde-fou : une mer trop encombrée se vide et se rejoue plutôt que de
+         livrer une flotte incomplète. */
+      if (!ok) { flottes[p] = []; i = -1; }
+    }
+    return flotteComplete(p);
+  }
+
+  /* ---------------- Tirs ---------------- */
+
+  /* Renvoie 'deja', 'rate', 'touche' ou 'coule'. Le navire coulé est joint. */
+  function tirer(tireur, i) {
+    var vise = 3 - tireur;
+    if (typeof i !== 'number' || i < 0 || i >= N * N) return { resultat: 'deja' };
+    if (tirs[tireur][i] !== RIEN) return { resultat: 'deja' };
+
+    var f = flottes[vise], k, n = null;
+    for (k = 0; k < f.length; k++) if (f[k].cases.indexOf(i) !== -1) { n = f[k]; break; }
+
+    if (!n) { tirs[tireur][i] = RATE; return { resultat: 'rate' }; }
+
+    tirs[tireur][i] = TOUCHE;
+    n.touches++;
+    if (n.touches >= n.taille) {
+      /* Couler révèle au tireur les cases du navire — il les a toutes touchées,
+         il ne gagne donc aucune information qu'il n'avait pas. */
+      coulesVus[tireur].push({ cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases.slice() });
+      return { resultat: 'coule', navire: n };
+    }
+    return { resultat: 'touche', navire: n };
+  }
+
+  function toutCoule(p) {
+    var f = flottes[p];
+    if (!f.length) return false;
+    for (var i = 0; i < f.length; i++) if (f[i].touches < f[i].taille) return false;
+    return true;
+  }
+
+  function restantesChez(p) {
+    var out = [], f = flottes[p];
+    for (var i = 0; i < f.length; i++) if (f[i].touches < f[i].taille) out.push(f[i].taille);
+    return out;
+  }
+
+  /* ---------------- L'IA ----------------
+
+     Elle ne lit JAMAIS flottes[1] : seulement ses propres tirs et la liste des
+     navires qu'elle a coulés, exactement ce qu'un joueur humain connaît. */
+
+  function caseCoulee(tireur, i) {
+    var c = coulesVus[tireur];
+    for (var k = 0; k < c.length; k++) if (c[k].cases.indexOf(i) !== -1) return true;
+    return false;
+  }
+
+  /* Les touches qui n'appartiennent pas encore à un navire coulé. */
+  function touchesVives(tireur) {
+    var out = [];
+    for (var i = 0; i < N * N; i++) {
+      if (tirs[tireur][i] === TOUCHE && !caseCoulee(tireur, i)) out.push(i);
+    }
+    return out;
+  }
+
+  function tailleRestanteMin(tireur) {
+    /* Déduit des navires non coulés : le tireur sait lesquels il a coulés. */
+    var coules = {}, k;
+    for (k = 0; k < coulesVus[tireur].length; k++) coules[coulesVus[tireur][k].cle] = true;
+    var min = 99;
+    for (k = 0; k < modele.length; k++) {
+      if (!coules[modele[k].cle] && modele[k].taille < min) min = modele[k].taille;
+    }
+    return min === 99 ? 2 : min;
+  }
+
+  function taillesRestantes(tireur) {
+    var coules = {}, out = [], k;
+    for (k = 0; k < coulesVus[tireur].length; k++) coules[coulesVus[tireur][k].cle] = true;
+    for (k = 0; k < modele.length; k++) if (!coules[modele[k].cle]) out.push(modele[k].taille);
+    return out;
+  }
+
+  /* Une case peut-elle encore porter un navire non coulé ? On n'accepte que des
+     cases jamais tirées ou touchées sans être coulées. */
+  function peutPorter(tireur, i) {
+    var tailles = taillesRestantes(tireur), t, d, k, cases, bon;
+    for (t = 0; t < tailles.length; t++) {
+      for (d = 0; d < 2; d++) {
+        var sens = d === 0 ? 'h' : 'v';
+        for (k = 0; k < tailles[t]; k++) {
+          var depart = sens === 'h' ? i - k : i - k * N;
+          if (depart < 0) continue;
+          if (sens === 'h' && col(depart) + tailles[t] > N) continue;
+          if (sens === 'h' && lig(depart) !== lig(i)) continue;
+          cases = casesPour(depart, tailles[t], sens);
+          if (!cases || cases.indexOf(i) === -1) continue;
+          bon = true;
+          for (var q = 0; q < cases.length; q++) {
+            var e = tirs[tireur][cases[q]];
+            if (e === RATE || caseCoulee(tireur, cases[q])) { bon = false; break; }
+          }
+          if (bon) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function libres(tireur) {
+    var out = [];
+    for (var i = 0; i < N * N; i++) if (tirs[tireur][i] === RIEN) out.push(i);
+    return out;
+  }
+
+  function auHasardParmi(liste) {
+    return liste.length ? liste[(Math.random() * liste.length) | 0] : -1;
+  }
+
+  /* Achever un navire entamé : on prolonge l'axe découvert, sinon on tâte les
+     quatre voisins. */
+  function tirDAcheveMent(tireur) {
+    var vives = touchesVives(tireur), i, k;
+    if (!vives.length) return -1;
+
+    /* Deux touches alignées : on prolonge aux deux bouts. */
+    for (i = 0; i < vives.length; i++) {
+      for (k = 0; k < vives.length; k++) {
+        if (i === k) continue;
+        var a = vives[i], b = vives[k];
+        var pas = 0;
+        if (lig(a) === lig(b) && Math.abs(col(a) - col(b)) === 1) pas = 1;
+        else if (col(a) === col(b) && Math.abs(lig(a) - lig(b)) === 1) pas = N;
+        if (!pas) continue;
+        var bas = Math.min(a, b), haut = Math.max(a, b), bouts = [], p;
+        /* on remonte et on descend l'axe tant qu'on est sur des touches */
+        p = bas - pas;
+        while (p >= 0 && tirs[tireur][p] === TOUCHE && (pas === 1 ? lig(p) === lig(bas) : true)) p -= pas;
+        if (p >= 0 && tirs[tireur][p] === RIEN && (pas === 1 ? lig(p) === lig(bas) : true)) bouts.push(p);
+        p = haut + pas;
+        while (p < N * N && tirs[tireur][p] === TOUCHE && (pas === 1 ? lig(p) === lig(haut) : true)) p += pas;
+        if (p < N * N && tirs[tireur][p] === RIEN && (pas === 1 ? lig(p) === lig(haut) : true)) bouts.push(p);
+        if (bouts.length) return auHasardParmi(bouts);
+      }
+    }
+
+    /* Une seule touche : les quatre voisins. */
+    var cible = vives[(Math.random() * vives.length) | 0];
+    var voisins = [];
+    if (col(cible) > 0) voisins.push(cible - 1);
+    if (col(cible) < N - 1) voisins.push(cible + 1);
+    if (lig(cible) > 0) voisins.push(cible - N);
+    if (lig(cible) < N - 1) voisins.push(cible + N);
+    voisins = voisins.filter(function (v) { return tirs[tireur][v] === RIEN; });
+    return auHasardParmi(voisins);
+  }
+
+  function tirIA() {
+    var tireur = 2;
+    if (niveau === 'facile') return auHasardParmi(libres(tireur));
+
+    var acheve = tirDAcheveMent(tireur);
+    if (acheve >= 0) return acheve;
+
+    var candidates = libres(tireur);
+    if (niveau === 'moyen') return auHasardParmi(candidates);
+
+    /* Amiral : on écarte les cases où plus aucun navire ne tient, puis on
+       cherche en damier au pas du plus petit navire restant. */
+    var utiles = candidates.filter(function (i) { return peutPorter(tireur, i); });
+    if (!utiles.length) utiles = candidates;
+    var pas = tailleRestanteMin(tireur);
+    var damier = utiles.filter(function (i) { return (lig(i) + col(i)) % pas === 0; });
+    return auHasardParmi(damier.length ? damier : utiles);
+  }
+
+  /* ---------------- Rendu ---------------- */
+
+  function moi() {
+    if (mode === 'ligne') return salon ? salon.place : 1;
+    if (mode === 'duo') return joueurLocal;
+    return 1;
+  }
+
+  function nom(p) {
+    if (mode === 'ligne') return nomsLigne[p] || ('Joueur ' + p);
+    if (mode === 'ia') return p === 1 ? 'Vous' : 'La machine';
+    return 'Joueur ' + p;
+  }
+
+  var LETTRES = 'ABCDEFGHIJ';
+
+  function cadreVide(svg) {
+    svg.textContent = '';
+    var marge = 40, cote = N * CASE;
+    svg.setAttribute('viewBox', -marge + ' ' + -marge + ' ' + (cote + marge + 6) + ' ' + (cote + marge + 6));
+
+    var mer = document.createElementNS(SVGNS, 'rect');
+    mer.setAttribute('x', 0); mer.setAttribute('y', 0);
+    mer.setAttribute('width', cote); mer.setAttribute('height', cote);
+    mer.setAttribute('rx', 6);
+    mer.setAttribute('fill', 'url(#mer)');
+    svg.appendChild(defsMer());
+    svg.appendChild(mer);
+
+    var q = document.createElementNS(SVGNS, 'g');
+    for (var k = 1; k < N; k++) {
+      q.appendChild(ligneSvg(k * CASE, 0, k * CASE, cote));
+      q.appendChild(ligneSvg(0, k * CASE, cote, k * CASE));
+    }
+    svg.appendChild(q);
+
+    /* Les repères : lettres en haut, chiffres à gauche. */
+    var reperes = document.createElementNS(SVGNS, 'g');
+    for (var i = 0; i < N; i++) {
+      reperes.appendChild(texteSvg(LETTRES.charAt(i), i * CASE + CASE / 2, -12));
+      reperes.appendChild(texteSvg(String(i + 1), -18, i * CASE + CASE / 2 + 12));
+    }
+    svg.appendChild(reperes);
+    return svg;
+  }
+
+  function defsMer() {
+    var d = document.createElementNS(SVGNS, 'defs');
+    var g = document.createElementNS(SVGNS, 'linearGradient');
+    g.setAttribute('id', 'mer');
+    g.setAttribute('x1', '0'); g.setAttribute('y1', '0');
+    g.setAttribute('x2', '.3'); g.setAttribute('y2', '1');
+    [['0%', 'var(--mer-haut)'], ['55%', 'var(--mer)'], ['100%', 'var(--mer-bas)']].forEach(function (s) {
+      var a = document.createElementNS(SVGNS, 'stop');
+      a.setAttribute('offset', s[0]); a.setAttribute('stop-color', s[1]);
+      g.appendChild(a);
+    });
+    d.appendChild(g);
+    return d;
+  }
+
+  function ligneSvg(x1, y1, x2, y2) {
+    var l = document.createElementNS(SVGNS, 'line');
+    l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+    l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+    l.setAttribute('stroke', 'var(--quadrillage)');
+    l.setAttribute('stroke-width', 2);
+    return l;
+  }
+
+  function texteSvg(t, x, y) {
+    var e = document.createElementNS(SVGNS, 'text');
+    e.setAttribute('x', x); e.setAttribute('y', y);
+    e.setAttribute('text-anchor', 'middle');
+    e.setAttribute('font-size', 30);
+    e.setAttribute('font-weight', 600);
+    e.setAttribute('fill', 'var(--encre-pale)');
+    e.textContent = t;
+    return e;
+  }
+
+  function coqueSvg(cases, classe) {
+    /* Un navire est un rectangle arrondi couvrant ses cases. */
+    var l0 = lig(cases[0]), c0 = col(cases[0]);
+    var l1 = lig(cases[cases.length - 1]), c1 = col(cases[cases.length - 1]);
+    var r = document.createElementNS(SVGNS, 'rect');
+    r.setAttribute('x', c0 * CASE + 9); r.setAttribute('y', l0 * CASE + 9);
+    r.setAttribute('width', (c1 - c0 + 1) * CASE - 18);
+    r.setAttribute('height', (l1 - l0 + 1) * CASE - 18);
+    r.setAttribute('rx', 22);
+    r.setAttribute('class', classe);
+    return r;
+  }
+
+  function marqueRate(i, anim) {
+    var g = document.createElementNS(SVGNS, 'g');
+    if (anim) g.setAttribute('class', 'anim-tir');
+    var cx = col(i) * CASE + CASE / 2, cy = lig(i) * CASE + CASE / 2;
+    var c = document.createElementNS(SVGNS, 'circle');
+    c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', 14);
+    c.setAttribute('class', 'marque-rate');
+    g.appendChild(c);
+    return g;
+  }
+
+  function marqueTouche(i, anim) {
+    var g = document.createElementNS(SVGNS, 'g');
+    if (anim) g.setAttribute('class', 'anim-tir');
+    var cx = col(i) * CASE + CASE / 2, cy = lig(i) * CASE + CASE / 2;
+    var h = document.createElementNS(SVGNS, 'circle');
+    h.setAttribute('cx', cx); h.setAttribute('cy', cy); h.setAttribute('r', 34);
+    h.setAttribute('class', 'halo');
+    g.appendChild(h);
+    [[-20, -20, 20, 20], [-20, 20, 20, -20]].forEach(function (d) {
+      var p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('d', 'M' + (cx + d[0]) + ',' + (cy + d[1]) + 'L' + (cx + d[2]) + ',' + (cy + d[3]));
+      p.setAttribute('class', 'marque-touche');
+      g.appendChild(p);
+    });
+    return g;
+  }
+
+  /* Dessine la mer d'un joueur telle que « pour » a le droit de la voir. */
+  function peindreGrille(svg, proprietaire, pour, interactive, dernier) {
+    cadreVide(svg);
+    var jeMeVois = proprietaire === pour;
+    var tirsRecus = tirs[3 - proprietaire];      /* ce que l'adversaire a tiré ici */
+
+    /* Les coques : la mienne en entier, celle d'en face seulement si coulée. */
+    var coques = document.createElementNS(SVGNS, 'g');
+    if (jeMeVois) {
+      flottes[proprietaire].forEach(function (n) {
+        coques.appendChild(coqueSvg(n.cases, 'nav' + (n.touches >= n.taille ? ' coule' : '')));
+      });
+    } else {
+      coulesVus[pour].forEach(function (n) {
+        coques.appendChild(coqueSvg(n.cases, 'nav coule'));
+      });
+    }
+    svg.appendChild(coques);
+
+    /* Aperçu du navire retenu, pendant le placement. */
+    if (jeMeVois && phase === 'placement' && navireRetenu) {
+      var m = modeleDe(navireRetenu);
+      var cases = m ? casesPour(curseurMoi, m.taille, orientation) : null;
+      if (cases) {
+        var faux = chevauche(proprietaire, cases, navireRetenu);
+        svg.appendChild(coqueSvg(cases, 'nav ' + (faux ? 'pose-faux' : 'apercu')));
+      }
+    }
+
+    /* Les tirs reçus sur cette mer. */
+    var marques = document.createElementNS(SVGNS, 'g');
+    if (tirsRecus) {
+      for (var i = 0; i < N * N; i++) {
+        if (tirsRecus[i] === RATE) marques.appendChild(marqueRate(i, dernier === i));
+        else if (tirsRecus[i] === TOUCHE) marques.appendChild(marqueTouche(i, dernier === i));
+      }
+    }
+    svg.appendChild(marques);
+
+    /* Au doigt : la case visée sur la mer adverse, tant que le tir n'est pas confirmé. */
+    if (!jeMeVois && interactive && visee >= 0) {
+      var cible = document.createElementNS(SVGNS, 'rect');
+      cible.setAttribute('x', col(visee) * CASE + 7); cible.setAttribute('y', lig(visee) * CASE + 7);
+      cible.setAttribute('width', CASE - 14); cible.setAttribute('height', CASE - 14);
+      cible.setAttribute('rx', 16);
+      cible.setAttribute('class', 'visee');
+      cible.setAttribute('data-visee', visee);
+      svg.appendChild(cible);
+    }
+
+    /* Les cases sensibles. */
+    var sensibles = document.createElementNS(SVGNS, 'g');
+    for (var k = 0; k < N * N; k++) {
+      var r = document.createElementNS(SVGNS, 'rect');
+      var morte = !interactive || (tirsRecus && tirsRecus[k] !== RIEN);
+      r.setAttribute('class', 'case-tir' + (morte ? ' morte' : ''));
+      r.setAttribute('x', col(k) * CASE); r.setAttribute('y', lig(k) * CASE);
+      r.setAttribute('width', CASE); r.setAttribute('height', CASE);
+      r.setAttribute('data-case', k);
+      if (interactive) {
+        r.setAttribute('role', 'button');
+        var focus = jeMeVois ? curseurMoi : viseur;
+        r.setAttribute('tabindex', k === focus ? '0' : '-1');
+      }
+      r.setAttribute('aria-label', etiquetteCase(k, proprietaire, pour));
+      sensibles.appendChild(r);
+    }
+    svg.appendChild(sensibles);
+  }
+
+  function etiquetteCase(k, proprietaire, pour) {
+    var place = LETTRES.charAt(col(k)) + (lig(k) + 1);
+    var tirsRecus = tirs[3 - proprietaire];
+    var etat = tirsRecus ? tirsRecus[k] : RIEN;
+    var quoi = etat === TOUCHE ? 'touché' : etat === RATE ? 'à l’eau' : 'intacte';
+    if (proprietaire === pour) {
+      var dessus = null;
+      flottes[proprietaire].forEach(function (n) { if (n.cases.indexOf(k) !== -1) dessus = n; });
+      return place + ', ' + (dessus ? dessus.nom : 'mer libre') + ', ' + quoi;
+    }
+    return place + ', ' + quoi;
+  }
+
+  /* ---------------- Interface ---------------- */
+
+  function ouvrirPanneau(titre, texte, corps, b1, f1, b2, f2) {
+    $('panTitre').textContent = titre;
+    $('panTexte').textContent = texte || '';
+    $('panTexte').hidden = !texte;
+    var c = $('panCorps');
+    c.textContent = '';
+    if (corps) c.appendChild(corps);
+    var un = $('panBtn'), deux = $('panBtn2');
+    un.hidden = !b1;
+    if (b1) { un.textContent = b1; un.onclick = f1; }
+    deux.hidden = !b2;
+    if (b2) { deux.textContent = b2; deux.onclick = f2; }
+    $('panneau').hidden = false;
+    $('plateaux').hidden = true;
+    $('chantier').hidden = true;
+  }
+
+  function fermerPanneau() {
+    $('panneau').hidden = true;
+    $('plateaux').hidden = false;
+  }
+
+  function cacherVerdict() {
+    $('verdict').setAttribute('data-montre', 'false');
+    $('verdictTitre').textContent = '';
+    $('verdictTexte').textContent = '';
+  }
+
+  function montrerVerdict(ton, titre, texte) {
+    var v = $('verdict');
+    v.setAttribute('data-montre', 'true');
+    v.setAttribute('data-ton', ton);
+    $('verdictTitre').textContent = titre;
+    $('verdictTexte').textContent = texte;
+  }
+
+  function peindreFlotteListe() {
+    var l = $('listeFlotte');
+    l.textContent = '';
+    var p = moi();
+    modele.forEach(function (m) {
+      var pose = navirePose(p, m.cle);
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'navire';
+      b.setAttribute('data-cle', m.cle);
+      b.setAttribute('data-pose', pose ? 'true' : 'false');
+      b.setAttribute('aria-pressed', navireRetenu === m.cle ? 'true' : 'false');
+      var sil = '';
+      for (var k = 0; k < m.taille; k++) sil += '<i></i>';
+      b.innerHTML = '<span class="silhouette" aria-hidden="true">' + sil + '</span>' +
+                    '<span class="nom"></span><span class="taille"></span>';
+      b.querySelector('.nom').textContent = m.nom;
+      b.querySelector('.taille').textContent = m.taille + ' cases';
+      b.setAttribute('aria-label', m.nom + ', ' + m.taille + ' cases, ' + (pose ? 'placé' : 'à placer'));
+      b.addEventListener('click', function () {
+        navireRetenu = (navireRetenu === m.cle) ? null : m.cle;
+        majInterface();
+        annoncer(navireRetenu ? m.nom + ' retenu, touchez une case.' : 'Aucun navire retenu.');
+      });
+      l.appendChild(b);
+    });
+  }
+
+  function majInterface() {
+    var p = moi(), adv = 3 - p;
+    var enPlacement = phase === 'placement';
+    var enBataille = phase === 'bataille';
+
+    $('libelleMise').textContent = MERS[cleMer].libelle;
+    $('champNiveau').hidden = mode !== 'ia';
+    /* En ligne, la mise est celle du salon : la changer relancerait une manche
+       locale pendant que le serveur arbitre l'autre. */
+    $('selMer').disabled = mode === 'ligne' && !!salon;
+    $('selNiveau').disabled = mode === 'ligne';
+    $('noteServeur').hidden = !(mode === 'ligne' && serveurAncien);
+
+    $('chantier').hidden = !enPlacement || $('panneau').hidden === false;
+    $('cadreCible').hidden = !enBataille && phase !== 'fin';
+    $('plateaux').setAttribute('data-deux', (!$('cadreCible').hidden) ? 'true' : 'false');
+    $('traitCourant').hidden = enPlacement;
+    $('tableauScore').hidden = mode === 'ia' ? false : mode === 'ligne' && !salon;
+    $('commandesPartie').hidden = enPlacement;
+
+    $('scoreNom1').textContent = nom(1);
+    $('scoreNom2').textContent = nom(2);
+    $('score1').textContent = score[1];
+    $('score2').textContent = score[2];
+
+    $('libPivot').textContent = orientation === 'h' ? 'Horizontal' : 'Vertical';
+    $('btnPret').disabled = !flotteComplete(p);
+    $('btnManche').disabled = phase !== 'fin' && !(mode === 'ligne' && fini);
+
+    if (enPlacement) {
+      $('chantierTitre').textContent = mode === 'duo'
+        ? nom(p) + ', placez votre flotte' : 'Placez votre flotte';
+      var reste = modele.length - flottes[p].length;
+      $('chantierTexte').textContent = reste
+        ? (reste === 1 ? 'Un navire reste à placer.' : reste + ' navires restent à placer.')
+        : 'Flotte complète. Vous pouvez appareiller.';
+      peindreFlotteListe();
+    }
+
+    var quiJoue = fini ? fini : trait;
+    $('traitCourant').setAttribute('data-qui', String(quiJoue));
+    $('traitNom').textContent = fini
+      ? nom(fini) + ' remporte la manche'
+      : nom(trait);
+    $('traitIndice').textContent = fini ? '' :
+      (trait === p ? 'À vous de tirer' : (mode === 'ia' ? 'vise…' : 'tire en ce moment'));
+
+    $('titreMoi').textContent = nom(p);
+    $('titreCible').textContent = nom(adv);
+    $('cadreCible').setAttribute('data-actif', (!fini && trait === p) ? 'true' : 'false');
+
+    /* La visée ne tient que tant que le tir reste possible sur cette case. */
+    if (visee >= 0 && !(peutTirer() && !enPassage && tirs[p] && tirs[p][visee] === RIEN)) visee = -1;
+    $('btnTirer').hidden = visee < 0;
+    if (visee >= 0) $('btnTirer').textContent = 'Tirer en ' + nomCase(visee);
+
+    if (enPassage) {
+      /* Pendant le passage de l'appareil, joueurLocal désigne déjà le joueur
+         suivant : dessiner ici mettrait sa flotte (coques et libellés de cases)
+         dans le DOM sous les yeux de celui qui rend l'appareil. Les mers ne
+         sont peintes qu'au clic sur « Je suis prêt ». */
+      $('grilleMoi').textContent = '';
+      $('grilleCible').textContent = '';
+    } else {
+      peindreGrille($('grilleMoi'), p, p, enPlacement, -1);
+      if (!$('cadreCible').hidden) {
+        peindreGrille($('grilleCible'), adv, p, enBataille && trait === p && !occupe, -1);
+      }
+    }
+    sauver();
+  }
+
+  /* ---------------- Déroulement ---------------- */
+
+  var ouvreurSuivant = 1;
+
+  function nouvelleManche() {
+    generation++;
+    N = MERS[cleMer].n;
+    modele = MERS[cleMer].flotte;
+    flottes = { 1: [], 2: [] };
+    tirs = { 1: new Int8Array(N * N), 2: new Int8Array(N * N) };
+    coulesVus = { 1: [], 2: [] };
+    pret = { 1: false, 2: false };
+    fini = 0;
+    occupe = false;
+    navireRetenu = modele.length ? modele[0].cle : null;
+    curseurMoi = 0; viseur = 0; visee = -1;
+    trait = ouvreurSuivant;
+    joueurLocal = 1;
+    enPassage = false;
+    phase = 'placement';
+    cacherVerdict();
+    fermerPanneau();
+
+    if (mode === 'ia') flotteAuHasard(2);
+    if (mode === 'ligne') { entrerEnLigne(); return; }
+    majInterface();
+    annoncer('Nouvelle manche. Placez votre flotte.');
+  }
+
+  function validerPlacement() {
+    var p = moi();
+    if (!flotteComplete(p)) { annoncer('Il reste des navires à placer.'); return; }
+
+    if (mode === 'ligne') {
+      envoyer({ type: 'coup', coup: { flotte: flottes[p].map(function (n) {
+        return { cle: n.cle, depart: n.cases[0], sens: n.sens };
+      }) } });
+      pret[p] = true;
+      ouvrirPanneau('Flotte en place', 'En attente de l’adversaire.', null, null, null);
+      return;
+    }
+
+    pret[p] = true;
+    navireRetenu = null;
+
+    if (mode === 'duo' && !pret[2]) {
+      joueurLocal = 2;
+      passerAppareil('Passez l’appareil au joueur 2',
+        'Le joueur 1 a caché sa flotte. Au joueur 2 de placer la sienne.',
+        function () { phase = 'placement'; fermerPanneau(); majInterface(); });
+      return;
+    }
+
+    phase = 'bataille';
+    if (mode === 'duo') {
+      joueurLocal = trait;
+      passerAppareil('Passez l’appareil à ' + nom(trait),
+        'Les deux flottes sont cachées. ' + nom(trait) + ' ouvre le feu.',
+        function () { fermerPanneau(); majInterface(); });
+      return;
+    }
+    fermerPanneau();
+    majInterface();
+    annoncer('Le feu est ouvert. ' + nom(trait) + ' commence.');
+    if (trait === 2) window.setTimeout(coupMachine, 600);
+  }
+
+  /* Écran de transition : la mer est cachée le temps de changer de main. */
+  function passerAppareil(titre, texte, apres) {
+    phase = phase === 'placement' ? 'placement' : 'transition';
+    enPassage = true;
+    ouvrirPanneau(titre, texte, null, 'Je suis prêt', function () {
+      enPassage = false;
+      if (phase === 'transition') phase = 'bataille';
+      apres();
+    });
+    majInterface();
+    annoncer(titre);
+  }
+
+  function nomCase(i) { return LETTRES.charAt(col(i)) + (lig(i) + 1); }
+
+  function peutTirer() {
+    return phase === 'bataille' && !fini && !occupe && trait === moi() && (mode !== 'ligne' || !!salon);
+  }
+
+  function effacerVisee() {
+    visee = -1;
+    $('btnTirer').hidden = true;
+    var marque = $('grilleCible').querySelector('.visee');
+    if (marque && marque.parentNode) marque.parentNode.removeChild(marque);
+  }
+
+  /* Au doigt, sur des cases de 29 à 36 px, un tir parti ne se rattrape pas :
+     le premier toucher vise (case marquée, annonce), le second sur la même
+     case — ou le bouton « Tirer » — confirme. Toucher une autre case déplace
+     la visée. Souris et clavier tirent toujours d'un seul geste. */
+  function viserOuTirer(i) {
+    if (!peutTirer()) return;
+    if (tirs[moi()][i] !== RIEN) { annoncer('Cette case a déjà été tirée.'); return; }
+    if (visee === i) { tirerIci(i); return; }
+    visee = i; viseur = i;
+    majInterface();
+    vibrer(6);
+    annoncer('Visée en ' + nomCase(i) + '. Touchez de nouveau la case, ou le bouton Tirer, pour confirmer.');
+  }
+
+  function tirerIci(i) {
+    if (fini || occupe) return;
+    if (phase !== 'bataille') return;
+    var p = moi();
+    if (trait !== p) return;
+    effacerVisee();
+
+    if (mode === 'ligne') {
+      if (!salon) return;
+      /* Le numéro du coup : un tir renvoyé après une reprise, ou parti deux
+         fois du même tour, est refusé (PERIME) au lieu d'être joué deux fois. */
+      envoyer({ type: 'coup', coup: i, numero: coupsConnus });
+      return;
+    }
+
+    var r = tirer(p, i);
+    if (r.resultat === 'deja') { annoncer('Cette case a déjà été tirée.'); return; }
+
+    occupe = true;
+    peindreGrille($('grilleCible'), 3 - p, p, false, i);
+    vibrer(r.resultat === 'rate' ? 8 : 24);
+    annoncer(r.resultat === 'rate' ? 'À l’eau.'
+      : r.resultat === 'coule' ? 'Coulé ! ' + r.navire.nom + '.' : 'Touché !');
+
+    var ma = generation;
+    window.setTimeout(function () {
+      if (ma !== generation) return;
+      occupe = false;
+      if (toutCoule(3 - p)) { terminer(p); return; }
+      trait = 3 - p;
+      if (mode === 'duo') {
+        joueurLocal = trait;
+        passerAppareil('Passez l’appareil à ' + nom(trait), 'Les mers sont cachées.',
+          function () { fermerPanneau(); majInterface(); });
+        return;
+      }
+      majInterface();
+      if (mode === 'ia' && trait === 2) window.setTimeout(coupMachine, 520);
+    }, reduit ? 20 : 420);
+  }
+
+  function coupMachine() {
+    if (fini || phase !== 'bataille' || trait !== 2 || mode !== 'ia') return;
+    var ma = generation;
+    var i = tirIA();
+    if (ma !== generation) return;
+    if (i < 0) { terminer(1); return; }
+
+    var r = tirer(2, i);
+    occupe = true;
+    peindreGrille($('grilleMoi'), 1, 1, false, i);
+    annoncer('La machine tire en ' + LETTRES.charAt(col(i)) + (lig(i) + 1) + ' : ' +
+      (r.resultat === 'rate' ? 'à l’eau.' : r.resultat === 'coule' ? 'coulé, ' + r.navire.nom + '.' : 'touché.'));
+    vibrer(r.resultat === 'rate' ? 8 : [20, 40]);
+
+    window.setTimeout(function () {
+      if (ma !== generation) return;
+      occupe = false;
+      if (toutCoule(1)) { terminer(2); return; }
+      trait = 1;
+      majInterface();
+    }, reduit ? 20 : 520);
+  }
+
+  function terminer(gagnant) {
+    fini = gagnant;
+    phase = 'fin';
+    score[gagnant]++;
+    ouvreurSuivant = 3 - gagnant;
+    occupe = false;
+    var p = moi();
+    var gagne = gagnant === p || (mode === 'duo');
+    montrerVerdict(gagnant === p ? 'gagne' : 'perdu',
+      mode === 'duo' ? nom(gagnant) + ' gagne la manche'
+        : (gagnant === 1 ? 'Flotte adverse coulée' : 'Votre flotte est coulée'),
+      'Toute la flotte de ' + nom(3 - gagnant).toLowerCase() + ' est au fond. ' +
+      'La manche suivante sera ouverte par ' + nom(3 - gagnant).toLowerCase() + '.');
+    annoncer(nom(gagnant) + ' remporte la manche.');
+    vibrer([30, 50, 90]);
+    majInterface();
+  }
+
+  /* ---------------- Partie à distance ---------------- */
+
+  var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
+  var cleBrouillon = '';           /* salon, manche et place du placement en cours */
+  var coupsConnus = 0;             /* coups joués dans la manche, selon le dernier état reçu */
+
+  /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
+     après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
+  function envoyer(objet) {
+    if ((objet.type === 'coup' || objet.type === 'nouvelle') && typeof mancheLigne === 'number') objet.manche = mancheLigne;
+    if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify(objet));
+      if (objet.type === 'coup' && !gardeCoup) gardeCoup = window.setTimeout(socketMorte, DELAI_COUP);
+    }
+  }
+
+  function adresseWs() {
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+  }
+
+  function memoriserSalon() {
+    /* Remplacé par un autre onglet : la place mémorisée est la sienne. */
+    if (remplacee) return;
+    try {
+      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
+      else window.localStorage.removeItem(CLE_SALON);
+    } catch (e) {}
+  }
+
+  function salonMemorise() {
+    try {
+      var brut = window.localStorage.getItem(CLE_SALON);
+      return brut ? JSON.parse(brut) : null;
+    } catch (e) { return null; }
+  }
+
+  function annulerGarde() {
+    if (gardeOuverture) { window.clearTimeout(gardeOuverture); gardeOuverture = null; }
+  }
+
+  /* Fermeture choisie. La socket est détachée AVANT d'être fermée : aucun de
+     ses rappels ne peut plus agir et son intention ne partira jamais. L'ancien
+     drapeau global « fermetureVoulue » survivait à la socket qu'il visait et
+     faisait taire la coupure, bien réelle, de la connexion suivante. */
+  function fermerConnexion() {
+    var s = ws;
+    ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+    annulerGarde();
+    annulerVeille();
+    /* Les noms sont ceux du salon qu'on quitte : ils ne doivent pas resservir. */
+    nomsLigne = { 1: 'Joueur 1', 2: 'Joueur 2' };
+    presents = { 1: false, 2: false };
+    if (s) {
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+  }
+
+  function ouvrirConnexion() {
+    if (ws) return;
+    var socket;
+    try { socket = new WebSocket(adresseWs()); }
+    catch (e) { intention = null; panneauInjoignable(); return; }
+    ws = socket;
+    var ouvert = false;
+
+    /* Une socket qui ne s'ouvre jamais laisserait le joueur devant un panneau
+       figé, sans un mot : passé ce délai, on y renonce et on le dit. */
+    annulerGarde();
+    gardeOuverture = window.setTimeout(function () {
+      gardeOuverture = null;
+      if (ws !== socket || ouvert) return;
+      fermerConnexion();
+      if (mode === 'ligne') echecOuverture();
+    }, DELAI_OUVERTURE);
+
+    socket.onopen = function () {
+      if (ws !== socket) return;
+      ouvert = true; dejaJoint = true;
+      annulerGarde();
+      var demande = intention; intention = null;
+      if (demande) { demandeEnCours = true; socket.send(JSON.stringify(demande)); }
+    };
+    socket.onmessage = function (ev) {
+      if (ws !== socket || mode !== 'ligne') return;
+      annulerVeille();              /* tout message du serveur prouve que la socket vit */
+      var m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      recevoir(m);
+    };
+    socket.onclose = function (ev) {
+      if (ws !== socket) return;
+      var etait = dansSalon, attendait = demandeEnCours || !!intention;
+      ws = null; intention = null; demandeEnCours = false; dansSalon = false;
+      annulerGarde();
+      annulerVeille();
+      if (mode !== 'ligne') return;
+      if (!ouvert) { echecOuverture(); return; }
+      arreterRelance();
+      invitation = null;
+      var code = ev && ev.code;
+      /* 1008 : le serveur a coupé après trop de codes refusés. On le dit, et on
+         ne rouvre rien de soi-même : la prochaine connexion sera un geste du joueur. */
+      if (code === 1008) {
+        salon = null;
+        accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
+        return;
+      }
+      /* 4001 : la même place a été reprise par une autre connexion. */
+      if (code === 4001) {
+        remplacee = true;
+        ouvrirPanneau('Partie ouverte dans un autre onglet',
+          'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
+          'Reprenez-la ici pour y jouer depuis cet onglet : l’autre la perdra.',
+          null, 'Reprendre ici', function () { remplacee = false; reprendre(); },
+          'Revenir à la machine', function () { revenirAuLocal(false); });
+        annoncer('Partie ouverte dans un autre onglet.');
+        return;
+      }
+      if (etait || (attendait && salon)) {
+        ouvrirPanneau('Connexion perdue',
+          code === 1012
+            ? 'Le serveur redémarre. Patientez quelques secondes, puis reprenez : si la partie n’a pas survécu au redémarrage, vous reviendrez à l’accueil du jeu à distance.'
+            : 'Le serveur ne répond plus. Votre place est gardée : vous pouvez reprendre la partie où elle en était.',
+          null, 'Reprendre', reprendre);
+        return;
+      }
+      /* Sur l'accueil, sans salon : rien n'est perdu. Une demande restée sans
+         réponse est signalée ; sinon la prochaine demande rouvrira une connexion. */
+      if (attendait) accueilLigne('La connexion a été coupée avant la réponse du serveur. Réessayez.');
+    };
+  }
+
+  /* Demande d'entrée dans un salon : envoyée tout de suite si la connexion est
+     ouverte, sinon gardée comme intention unique de la connexion à venir. Des
+     clics répétés ne créent donc ni file ni salons en série. */
+  function demander(objet) {
+    if (mode !== 'ligne') return;
+    objet.protocole = PROTOCOLE;
+    if (ws && ws.readyState === 1) {
+      if (dansSalon || demandeEnCours) return;
+      demandeEnCours = true;
+      ws.send(JSON.stringify(objet));
+      return;
+    }
+    if (ws && ws.readyState > 1) fermerConnexion();
+    intention = objet;
+    if (!ws) ouvrirConnexion();
+    if ($('panneau').hidden === false) {
+      $('panTexte').textContent = 'Connexion au serveur…';
+      $('panTexte').hidden = false;
+    }
+  }
+
+  /* ---- Veille de la connexion ---- */
+
+  function annulerVeille() {
+    if (gardePong) { window.clearTimeout(gardePong); gardePong = null; }
+    if (gardeCoup) { window.clearTimeout(gardeCoup); gardeCoup = null; }
+  }
+
+  /* Le serveur ne répond « pong » qu'à un joueur assis dans un salon : on ne
+     l'interroge donc que là, et jamais deux fois à la fois. */
+  function envoyerPing() {
+    if (mode !== 'ligne' || !ws || ws.readyState !== 1 || !dansSalon || gardePong) return;
+    try { ws.send('{"type":"ping"}'); } catch (e) { return; }
+    gardePong = window.setTimeout(socketMorte, DELAI_PONG);
+  }
+
+  /* Ni pong ni état en retour : la socket est abandonnée (ses rappels avec
+     elle) et la reprise automatique prend la suite. */
+  function socketMorte() {
+    annulerVeille();
+    if (mode !== 'ligne') return;
+    fermerConnexion();
+    relancer();
+  }
+
+  window.setInterval(function () {
+    if (!document.hidden) envoyerPing();
+  }, PING_MS);
+
+  /* ---- Reconnexion automatique ---- */
+
+  function arreterRelance() {
+    if (!relance) return;
+    if (relance.minuterie) window.clearTimeout(relance.minuterie);
+    relance = null;
+  }
+
+  /* Une connexion n'a pas pu s'ouvrir : essai suivant de la série en cours,
+     ou le panneau si personne ne relance. */
+  function echecOuverture() {
+    invitation = null;
+    if (relance) essaiSuivant();
+    else panneauInjoignable();
+  }
+
+  function essaiSuivant() {
+    if (!relance) return;
+    if (mode !== 'ligne') { arreterRelance(); return; }
+    if (relance.essai >= DELAIS_RELANCE.length) { arreterRelance(); panneauInjoignable(); return; }
+    /* Chaque délai × un facteur tiré entre 0,75 et 1,25 : après une coupure du
+       serveur, les joueurs ne reviennent pas tous à la même milliseconde. */
+    var delai = Math.round(DELAIS_RELANCE[relance.essai++] * (0.75 + Math.random() * 0.5));
+    ouvrirPanneau('Reconnexion en cours',
+      'Essai ' + relance.essai + ' sur ' + DELAIS_RELANCE.length + '. Votre place dans le salon est gardée.',
+      null, 'Revenir à la machine', function () { revenirAuLocal(false); });
+    relance.minuterie = window.setTimeout(function () {
+      if (!relance) return;
+      relance.minuterie = null;
+      if (mode !== 'ligne') { arreterRelance(); return; }
+      reprendre();
+    }, delai);
+  }
+
+  /* Le téléphone a rallumé l'écran ou retrouvé le réseau : si l'on jouait en
+     ligne, qu'une place est mémorisée et que la connexion est fermée, on la
+     reprend sans attendre un geste du joueur. */
+  function relancer() {
+    if (mode !== 'ligne' || relance || pageDepassee || remplacee) return;
+    if (ws && ws.readyState <= 1) return;          /* ouverte, ou en train de s'ouvrir */
+    var garde = salon || salonMemorise();
+    if (!garde || !garde.code || !garde.jeton) return;
+    if (ws) fermerConnexion();
+    relance = { essai: 0, minuterie: null };
+    annoncer('Connexion perdue. Reconnexion en cours.');
+    essaiSuivant();
+  }
+
+  function panneauInjoignable() {
+    var retour = function () { revenirAuLocal(false); };
+    /* Une place mémorisée prouve que cette page a déjà parlé au serveur de
+       jeu : c'est lui qui ne répond pas, pas la page qui est hors de portée. */
+    if (dejaJoint || salonMemorise()) {
+      ouvrirPanneau('Le serveur de jeu ne répond pas',
+        'La connexion n’a pas pu être rétablie. Vous pouvez réessayer, ou revenir au jeu sur cet écran.' +
+        (salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
+        null, 'Réessayer', reprendre, 'Revenir à la machine', retour);
+      return;
+    }
+    ouvrirPanneau('Le jeu à distance n’est pas disponible ici',
+      'Cette page doit être servie par le serveur de jeu pour qu’une partie à distance soit possible. ' +
+      'Depuis un lien partagé, la page est enfermée dans un bac à sable qui bloque toute connexion sortante. ' +
+      'Le jeu à deux sur le même écran et contre la machine fonctionnent normalement.',
+      null, 'Revenir à la machine', retour);
+  }
+
+  /* Sortie du jeu à distance par un panneau : la connexion est fermée (son
+     intention avec elle) et l'on revient à la machine.
+       oublier : la place mémorisée dans le salon est abandonnée. */
+  function revenirAuLocal(oublier) {
+    repriseAuDepart = false;
+    arreterRelance();
+    if (oublier) libererPlace();
+    fermerConnexion();
+    salon = null;
+    if (oublier) memoriserSalon();
+    oublierScoreDuSalon();
+    mode = 'ia'; $('selMode').value = 'ia';
+    fermerPanneau();
+    nouvelleManche();
+  }
+
+  /* Le score d'un salon n'est pas celui du jeu local : sans cela il suivait le
+     joueur contre la machine et finissait dans sa sauvegarde. */
+  function oublierScoreDuSalon() {
+    if (!scoreDuSalon) return;
+    scoreDuSalon = false;
+    score = { 1: 0, 2: 0 };
+  }
+
+  /* La reprise automatique du chargement a été refusée : le salon n'existe
+     plus. On revient au jeu local enregistré, et on le dit à l'écran (la zone
+     d'annonce ne se voit pas). */
+  function retourAuLocalAnnonce(message) {
+    repriseAuDepart = false;
+    arreterRelance();
+    fermerConnexion();
+    salon = null;
+    mode = modeLocal; $('selMode').value = mode;
+    nouvelleManche();
+    ouvrirPanneau('La partie à distance n’a pas pu être reprise',
+      (message || 'Ce salon n’existe plus.') + ' Vous revenez au jeu ' +
+      (mode === 'duo' ? 'à deux sur le même écran.' : 'contre la machine.'),
+      null, 'Continuer', function () { fermerPanneau(); majInterface(); });
+    annoncer('La partie à distance n’a pas pu être reprise.');
+  }
+
+  function entrerEnLigne() {
+    pageDepassee = false;
+    remplacee = false;
+    generation++;
+    occupe = false;
+    salon = null;
+    var garde = salonMemorise();
+    if (invitation && !invitation.demandee && invitation.ancienne && !invitation.confirmee) {
+      confirmerInvitation();
+    } else if (invitation && !invitation.demandee) {
+      suivreInvitation();
+    } else if (garde && garde.code && garde.jeton) {
+      ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+        'Revenir à la machine', function () { revenirAuLocal(false); });
+      reprendre();
+    } else {
+      accueilLigne();
+      ouvrirConnexion();
+    }
+    /* Le tableau de bord montrait encore la partie d'avant (trait, score et
+       noms du salon quitté ou du jeu local) à côté du panneau d'accueil. */
+    majInterface();
+  }
+
+  /* Le lien d'invitation mène ailleurs que la partie en cours : le suivre la
+     fait quitter. On le demande avant (le lien l'emportait sans un mot). */
+  function confirmerInvitation() {
+    var code = invitation.code, ancien = invitation.ancienne.code;
+    ouvrirPanneau('Une partie est en cours',
+      'Vous jouez dans le salon ' + ancien + '. Suivre l’invitation au salon ' + code +
+      ' vous fera quitter cette partie : votre place y sera rendue.', null,
+      'Rejoindre ' + code, function () { invitation.confirmee = true; suivreInvitation(); },
+      'Reprendre ma partie', function () {
+        invitation = null;
+        repriseAuDepart = true;
+        ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+          'Revenir à la machine', function () { revenirAuLocal(false); });
+        reprendre();
+      });
+    annoncer('Une partie est en cours dans le salon ' + ancien + '. Rejoindre le salon ' + code + ' ?');
+  }
+
+  function suivreInvitation() {
+    invitation.demandee = true;
+    ouvrirPanneau('Invitation au salon ' + invitation.code, 'Connexion au serveur…', null,
+      'Revenir à la machine', function () { revenirAuLocal(false); });
+    demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
+  }
+
+  /* Le texte d'un refus. Plafond de codes : le serveur dit combien attendre ;
+     la page ne réessaie pas d'elle-même, le joueur réessaie à la main. */
+  function texteRefus(m) {
+    if (m.code === 'TROP_DE_TENTATIVES' && typeof m.attente === 'number' && isFinite(m.attente)) {
+      return 'Trop d’essais, réessayez dans ' + Math.max(1, Math.ceil(m.attente / 1000)) + ' s.';
+    }
+    return m.message;
+  }
+
+  /* Ce que le refus d'un lien d'invitation veut dire, en clair. */
+  function refusInvitation(m, code) {
+    if (m.code === 'SALON_INCONNU' || m.code === 'SALON_EXPIRE' || m.code === 'REPRISE_IMPOSSIBLE') {
+      return 'Le salon ' + code + ' n’existe plus : la partie est terminée ou le lien a expiré.';
+    }
+    if (m.code === 'SALON_COMPLET') return 'Le salon ' + code + ' est complet : deux joueurs y sont déjà.';
+    if (m.code === 'JEU_INCOMPATIBLE') {
+      return 'Ce lien mène à un autre jeu, pas à la bataille navale. ' + (m.message || '');
+    }
+    return texteRefus(m);
+  }
+
+  function reprendre() {
+    var garde = salon || salonMemorise();
+    if (garde && garde.code && garde.jeton) {
+      salon = garde;
+      demander({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton });
+    } else {
+      salon = null;
+      accueilLigne();
+      if (!ws) ouvrirConnexion();
+    }
+  }
+
+  /* Rend la place au serveur. Connexion ouverte : « quitter » part tout de
+     suite. Connexion coupée (panneau « Connexion perdue », reprise en cours) :
+     rien ne pouvait partir, la place restait prise, l'adversaire attendait un
+     joueur qui ne reviendrait pas et le salon se disait complet. Une connexion
+     jetable reprend alors la place le temps de la rendre ; elle n'a aucun
+     rappel vers le jeu et se ferme seule. */
+  function libererPlace() {
+    if (remplacee) return;              /* la place est tenue par un autre onglet */
+    if (ws && ws.readyState === 1 && dansSalon) { envoyer({ type: 'quitter' }); return; }
+    rendrePlace(salon || salonMemorise());
+  }
+
+  function rendrePlace(garde) {
+    if (!garde || !garde.code || !garde.jeton) return;
+    var s, clos = false, delai = null;
+    try { s = new WebSocket(adresseWs()); } catch (e) { return; }
+    function clore() {
+      if (clos) return;
+      clos = true;
+      window.clearTimeout(delai);
+      s.onopen = s.onmessage = s.onerror = s.onclose = null;
+      try { s.close(); } catch (e) {}
+    }
+    delai = window.setTimeout(clore, DELAI_OUVERTURE);
+    s.onopen = function () {
+      s.send(JSON.stringify({ type: 'reprendre', jeu: JEU, code: garde.code, jeton: garde.jeton, protocole: PROTOCOLE }));
+      s.send(JSON.stringify({ type: 'quitter' }));
+    };
+    s.onmessage = function (ev) {
+      var m;
+      try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m.type === 'parti' || m.type === 'erreur') clore();
+    };
+    s.onerror = s.onclose = clore;
+  }
+
+  function quitterSalon() {
+    arreterRelance();
+    libererPlace();
+    salon = null;
+    memoriserSalon();
+    fermerConnexion();
+    oublierScoreDuSalon();
+    /* Toujours en ligne : la manche repart de zéro (plus rien de l'ancien
+       salon à l'écran) et l'accueil du jeu à distance s'affiche. */
+    nouvelleManche();
+  }
+
+  /* Le prénom vit d'abord dans une variable, écrite à chaque saisie : quand
+     localStorage est refusé (navigation privée stricte), il ne tenait nulle
+     part et le joueur partait sans nom. localStorage ne sert qu'à le retrouver
+     à la visite suivante. */
+  var prenomSaisi = null;
+
+  function monNom() {
+    if (prenomSaisi !== null) return prenomSaisi;
+    try { return (window.localStorage.getItem('bataille.nom') || '').trim().slice(0, 18); }
+    catch (e) { return ''; }
+  }
+
+  /* Le serveur a changé de version sous une page restée ouverte (ou servie
+     par le cache) : on demande au service worker la page neuve, et on propose
+     de recharger. La place mémorisée est gardée : le rechargement la reprend. */
+  function demanderNouvelleVersion() {
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        navigator.serviceWorker.getRegistration().then(function (r) { if (r) r.update(); }, function () {});
+      }
+    } catch (e) {}
+  }
+
+  function versionDepassee(texte) {
+    pageDepassee = true;
+    repriseAuDepart = false;
+    invitation = null;
+    arreterRelance();
+    fermerConnexion();
+    demanderNouvelleVersion();
+    ouvrirPanneau('Une nouvelle version est disponible', texte, null,
+      'Recharger', function () { window.location.reload(); },
+      'Revenir à la machine', function () { revenirAuLocal(false); });
+    annoncer('Une nouvelle version du jeu est disponible. Rechargez la page.');
+  }
+
+  /* Rend faux si la page est trop ancienne pour suivre ce serveur. */
+  function protocoleSuivi(m) {
+    var v = typeof m.protocole === 'number' ? m.protocole : 1;
+    if (v > PROTOCOLE) {
+      /* Une place vient d'être donnée : on la garde pour le rechargement. */
+      if (m.type === 'salon' && m.jeton) { salon = { code: m.code, place: m.place, jeton: m.jeton }; memoriserSalon(); }
+      versionDepassee('Le serveur de jeu a été mis à jour. Rechargez la page pour continuer : votre place est gardée.');
+      return false;
+    }
+    serveurAncien = v < PROTOCOLE;
+    $('noteServeur').hidden = !serveurAncien;
+    return true;
+  }
+
+  function recevoir(m) {
+    arreterRelance();
+    if (m.type === 'pong') return;
+    if (m.type === 'erreur' && m.code === 'MISE_A_JOUR') {
+      demandeEnCours = false;
+      versionDepassee(m.message || 'Le jeu a été mis à jour : rechargez la page pour continuer.');
+      return;
+    }
+    if ((m.type === 'salon' || m.type === 'etat') && !protocoleSuivi(m)) return;
+    /* Coup ou revanche d'un état dépassé : l'état à jour suit ou a déjà suivi ;
+       rien à dire au joueur. */
+    if (m.type === 'erreur' && m.code === 'PERIME') return;
+    if (m.type === 'erreur') {
+      demandeEnCours = false;
+      annoncer(texteRefus(m));
+      if (invitation) {
+        /* Le lien d'invitation est refusé (salon inconnu, complet, autre jeu).
+           La place mémorisée ailleurs n'y est pour rien : on la reprend. */
+        var ancienne = invitation.ancienne, motif = refusInvitation(m, invitation.code);
+        invitation = null;
+        salon = null;
+        annoncer(motif);
+        if (ancienne) {
+          ouvrirPanneau('Reprise de la partie', motif + ' Votre partie en cours reprend.', null,
+            'Revenir à la machine', function () { revenirAuLocal(false); });
+          repriseAuDepart = true;
+          reprendre();
+        } else {
+          accueilLigne(motif);
+        }
+        return;
+      }
+      /* REPRISE_IMPOSSIBLE : seul refus d'une reprise au protocole 2, quelle
+         qu'en soit la cause ; les autres codes viennent d'un serveur ancien. */
+      var perdu = m.code === 'REPRISE_IMPOSSIBLE' || m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
+                  m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
+      if (perdu) {
+        salon = null; dansSalon = false; memoriserSalon();
+        if (repriseAuDepart) { retourAuLocalAnnonce(m.message); return; }
+        accueilLigne(m.message);
+        return;
+      }
+      repriseAuDepart = false;
+      /* Tant qu'on n'est dans aucun salon, tout refus se lit à l'écran : salon
+         complet, trop de codes essayés, serveur plein. La place mémorisée,
+         elle, n'est pas oubliée pour autant. */
+      if (!dansSalon) { salon = null; accueilLigne(texteRefus(m)); }
+      return;
+    }
+    if (m.type === 'salon') {
+      salon = { code: m.code, place: m.place, jeton: m.jeton };
+      dansSalon = true; demandeEnCours = false;
+      repriseAuDepart = false;
+      /* Entré par le lien : la place qu'on tenait dans un autre salon est
+         rendue, sinon l'adversaire d'hier attendrait sans fin. */
+      if (invitation && invitation.ancienne && invitation.code === m.code &&
+          invitation.ancienne.code !== m.code) rendrePlace(invitation.ancienne);
+      invitation = null;
+      memoriserSalon();
+      return;
+    }
+    if (m.type === 'etat') appliquerEtat(m);
+  }
+
+  function appliquerEtat(m) {
+    if (m.jeu && m.jeu !== JEU) {
+      annoncer('Ce salon appartient à un autre jeu.');
+      salon = null; memoriserSalon();
+      accueilLigne('Ce code est celui d’un autre jeu.');
+      return;
+    }
+    if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    mancheLigne = typeof m.manche === 'number' ? m.manche : undefined;
+    coupsConnus = typeof m.partie.coups === 'number' ? m.partie.coups : 0;
+
+    m.joueurs.forEach(function (j) {
+      nomsLigne[j.place] = j.nom || ('Joueur ' + j.place);
+      presents[j.place] = j.present;
+    });
+
+    var p = m.partie, moiP = salon.place, adv = 3 - moiP;
+    if (N !== p.largeur) {
+      N = p.largeur;
+      cleMer = String(N);
+      if (sienne(MERS, cleMer)) { modele = MERS[cleMer].flotte; $('selMer').value = cleMer; }
+    }
+
+    /* Le serveur n'envoie jamais la flotte d'en face : on ne connaît d'elle que
+       nos propres tirs et les navires qu'on y a coulés.
+       Tant que ma flotte n'est pas validée, il renvoie maFlotte à null : le
+       placement en cours n'existe qu'ici. On le garde donc d'un état à l'autre
+       (« Prêt » de l'adversaire, son départ, son retour) tant que le salon, la
+       manche et la place sont les mêmes ; il repart de zéro si l'un des trois change. */
+    var cle = salon.code + '/' + m.manche + '/' + moiP;
+    if (p.maFlotte) {
+      flottes[moiP] = p.maFlotte.map(function (n) {
+        return { cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases, touches: n.touches, sens: n.sens };
+      });
+    } else if (cle !== cleBrouillon) {
+      flottes[moiP] = [];
+    }
+    cleBrouillon = cle;
+    flottes[adv] = [];
+    tirs[moiP] = new Int8Array(p.mesTirs || new Array(N * N));
+    tirs[adv] = new Int8Array(p.tirsRecus || new Array(N * N));
+    coulesVus[moiP] = p.coulesChezLui || [];
+    coulesVus[adv] = [];
+    pret = { 1: !!(p.pret && p.pret[1]), 2: !!(p.pret && p.pret[2]) };
+    trait = p.trait;
+    fini = p.fini || 0;
+    score = { 1: m.score[1], 2: m.score[2] };
+    scoreDuSalon = true;
+    occupe = false;
+
+    if (!(presents[1] && presents[2])) { attendreAdversaire(); majInterface(); return; }
+
+    if (fini) {
+      phase = 'fin';
+      fermerPanneau();
+      montrerVerdict(fini === moiP ? 'gagne' : 'perdu',
+        fini === moiP ? 'Flotte adverse coulée' : 'Votre flotte est coulée',
+        'Toute la flotte de ' + nom(3 - fini).toLowerCase() + ' est au fond.');
+    } else if (p.phase === 'placement') {
+      phase = 'placement';
+      if (pret[moiP]) {
+        ouvrirPanneau('Flotte en place', 'En attente de l’adversaire.', null, 'Quitter le salon', quitterSalon);
+      } else {
+        fermerPanneau();
+      }
+      cacherVerdict();
+    } else {
+      phase = 'bataille';
+      fermerPanneau();
+      cacherVerdict();
+    }
+    majInterface();
+  }
+
+  /* Le lien qui fait entrer directement dans le salon. Le paramètre s'appelle
+     « salon » dans tous les jeux. */
+  function lienInvitation(code) {
+    return location.origin + location.pathname + '?salon=' + code;
+  }
+
+  /* Lit ?salon=CODE dans l'adresse et le retire aussitôt : un rechargement ne
+     doit pas rejoindre le salon une seconde fois. */
+  function codeInvitation() {
+    var m = /[?&]salon=([^&#]*)/.exec(location.search || '');
+    if (!m) return null;
+    var code = '';
+    try { code = decodeURIComponent(m[1]); } catch (e) {}
+    code = code.replace(/\s+/g, '').toUpperCase();
+    try {
+      var reste = location.search.replace(/([?&])salon=[^&#]*(&|$)/, function (tout, avant, apres) {
+        return apres ? avant : '';
+      });
+      window.history.replaceState(window.history.state, '', location.pathname + reste + location.hash);
+    } catch (e) {}
+    return /^[A-Z0-9]{4,8}$/.test(code) ? code : null;
+  }
+
+  function copierAncien(texte) {
+    var zone = document.createElement('textarea'), ok = false;
+    zone.value = texte;
+    zone.setAttribute('readonly', '');
+    zone.style.position = 'fixed'; zone.style.opacity = '0'; zone.style.left = '-999px';
+    document.body.appendChild(zone);
+    zone.select();
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(zone);
+    return ok;
+  }
+
+  /* Partage du système s'il existe (téléphone), sinon copie du lien. */
+  function inviter(code, dit) {
+    var url = lienInvitation(code);
+    function copie() { dit.textContent = 'Lien copié'; annoncer('Lien d’invitation copié.'); }
+    function aLaMain() { dit.textContent = url; annoncer('Copiez ce lien : ' + url); }
+    function copier() {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(copie, function () {
+          if (copierAncien(url)) copie(); else aLaMain();
+        });
+      } else if (copierAncien(url)) copie();
+      else aLaMain();
+    }
+    if (navigator.share) {
+      var envoi;
+      try {
+        envoi = navigator.share({
+          title: 'Bataille navale',
+          text: 'Rejoignez ma partie de bataille navale (salon ' + code + ').',
+          url: url
+        });
+      } catch (e) { copier(); return; }
+      if (envoi && envoi.then) {
+        envoi.then(function () {}, function (e) { if (!e || e.name !== 'AbortError') copier(); });
+      }
+      return;
+    }
+    copier();
+  }
+
+  function attendreAdversaire() {
+    var corps = document.createElement('div');
+    corps.className = 'attente';
+    var code = document.createElement('div');
+    code.className = 'code-salon';
+    code.textContent = salon ? salon.code : '····';
+    corps.appendChild(code);
+
+    /* Le lien n'a de sens que si la page vient d'un serveur : ni en file:, ni
+       dans un aperçu enfermé dans un bac à sable. */
+    var parLien = !!salon && (location.protocol === 'http:' || location.protocol === 'https:');
+    if (parLien) {
+      var ligne = document.createElement('div');
+      ligne.className = 'panneau-actions';
+      ligne.style.alignItems = 'center';
+      var bouton = document.createElement('button');
+      bouton.type = 'button';
+      bouton.className = 'btn';
+      bouton.id = 'btnInviter';
+      bouton.textContent = 'Inviter';
+      var dit = document.createElement('span');
+      dit.className = 'invite-dit';
+      dit.id = 'inviteDit';
+      dit.setAttribute('role', 'status');
+      var codeSalon = salon.code;
+      bouton.onclick = function () { inviter(codeSalon, dit); };
+      ligne.appendChild(bouton);
+      ligne.appendChild(dit);
+      corps.appendChild(ligne);
+    }
+    ouvrirPanneau('En attente de votre adversaire',
+      'Donnez-lui ce code. Il le saisit dans « En ligne, à distance » et la partie commence.' +
+      (parLien ? ' Ou envoyez-lui le lien d’invitation : il entre directement dans le salon.' : ''),
+      corps, 'Quitter le salon', quitterSalon);
+  }
+
+  function accueilLigne(message) {
+    /* Accueil réaffiché après un refus : le code tapé reste à sa place. */
+    var dejaTape = $('champCode') ? $('champCode').value : '';
+    var bloc = document.createElement('div');
+    bloc.className = 'panneau-actions';
+
+    var prenom = document.createElement('input');
+    prenom.type = 'text';
+    prenom.className = 'champ-code';
+    prenom.style.letterSpacing = 'normal';
+    prenom.style.textTransform = 'none';
+    prenom.style.width = '9rem';
+    prenom.maxLength = 18;
+    prenom.placeholder = 'Votre prénom';
+    prenom.autocomplete = 'off';
+    prenom.setAttribute('aria-label', 'Votre prénom');
+    prenom.value = monNom();
+    prenom.addEventListener('input', function () {
+      prenomSaisi = prenom.value.trim().slice(0, 18);
+      try { window.localStorage.setItem('bataille.nom', prenomSaisi); } catch (e) {}
+    });
+    bloc.appendChild(prenom);
+
+    var champ = document.createElement('input');
+    champ.type = 'text';
+    champ.id = 'champCode';
+    champ.className = 'champ-code';
+    /* Six caractères pour les salons neufs, quatre pour ceux d'avant. */
+    champ.maxLength = 6;
+    champ.placeholder = 'CODE';
+    champ.value = dejaTape;
+    champ.autocomplete = 'off';
+    /* Clavier mobile : majuscules d'office, ni correction ni soulignement, et
+       une touche « Aller » qui vaut « Rejoindre ». */
+    champ.setAttribute('autocapitalize', 'characters');
+    champ.setAttribute('autocorrect', 'off');
+    champ.setAttribute('spellcheck', 'false');
+    champ.setAttribute('enterkeyhint', 'go');
+    champ.setAttribute('aria-label', 'Code du salon');
+
+    var rejoindre = document.createElement('button');
+    rejoindre.className = 'btn';
+    rejoindre.type = 'button';
+    rejoindre.textContent = 'Rejoindre';
+    rejoindre.onclick = function () {
+      var code = (champ.value || '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{4,6}$/.test(code)) { annoncer('Un code de salon compte de quatre à six caractères.'); champ.focus(); return; }
+      demander({ type: 'rejoindre', jeu: JEU, code: code, nom: monNom() });
+    };
+    champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') rejoindre.click(); });
+    bloc.appendChild(champ);
+    bloc.appendChild(rejoindre);
+
+    ouvrirPanneau('Jouer à distance',
+      message || 'Créez un salon et donnez son code à votre adversaire, ou entrez le code qu’on vous a donné.',
+      bloc,
+      'Créer un salon', function () {
+        demander({ type: 'creer', jeu: JEU, options: { mer: cleMer }, nom: monNom() });
+      },
+      'Revenir à la machine', function () { revenirAuLocal(true); });
+  }
+
+  /* ---------------- Sauvegarde ---------------- */
+
+  function sauver() {
+    if (mode === 'ligne') return;      /* le score d'un salon n'est pas local */
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify({
+        mer: cleMer, mode: mode, niveau: niveau,
+        score: score, ouvreur: ouvreurSuivant
+      }));
+    } catch (e) {}
+  }
+
+  function entierPositif(v) {
+    return typeof v === 'number' && isFinite(v) && v >= 0 && v < 1e6 ? Math.floor(v) : 0;
+  }
+
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!brut) return;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (sienne(MERS, d.mer)) cleMer = d.mer;
+    if (d.mode === 'ia' || d.mode === 'duo') mode = d.mode;
+    if (d.niveau === 'facile' || d.niveau === 'moyen' || d.niveau === 'fort') niveau = d.niveau;
+    if (d.score && typeof d.score === 'object') {
+      score = { 1: entierPositif(d.score[1]), 2: entierPositif(d.score[2]) };
+    }
+    if (d.ouvreur === 1 || d.ouvreur === 2) ouvreurSuivant = d.ouvreur;
+  }
+
+  /* ---------------- Interactions ---------------- */
+
+  /* Un tir est irréversible : comme sur le plateau de morpion, l'appui montre
+     la visée et c'est le relâchement qui décide. On peut donc corriger en
+     glissant, ce qui compte sur une mer de 100 cases au doigt. */
+  function brancherGrille(svg, surVisee, surValidation) {
+    var doigt = null;
+
+    /* La case sous le pointeur, seulement si elle appartient à CETTE grille :
+       relâché sur l'autre mer, le geste donnait la case de même numéro et le
+       tir partait là où personne n'avait visé. */
+    function caseSous(ev) {
+      var n = document.elementFromPoint(ev.clientX, ev.clientY);
+      if (!n || !svg.contains(n)) return -1;
+      while (n && n !== document.body) {
+        if (n.hasAttribute && n.hasAttribute('data-case')) return +n.getAttribute('data-case');
+        n = n.parentNode;
+      }
+      return -1;
+    }
+
+    svg.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (doigt || e.isPrimary === false) return;
+      if (!e.target.hasAttribute || !e.target.hasAttribute('data-case')) return;
+      e.preventDefault();
+      doigt = { id: e.pointerId, i: +e.target.getAttribute('data-case'), gen: generation, trait: trait };
+      try { svg.setPointerCapture(e.pointerId); } catch (err) {}
+      surVisee(doigt.i);
+    });
+
+    svg.addEventListener('pointermove', function (e) {
+      if (doigt && e.pointerId === doigt.id) {
+        e.preventDefault();
+        var i = caseSous(e);
+        doigt.i = i;
+        if (i >= 0) surVisee(i);
+        return;
+      }
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      if (!e.target.hasAttribute || !e.target.hasAttribute('data-case')) return;
+      surVisee(+e.target.getAttribute('data-case'));
+    });
+
+    svg.addEventListener('pointerup', function (e) {
+      if (!doigt || e.pointerId !== doigt.id) return;
+      e.preventDefault();
+      var i = caseSous(e);
+      var gen = doigt.gen, auTrait = doigt.trait;
+      doigt = null;
+      try { if (svg.hasPointerCapture && svg.hasPointerCapture(e.pointerId)) svg.releasePointerCapture(e.pointerId); } catch (err) {}
+      if (i < 0) return;
+      /* Un geste commencé dans une autre manche ou un autre tour ne vaut plus. */
+      if (gen !== generation || auTrait !== trait) return;
+      surValidation(i, e.pointerType);
+    });
+
+    svg.addEventListener('pointercancel', function (e) {
+      if (!doigt || e.pointerId !== doigt.id) return;
+      doigt = null;
+    });
+    svg.addEventListener('lostpointercapture', function (e) {
+      if (doigt && e.pointerId === doigt.id) doigt = null;
+    });
+    svg.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  brancherGrille($('grilleMoi'),
+    function (i) {
+      if (phase !== 'placement') return;
+      curseurMoi = i;
+      peindreGrille($('grilleMoi'), moi(), moi(), true, -1);
+    },
+    function (i) {
+      if (phase !== 'placement' || !navireRetenu) return;
+      var p = moi();
+      if (poser(p, navireRetenu, i, orientation)) {
+        var m = modeleDe(navireRetenu);
+        annoncer(m.nom + ' placé en ' + LETTRES.charAt(col(i)) + (lig(i) + 1) + '.');
+        vibrer(12);
+        /* On enchaîne sur le premier navire encore à placer. */
+        var suivant = null;
+        for (var k = 0; k < modele.length; k++) {
+          if (!navirePose(p, modele[k].cle)) { suivant = modele[k].cle; break; }
+        }
+        navireRetenu = suivant;
+      } else {
+        annoncer('Impossible de poser ce navire ici.');
+      }
+      majInterface();
+    });
+
+  brancherGrille($('grilleCible'),
+    function (i) {
+      if (phase !== 'bataille' || trait !== moi()) return;
+      viseur = i;
+    },
+    function (i, type) {
+      if (type === 'touch') viserOuTirer(i);
+      else tirerIci(i);
+    });
+
+  $('btnTirer').addEventListener('click', function () {
+    if (visee >= 0) tirerIci(visee);
+  });
+
+  /* Clavier : mêmes gestes, sans souris ni doigt. */
+  function brancherClavier(svg, lire, ecrire, valider) {
+    svg.addEventListener('keydown', function (e) {
+      if (!e.target.hasAttribute || !e.target.hasAttribute('data-case')) return;
+      var i = lire();
+      var l = lig(i), c = col(i);
+      if (e.key === 'ArrowUp') { if (l > 0) ecrire(i - N); }
+      else if (e.key === 'ArrowDown') { if (l < N - 1) ecrire(i + N); }
+      else if (e.key === 'ArrowLeft') { if (c > 0) ecrire(i - 1); }
+      else if (e.key === 'ArrowRight') { if (c < N - 1) ecrire(i + 1); }
+      else if (e.key === 'Enter' || e.key === ' ') {
+        if (e.repeat) { e.preventDefault(); return; }
+        e.preventDefault();
+        valider(i);
+        return;
+      } else if (e.key === 'r' || e.key === 'R') { pivoter(); e.preventDefault(); return; }
+      else return;
+      e.preventDefault();
+      var noeud = svg.querySelector('[data-case="' + lire() + '"]');
+      if (noeud) noeud.focus();
+      annoncer(etiquetteCase(lire(), svg === $('grilleMoi') ? moi() : 3 - moi(), moi()));
+    });
+  }
+
+  brancherClavier($('grilleMoi'),
+    function () { return curseurMoi; },
+    function (i) { curseurMoi = i; majInterface(); },
+    function (i) {
+      if (phase !== 'placement' || !navireRetenu) return;
+      if (poser(moi(), navireRetenu, i, orientation)) { vibrer(12); }
+      majInterface();
+    });
+
+  brancherClavier($('grilleCible'),
+    function () { return viseur; },
+    function (i) { viseur = i; majInterface(); },
+    function (i) { tirerIci(i); });
+
+  function pivoter() {
+    orientation = orientation === 'h' ? 'v' : 'h';
+    $('libPivot').textContent = orientation === 'h' ? 'Horizontal' : 'Vertical';
+    annoncer(orientation === 'h' ? 'Placement horizontal.' : 'Placement vertical.');
+    if (phase === 'placement' && !enPassage) peindreGrille($('grilleMoi'), moi(), moi(), true, -1);
+  }
+
+  $('btnPivot').addEventListener('click', pivoter);
+
+  $('btnHasard').addEventListener('click', function () {
+    if (phase !== 'placement') return;
+    if (flotteAuHasard(moi())) {
+      navireRetenu = null;
+      annoncer('Flotte placée au hasard.');
+      majInterface();
+    } else {
+      annoncer('Placement impossible, réessayez.');
+    }
+  });
+
+  $('btnEffacer').addEventListener('click', function () {
+    if (phase !== 'placement') return;
+    flottes[moi()] = [];
+    navireRetenu = modele.length ? modele[0].cle : null;
+    annoncer('Flotte retirée.');
+    majInterface();
+  });
+
+  $('btnPret').addEventListener('click', validerPlacement);
+
+  $('selMode').addEventListener('change', function () {
+    var avant = mode;
+    mode = this.value;
+    if (avant === 'ligne' && mode !== 'ligne') {
+      repriseAuDepart = false;
+      arreterRelance();
+      libererPlace();
+      fermerConnexion();
+      salon = null; memoriserSalon();
+      fermerPanneau();
+    }
+    score = { 1: 0, 2: 0 };
+    scoreDuSalon = false;
+    ouvreurSuivant = 1;
+    nouvelleManche();
+  });
+
+  $('selNiveau').addEventListener('change', function () {
+    niveau = this.value;
+    sauver();
+    annoncer('Niveau : ' + this.options[this.selectedIndex].textContent + '.');
+  });
+
+  $('selMer').addEventListener('change', function () {
+    if (mode === 'ligne' && salon) { this.value = cleMer; return; }
+    cleMer = this.value;
+    score = { 1: 0, 2: 0 };
+    ouvreurSuivant = 1;
+    nouvelleManche();
+  });
+
+  $('btnManche').addEventListener('click', function () {
+    if (mode === 'ligne') {
+      if (fini) envoyer({ type: 'nouvelle' });
+      return;
+    }
+    nouvelleManche();
+  });
+
+  $('btnZero').addEventListener('click', function () {
+    if (mode === 'ligne') { quitterSalon(); return; }
+    score = { 1: 0, 2: 0 };
+    ouvreurSuivant = 1;
+    nouvelleManche();
+    annoncer('Score remis à zéro.');
+  });
+
+  document.addEventListener('keydown', function (e) {
+    /* Déjà traitée par la grille (qui a pivoté) : sans cela R pivotait deux fois. */
+    if (e.defaultPrevented) return;
+    var ou =e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+    if (ou === 'input' || ou === 'textarea' || ou === 'select' ||
+        (e.target && e.target.isContentEditable)) return;
+    if ((e.key === 'r' || e.key === 'R') && phase === 'placement') { pivoter(); }
+  });
+
+  window.addEventListener('beforeunload', sauver);
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    relancer();
+    /* Socket encore « ouverte » après une mise en veille : on la sonde tout de
+       suite plutôt que d'attendre le prochain ping. */
+    envoyerPing();
+  });
+  window.addEventListener('online', relancer);
+
+  /* ---------------- Démarrage ---------------- */
+
+  charger();
+  modeLocal = mode;
+  /* Un onglet déchargé par le téléphone rouvrait en jeu local, sans un mot,
+     alors que la place dans le salon était toujours gardée : s'il y en a une
+     de mémorisée, la page repart en ligne et demande la reprise. */
+  (function () {
+    var garde = salonMemorise();
+    var gardee = !!(garde && garde.code && garde.jeton);
+    /* Lien d'invitation : on entre en ligne et on rejoint ce salon. Si c'est
+       celui où l'on a déjà sa place (son propre lien), c'est une reprise. */
+    var code = codeInvitation();
+    if (code && !(gardee && garde.code === code)) {
+      mode = 'ligne';
+      invitation = { code: code, ancienne: gardee ? garde : null, demandee: false };
+    } else if (gardee) {
+      mode = 'ligne'; repriseAuDepart = true;
+    }
+  })();
+  $('selMode').value = mode;
+  $('selNiveau').value = niveau;
+  $('selMer').value = cleMer;
+  nouvelleManche();
+
+  /* exposé pour les essais automatisés */
+  window.__bataille = {
+    etat: function () {
+      return {
+        mer: cleMer, n: N, mode: mode, niveau: niveau, phase: phase,
+        trait: trait, fini: fini, score: { 1: score[1], 2: score[2] },
+        pret: { 1: pret[1], 2: pret[2] },
+        flottes: {
+          1: flottes[1].map(function (x) { return { cle: x.cle, taille: x.taille, cases: x.cases.slice(), touches: x.touches }; }),
+          2: flottes[2].map(function (x) { return { cle: x.cle, taille: x.taille, cases: x.cases.slice(), touches: x.touches }; })
+        },
+        tirs: { 1: Array.prototype.slice.call(tirs[1]), 2: Array.prototype.slice.call(tirs[2]) },
+        coulesVus: { 1: coulesVus[1].map(function (x) { return x.cle; }), 2: coulesVus[2].map(function (x) { return x.cle; }) }
+      };
+    },
+    modele: function () { return modele.map(function (m) { return { cle: m.cle, taille: m.taille }; }); },
+    poser: poser,
+    retirer: retirer,
+    flotteAuHasard: flotteAuHasard,
+    tirer: tirer,
+    tirIA: tirIA,
+    toutCoule: toutCoule,
+    casesPour: casesPour,
+    chevauche: chevauche,
+    /* règle la mer et le niveau sans passer par l'interface */
+    regler: function (mer, m, niv) {
+      if (sienne(MERS, mer)) cleMer = mer;
+      if (m) mode = m;
+      if (niv) niveau = niv;
+      $('selMode').value = mode; $('selMer').value = cleMer; $('selNiveau').value = niveau;
+      nouvelleManche();
+    },
+    forcerBataille: function () { pret[1] = true; pret[2] = true; phase = 'bataille'; majInterface(); }
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>

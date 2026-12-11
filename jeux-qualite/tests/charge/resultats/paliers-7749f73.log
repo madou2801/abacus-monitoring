@@ -1,0 +1,19 @@
+[14:51:21] banc de charge (tête 52f995b, serveur.js de ab553a3, identique à 7749f73), serveur /home/user/abacus-monitoring/.claude/worktrees/agent-a0bf428c42fafb9e2/jeux-serveur/serveur.js, port 3951, sauvegarde dans /tmp/charge-jeux-gHSOQK, 2 sous-processus clients
+[14:51:21] palier 20 : ouverture
+[14:51:21] palier 20 : 20 ouvertes en 0.029 s, refus {} ; 10 s de mise en route puis 60 s de mesure
+[14:52:31] palier 20 : 20 connexions ouvertes (5 salons qui jouent), montée 0.029 s ; CPU serveur 0.1 % d’un cœur, clients 0.1 / 0 % ; RSS 42.6–44 Mo (pic 44.1) ; 132 coups (2.2/s), latence médiane 0.53 ms, p95 1.1, max 4.81 ; erreurs {} ; /sante {"connexions":20,"salons":15,"joueurs":20,"pret":true}
+[14:52:33] salons rendus en 2.005 s : /sante {"connexions":0,"salons":0}
+[14:52:33] palier 100 : ouverture
+[14:52:33] palier 100 : 100 ouvertes en 0.047 s, refus {} ; 10 s de mise en route puis 60 s de mesure
+[14:53:43] palier 100 : 100 connexions ouvertes (25 salons qui jouent), montée 0.047 s ; CPU serveur 0.4 % d’un cœur, clients 0.3 / 0.2 % ; RSS 49.8–51 Mo (pic 51.3) ; 664 coups (11.1/s), latence médiane 0.45 ms, p95 0.78, max 4.38 ; erreurs {} ; /sante {"connexions":100,"salons":75,"joueurs":100,"pret":true}
+[14:53:45] salons rendus en 2.007 s : /sante {"connexions":0,"salons":0}
+[14:53:45] palier 500 : ouverture
+[14:53:45] palier 500 : 500 ouvertes en 0.165 s, refus {} ; 10 s de mise en route puis 60 s de mesure
+[14:54:55] palier 500 : 500 connexions ouvertes (125 salons qui jouent), montée 0.165 s ; CPU serveur 0.9 % d’un cœur, clients 0.7 / 0.7 % ; RSS 57–59.7 Mo (pic 60.2) ; 3322 coups (55.3/s), latence médiane 0.26 ms, p95 0.45, max 4.3 ; erreurs {} ; /sante {"connexions":500,"salons":375,"joueurs":500,"pret":false}
+[14:54:55] au-delà de 500 (plafond par défaut) : 20 connexions de plus → {"refus 503":20} ; /sante pret=false
+[14:54:57] salons rendus en 2.015 s : /sante {"connexions":0,"salons":0}
+[14:54:57] palier 1000 : ouverture
+[14:54:58] palier 1000 : 1000 ouvertes en 0.336 s, refus {} ; 10 s de mise en route puis 60 s de mesure
+[14:56:08] palier 1000 : 1000 connexions ouvertes (250 salons qui jouent), montée 0.336 s ; CPU serveur 1.7 % d’un cœur, clients 1 / 0.9 % ; RSS 60.5–68.4 Mo (pic 68) ; 6641 coups (110.6/s), latence médiane 0.24 ms, p95 0.61, max 16.75 ; erreurs {} ; /sante {"connexions":1000,"salons":750,"joueurs":1000,"pret":true}
+[14:56:09] sauvegarde : {"salons_avant":750,"joueurs_avant":1000,"connexions_avant":1000,"taille_fichier_octets":300040,"sigterm_vers_ligne_ecrit_ms":7.5,"ligne_ecrit":"750 salon(s) écrit(s) dans /tmp/charge-jeux-gHSOQK/salons.json","sigterm_vers_sortie_ms":347.4,"sortie":{"code":0,"signal":null},"demarrage_a_vide_ecoute_ms":39.9,"demarrage_avec_sauvegarde":{"repris_ms":49.2,"ligne":"750 salon(s) repris après redémarrage","ecoute_ms":57.8},"premier_demarrage_ecoute_ms":37.9,"sante_apres":{"statut":"ok","protocole":1,"pret":true,"salons":750,"joueurs":1000,"connexions":0,"depuis":0},"reprises":{"places":1000,"resultat":{"reprise":1000},"duree_totale_s":0.322,"latence_ms":{"mediane":0.5,"p95":3.68,"max":13.37}},"rss_mo_apres_relecture":{"rss_mo":62.3,"hwm_mo":62.3}}
+[14:56:09] fini
