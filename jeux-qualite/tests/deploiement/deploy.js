@@ -14,7 +14,7 @@ const RACINE = path.resolve(__dirname, '../../..');
 let rates = 0;
 const dire = (ok, quoi) => { console.log((ok ? 'ok    ' : 'ECHEC ') + quoi); if (!ok) rates++; };
 
-function jouer(existe, siteRepond) {
+function jouer(existe, siteRepond, plus) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-'));
   const bin = path.join(tmp, 'bin'), distant = path.join(tmp, 'distant'), journal = path.join(tmp, 'journal');
   fs.mkdirSync(bin);
@@ -28,7 +28,7 @@ function jouer(existe, siteRepond) {
   ecrire('curl', 'echo "curl $*" >> ' + journal + '\ncase "$*" in *"/site/"*) ' + (siteRepond ? 'echo "<html>"; exit 0' : 'exit 22') + ';; esac\necho \'{"statut":"ok"}\'; exit 0');
   const r = spawnSync('bash', [path.join(RACINE, 'jeux-serveur/deploy-jeux.sh')], {
     cwd: RACINE, encoding: 'utf8',
-    env: Object.assign({}, process.env, { PATH: bin + ':' + process.env.PATH, JEUX_VPS: 'essai@nulle-part', JEUX_DISTANT: distant, JEUX_PORT: '3999' })
+    env: Object.assign({}, process.env, { PATH: bin + ':' + process.env.PATH, JEUX_VPS: 'essai@nulle-part', JEUX_DISTANT: distant, JEUX_PORT: '3999' }, plus || {})
   });
   const lignes = fs.existsSync(journal) ? fs.readFileSync(journal, 'utf8').split('\n').filter(Boolean) : [];
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -50,6 +50,11 @@ dire(r.lignes.some((x) => /^curl .*\/site\//.test(x)), 'le script demande la pag
 
 r = jouer(true, false);
 dire(r.code !== 0, 'site muet (404 sur /site/) : le script échoue au lieu d’annoncer un succès (code ' + r.code + ')');
+
+/* préproduction sur le même VPS : autre nom PM2, la production n'est jamais touchée */
+r = jouer(true, true, { JEUX_NOM: 'jeux-preprod', JEUX_PORT: '3861' });
+dire(r.lignes.some((x) => /^pm2 restart jeux-preprod /.test(x)) && !r.lignes.some((x) => /^pm2 (restart|start|describe) jeux( |$)/.test(x) || /--name jeux /.test(x)),
+  'JEUX_NOM=jeux-preprod : seul le service « jeux-preprod » est décrit et redémarré, jamais « jeux »');
 
 console.log(rates ? 'BANC EN ÉCHEC (' + rates + ')' : 'tout passe');
 process.exit(rates ? 1 : 0);

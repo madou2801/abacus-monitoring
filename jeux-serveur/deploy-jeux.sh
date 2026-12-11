@@ -9,6 +9,10 @@ set -e
 VPS="${JEUX_VPS:-root@76.13.59.88}"
 DISTANT="${JEUX_DISTANT:-/home/abacus/jeux}"
 PORT="${JEUX_PORT:-3860}"
+# Nom du service PM2 : « jeux » en production. Une préproduction sur le même
+# VPS prend un autre nom, un autre port et un autre dossier (voir
+# jeux-qualite/PREPRODUCTION.md), sans quoi elle redémarrerait la production.
+NOM="${JEUX_NOM:-jeux}"
 
 echo "=== Déploiement du site de jeux sur $VPS ==="
 
@@ -47,9 +51,9 @@ done
 #    les relit aussitôt, pour qu'un déploiement n'efface pas les parties en
 #    cours. Le fichier est à la racine du dossier, qui n'est pas servie.
 ssh "$VPS" "cd $DISTANT && export JEUX_PORT=$PORT JEUX_RACINE=$DISTANT JEUX_SAUVEGARDE=$DISTANT/salons.json && \
-  ( pm2 describe jeux > /dev/null 2>&1 \
-      && pm2 restart jeux --update-env \
-      || pm2 start serveur.js --name jeux --update-env --exp-backoff-restart-delay=200 ) && \
+  ( pm2 describe $NOM > /dev/null 2>&1 \
+      && pm2 restart $NOM --update-env \
+      || pm2 start serveur.js --name $NOM --update-env --exp-backoff-restart-delay=200 ) && \
   pm2 save"
 
 # 4. Vérification : le serveur répond, ET il sert le site. /sante seul ne
@@ -62,7 +66,7 @@ if ssh "$VPS" "curl -sf -o /dev/null http://127.0.0.1:$PORT/site/"; then
   echo "--- page d'accueil servie ---"
 else
   echo "ÉCHEC : le serveur tourne mais ne sert pas la page d'accueil (/site/)." >&2
-  echo "Voir « pm2 logs jeux » : la ligne « Dossier servi » doit valoir $DISTANT." >&2
+  echo "Voir « pm2 logs $NOM » : la ligne « Dossier servi » doit valoir $DISTANT." >&2
   exit 1
 fi
 

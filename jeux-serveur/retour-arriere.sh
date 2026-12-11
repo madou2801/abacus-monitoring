@@ -15,6 +15,10 @@ set -e
 VPS="${JEUX_VPS:-root@76.13.59.88}"
 DISTANT="${JEUX_DISTANT:-/home/abacus/jeux}"
 PORT="${JEUX_PORT:-3860}"
+# Nom du service PM2 : « jeux » en production. Une préproduction sur le même
+# VPS prend un autre nom, un autre port et un autre dossier (voir
+# jeux-qualite/PREPRODUCTION.md), sans quoi elle redémarrerait la production.
+NOM="${JEUX_NOM:-jeux}"
 DOSSIERS="site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames polices"
 
 if ! ssh "$VPS" "test -f $DISTANT/precedent/serveur.js"; then
@@ -32,9 +36,9 @@ ssh "$VPS" "cd $DISTANT && cp -p precedent/serveur.js serveur.js.retour && mv se
 
 # 2. Redémarrage, avec les mêmes variables que deploy-jeux.sh.
 ssh "$VPS" "cd $DISTANT && export JEUX_PORT=$PORT JEUX_RACINE=$DISTANT JEUX_SAUVEGARDE=$DISTANT/salons.json && \
-  ( pm2 describe jeux > /dev/null 2>&1 \
-      && pm2 restart jeux --update-env \
-      || pm2 start serveur.js --name jeux --update-env --exp-backoff-restart-delay=200 ) && \
+  ( pm2 describe $NOM > /dev/null 2>&1 \
+      && pm2 restart $NOM --update-env \
+      || pm2 start serveur.js --name $NOM --update-env --exp-backoff-restart-delay=200 ) && \
   pm2 save"
 
 # 3. Vérification, comme au déploiement.
@@ -46,6 +50,6 @@ if ssh "$VPS" "curl -sf -o /dev/null http://127.0.0.1:$PORT/site/"; then
   echo "--- page d'accueil servie : retour arrière fait ---"
 else
   echo "ÉCHEC : après le retour arrière, le serveur ne sert pas la page d'accueil (/site/)." >&2
-  echo "Voir « pm2 logs jeux »." >&2
+  echo "Voir « pm2 logs $NOM »." >&2
   exit 1
 fi
