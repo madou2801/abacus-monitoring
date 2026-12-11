@@ -24,6 +24,8 @@ const COURANTS = [
   'pwa/hors-ligne.js', 'polices/polices.js', 'site/accueil.js', 'site/hors-ligne.js',
   'solitaire/lot-j.js', 'solitaire/objectifs.js', 'solitaire/j1-defi-rechargement.js', 'solitaire/e6-encoche.js', 'solitaire/q8-records.js',
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
+  'bataille/arbitrages-q1.js', 'bataille/arbitrages-p1.js', 'bataille/arbitrages-p2.js', 'bataille/arbitrages-p3.js',
+  'bataille/arbitrages-p5.js', 'bataille/arbitrages-p6.js', 'bataille/arbitrages-trop.js', 'bataille/arbitrages-reprise.js',
   'dames/regles.js', 'dames/interface.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js', 'taquin/j2-record-zero.js', 'taquin/j3-fleches-focus.js',
   'ecrans/mise-en-page.js',
