@@ -16,7 +16,7 @@ NOM="${JEUX_NOM:-jeux}"
 
 echo "=== Déploiement du site de jeux sur $VPS ==="
 
-DOSSIERS="site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames polices"
+DOSSIERS="site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames polices styles"
 
 # 1. Dossier distant
 ssh "$VPS" "mkdir -p $DISTANT"

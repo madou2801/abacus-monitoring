@@ -19,7 +19,7 @@ PORT="${JEUX_PORT:-3860}"
 # VPS prend un autre nom, un autre port et un autre dossier (voir
 # jeux-qualite/PREPRODUCTION.md), sans quoi elle redémarrerait la production.
 NOM="${JEUX_NOM:-jeux}"
-DOSSIERS="site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames polices"
+DOSSIERS="site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames polices styles"
 
 if ! ssh "$VPS" "test -f $DISTANT/precedent/serveur.js"; then
   echo "Aucune version précédente dans $DISTANT/precedent/ : rien à restaurer." >&2

@@ -42,7 +42,7 @@ function reglage(nom, defaut) {
 const RACINE = path.resolve(process.env.JEUX_RACINE || path.join(__dirname, '..'));
 
 /* Dossiers servis en statique. Tout le reste du dépôt reste invisible. */
-const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'polices'];
+const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'polices', 'styles'];
 
 const MAX_MESSAGE = 64 * 1024;
 const SALON_INACTIF_MS = 2 * 60 * 60 * 1000;   /* deux heures sans un mot : le salon s'efface */
@@ -1153,6 +1153,7 @@ const TYPES = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
+  '.webp': 'image/webp',
   '.md': 'text/plain; charset=utf-8'
 };
 
@@ -1297,6 +1298,10 @@ function servirFichier(req, res) {
      retéléchargeait entière à chaque visite. Avec l'empreinte, une page
      inchangée coûte une réponse 304 sans corps. HEAD reçoit les en-têtes du
      GET, Content-Length compris, sans le corps. */
+  function immuable(chemin) {
+    return chemin.indexOf(path.sep + 'polices' + path.sep) >= 0 ||
+      chemin.indexOf(path.sep + 'styles' + path.sep + 'v1' + path.sep) >= 0;
+  }
   function repondre(entree) {
     const type = TYPES[path.extname(entree.chemin).toLowerCase()] || 'application/octet-stream';
     const veutGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
@@ -1304,8 +1309,9 @@ function servirFichier(req, res) {
     const entetes = {
       'Content-Type': type,
       /* Les pages doivent arriver à jour dès qu'elles changent ; une police
-         porte sa version dans son nom et ne change jamais sous ce nom. */
-      'Cache-Control': entree.chemin.indexOf(path.sep + 'polices' + path.sep) >= 0 ? 'public, max-age=31536000, immutable' : 'no-cache',
+         porte sa version dans son nom, une image de style dans son dossier
+         (styles/v1/…) : ni l'une ni l'autre ne change jamais sous ce nom. */
+      'Cache-Control': immuable(entree.chemin) ? 'public, max-age=31536000, immutable' : 'no-cache',
       'ETag': '"' + entree.empreinte + (compresse ? '-gz' : '') + '"',
       'Vary': 'Accept-Encoding'
     };
