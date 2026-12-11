@@ -175,3 +175,51 @@ connaissait que `SALON_EXPIRE`, `SALON_INCONNU`, `JETON_INVALIDE`, `JEU_INCOMPAT
   local enregistré, en le disant).
 - **Mesuré** : au chargement, « La partie à distance n’a pas pu être reprise » / « Cette partie n’est plus disponible.
   Vous revenez au jeu contre la machine. », place oubliée ; rechargement suivant : 0 reprise tentée.
+
+## Recette finale et bancs existants
+
+**Exécuté** à la tête de la branche, contre le vrai serveur de cette copie (`7749f73`, protocole 1) sur le port 3911,
+et contre le serveur simulé pour les bancs `arbitrages-*` :
+
+| Banc | Contrôles | Résultat |
+|---|---|---|
+| `arbitrages-q1.js` | 11 | passe |
+| `arbitrages-p1.js` | 15 (+ 8 lignes « info ») | passe |
+| `arbitrages-p2.js` | 9 | passe |
+| `arbitrages-p3.js` | 8 | passe |
+| `arbitrages-p5.js` | 11 | passe |
+| `arbitrages-p6.js` | 8 | passe |
+| `arbitrages-trop.js` | 5 | passe |
+| `arbitrages-reprise.js` | 4 | passe |
+| `jeu.js` | 10 | passe |
+| `serveur.js` | 18 | passe |
+| `en-ligne.js` | 13 | passe |
+| `revue5.js` | 15 bancs, 159 | passe (après adaptation de L3f, voir ci-dessous) |
+
+**Bancs existants adaptés aux décisions** (ils codaient l'ancienne règle) :
+- `revue5-l3.js` L3f : `ECHEC L3f page redevenue visible, serveur hors d’atteinte : 3 essais en 10.6 s (attendu :
+  3 essais, 12 s)` — la fenêtre 11,5–14,5 s supposait des délais fixes ; elle devient 8,5–16,5 s (9 à 15 s attendus).
+  Repassé deux fois : 14,7 s puis 13,8 s.
+- `revue5-l5.js` L5i, L5j, L5k (point 5), `revue5-l7.js` L7a (Q1), `revue5-l2.js` L2f (accepte « plus disponible »,
+  texte de `REPRISE_IMPOSSIBLE`, en plus de « n’existe plus »).
+
+**Échecs attendus contre le serveur du protocole 2 (lu, non exécuté : ce serveur n'est pas dans cette copie)** :
+- `serveur.js` (bataille) : client WebSocket brut, ses `creer`/`rejoindre` ne portent pas `protocole` → `MISE_A_JOUR`
+  dès le premier message, tout le banc tombe ; ses tirs ne portent pas `numero` → `PERIME`. À réécrire côté serveur.
+- `revue5-l6.js` L6b : attend le texte « Aucun salon » du refus `SALON_INCONNU` ; échoue si le nouveau serveur change ce
+  texte (inconnu ici).
+- Toute vérification de longueur de code à 4 : il n'en reste pas dans `bataille/` (L7a accepte 4 à 6).
+- `revue5-b*`/`revue5-l*`, `en-ligne.js`, `jeu.js` : la page envoie déjà `protocole: 2` et `numero` ; aucun autre échec
+  attendu à la lecture. Les cas où deux connexions tiennent la même place (L1, `rendrePlace`) recevront 4001 au lieu
+  de 1000 : la connexion visée y est déjà détachée ou coupée, sans effet attendu.
+- `jeux-qualite/tests/outils/banc-ligne.js` (morpion, P4, hors de ma part) simule des messages `protocole: 1`.
+
+## Ce qui n'est pas fait
+
+- Rien n'est vérifié contre le vrai serveur du protocole 2 : seulement contre ma simulation de `commun.md`.
+- Aucun essai sur appareil réel, Safari ou Firefox ; stylet et doigt émulés dans Chromium.
+- Contre un serveur ancien (fermeture 1000), deux onglets peuvent encore s'expulser au retour au premier plan.
+- Un onglet remplacé (4001) qui suit un lien d'invitation vers un autre salon : `rendrePlace` de l'ancienne place
+  ferait à son tour 4001 dans l'onglet qui la tient ; cas non éprouvé.
+- Les points restés ouverts au compte rendu 6 pour la bataille (brouillon non gardé au rechargement, place non rendue
+  sans réseau, focus après R) ne sont pas dans cette consigne.

@@ -59,12 +59,13 @@ O.executer(async (nav, c, menage) => {
   ws0 = A.__ws.ouvertes;
   const t0 = Date.now();
   await A.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  const rendu = await O.jusqua(A, () => /ne répond pas/.test(document.getElementById('panTitre').textContent), null, 16000);
+  const rendu = await O.jusqua(A, () => /ne répond pas/.test(document.getElementById('panTitre').textContent), null, 18000);
   const duree = Math.round((Date.now() - t0) / 100) / 10;
   p = await O.panneau(A);
-  c.dire(rendu && A.__ws.ouvertes - ws0 === 3 && duree >= 11.5 && duree <= 14.5,
+  /* Arbitrage du propriétaire (point 3) : chaque délai × 0,75 à 1,25, soit 9 à 15 s pour les trois. */
+  c.dire(rendu && A.__ws.ouvertes - ws0 === 3 && duree >= 8.5 && duree <= 16.5,
     'L3f page redevenue visible, serveur hors d’atteinte : ' + (A.__ws.ouvertes - ws0) + ' essais en ' + duree +
-    ' s (attendu : 3 essais, 12 s), puis « ' + p.titre + ' »');
+    ' s (attendu : 3 essais, 9 à 15 s), puis « ' + p.titre + ' »');
   await A.waitForTimeout(2500);
   c.dire(A.__ws.ouvertes - ws0 === 3, 'L3g pas de quatrième essai : ' + (A.__ws.ouvertes - ws0) + ' connexions');
 

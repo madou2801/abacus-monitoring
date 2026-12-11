@@ -56,7 +56,7 @@ O.executer(async (nav, c) => {
   const pP = await O.panneau(P);
   c.dire(eP.mode === 'duo' && eP.mer === '8' && eP.score[1] === 3,
     'L2e reprise refusée : retour au jeu local enregistré : mode ' + eP.mode + ', mer ' + eP.mer + ', score ' + eP.score[1] + '-' + eP.score[2]);
-  c.dire(pP.ouvert && /n’existe plus/.test(pP.texte) && /même écran|sur cet écran/.test(pP.texte),
+  c.dire(pP.ouvert && /n’existe plus|plus disponible/.test(pP.texte) && /même écran|sur cet écran/.test(pP.texte),
     'L2f et la page le dit : ' + (pP.ouvert ? '« ' + pP.titre + ' » — ' + pP.texte : 'aucun panneau'));
   c.dire((await O.codeMemorise(P)) === null, 'L2g la place périmée est oubliée : ' + (await O.codeMemorise(P)));
   if (pP.ouvert) await P.click('#panBtn');
