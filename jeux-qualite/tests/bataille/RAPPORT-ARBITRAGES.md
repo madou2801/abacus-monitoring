@@ -161,3 +161,17 @@ Banc : `arbitrages-trop.js` (port 3913), serveur simulé du protocole 2 réglé 
 - **Mesuré** : 12 400 ms → « 13 s » ; 3 000 ms → « 3 s » ; 1 seul `rejoindre` en 4 s dans chaque cas.
 - **Décision prise seul** : garder le code tapé dans le champ (sans cela, « réessayez dans N s » obligeait à le retaper).
   Pas de compte à rebours ni de bouton grisé : la consigne demande le message, et le serveur reste juge.
+
+## Reprise refusée : `REPRISE_IMPOSSIBLE` (protocole 2)
+
+Trouvé en écrivant les bancs : au protocole 2, toute reprise refusée répond `REPRISE_IMPOSSIBLE` ; la page ne
+connaissait que `SALON_EXPIRE`, `SALON_INCONNU`, `JETON_INVALIDE`, `JEU_INCOMPATIBLE`. Banc : `arbitrages-reprise.js`.
+
+- **Avant (exécuté)** : `ECHEC RPa au chargement : « Jouer à distance » / « Cette partie n’est plus disponible. »,
+  mode ligne, place PARTI2` ; `ECHEC RPb rechargement suivant : 1 reprise tentée` — la place morte n'était jamais
+  oubliée : chaque ouverture de la page retentait la reprise et restait sur l'accueil à distance ;
+  `ECHEC RPc reprise refusée en cours de jeu : … place R39G3Y`.
+- **Changé** : `REPRISE_IMPOSSIBLE` rejoint la liste des refus qui font oublier la place (au chargement : retour au jeu
+  local enregistré, en le disant).
+- **Mesuré** : au chargement, « La partie à distance n’a pas pu être reprise » / « Cette partie n’est plus disponible.
+  Vous revenez au jeu contre la machine. », place oubliée ; rechargement suivant : 0 reprise tentée.

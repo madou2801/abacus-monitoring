@@ -1963,7 +1963,9 @@
         }
         return;
       }
-      var perdu = m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
+      /* REPRISE_IMPOSSIBLE : seul refus d'une reprise au protocole 2, quelle
+         qu'en soit la cause ; les autres codes viennent d'un serveur ancien. */
+      var perdu = m.code === 'REPRISE_IMPOSSIBLE' || m.code === 'SALON_EXPIRE' || m.code === 'SALON_INCONNU' ||
                   m.code === 'JETON_INVALIDE' || m.code === 'JEU_INCOMPATIBLE';
       if (perdu) {
         salon = null; dansSalon = false; memoriserSalon();
