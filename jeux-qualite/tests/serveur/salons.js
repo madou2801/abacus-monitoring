@@ -50,16 +50,16 @@ const attendre = async (c, predicat, ms = 2000, max = 12) => {
   /* ---------- 2. codes d'erreur sur reprise ---------- */
   {
     const a = await connecter(PORT);
-    a.json({ type: 'reprendre', jeu: 'morpion', code: 'ZZZZ', jeton: 'x' });
+    a.json({ type: 'reprendre', jeu: 'morpion', code: 'ZZZZZZ', jeton: 'x' });
     const m1 = await attendre(a, (m) => m.type === 'erreur');
-    dire(m1 && m1.code === 'SALON_EXPIRE', '2a salon inexistant -> ' + JSON.stringify(m1 && m1.code));
+    dire(m1 && m1.code === 'REPRISE_IMPOSSIBLE', '2a salon inexistant -> ' + JSON.stringify(m1 && m1.code));
 
     a.json({ type: 'creer', jeu: 'morpion', options: { grille: '3' }, nom: 'A' });
     const s = await attendre(a, (m) => m.type === 'salon');
     const b = await connecter(PORT);
     b.json({ type: 'reprendre', jeu: 'morpion', code: s.code, jeton: 'faux' });
     const m2 = await attendre(b, (m) => m.type === 'erreur');
-    dire(m2 && m2.code === 'JETON_INVALIDE', '2b jeton inconnu -> ' + JSON.stringify(m2 && m2.code));
+    dire(m2 && m2.code === 'REPRISE_IMPOSSIBLE', '2b jeton inconnu -> ' + JSON.stringify(m2 && m2.code));
     a.fin(); b.fin();
   }
 

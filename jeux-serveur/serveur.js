@@ -321,9 +321,9 @@ class Connexion {
     this.ecrire(0x9, Buffer.alloc(0));
   }
 
-  fermer(code) {
+  fermer(code, motif) {
     if (!this.ouverte) return;
-    const charge = Buffer.alloc(2);
+    const charge = Buffer.concat([Buffer.alloc(2), Buffer.from(motif || '', 'utf8')]);
     charge.writeUInt16BE(code || 1000, 0);
     this.ecrire(0x8, charge);
     this.ouverte = false;
@@ -972,19 +972,18 @@ function attacher(conn) {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
       /* Une reprise ne coûte jamais de jeton : un jeton valide passe
          toujours, c'est un joueur qui retrouve sa partie. Le jeton fait
-         128 bits : le laisser examiner ne rouvre aucun balayage. */
+         128 bits : le laisser examiner ne rouvre aucun balayage. Un échec,
+         quelle qu'en soit la cause (salon inconnu, autre jeu, jeton faux),
+         reçoit la même réponse : rien n'apprend si le salon existe. */
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
       const j = salon && typeof msg.jeton === 'string' && (!msg.jeu || msg.jeu === salon.jeu)
         ? salon.joueurs.find((x) => x.jeton === msg.jeton) : null;
-      if (!j) {
-        if (!salon) return erreur('Ce salon n’existe plus.', 'SALON_EXPIRE');
-        if (msg.jeu && msg.jeu !== salon.jeu) {
-          return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
-        }
-        return erreur('Place introuvable dans ce salon.', 'JETON_INVALIDE');
-      }
-      if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(1000);
+      if (!j) return erreur('Cette partie n’est plus disponible.', 'REPRISE_IMPOSSIBLE');
+      /* Le même jeton ouvert ailleurs (autre onglet, ancienne connexion) :
+         l'ancienne est fermée avec 4001, que la page ne doit jamais
+         reprendre d'elle-même — sinon deux onglets se la disputent sans fin. */
+      if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(4001, 'remplacée');
       j.conn = conn;
       entrer(salon, j.place, j.jeton);
       return;

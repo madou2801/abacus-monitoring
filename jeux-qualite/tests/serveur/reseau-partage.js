@@ -65,7 +65,7 @@ async function rejoindre(c, code) { c.json({ type: 'rejoindre', code: code, jeu:
   cx = await connecter(PORT, '127.0.0.1', ip(ECOLE));
   cx.json({ type: 'reprendre', code: sien.code, jeton: 'faux', jeu: 'morpion' });
   r = await attendre(cx, 'salon');
-  dire(r && r.type === 'erreur' && r.code !== 'TROP_DE_TENTATIVES', 'S2 — reprise avec un jeton faux, seau vide : refusée, sans passer par le seau (' + (r && r.code) + ')');
+  dire(r && r.type === 'erreur' && r.code === 'REPRISE_IMPOSSIBLE', 'S2 — reprise avec un jeton faux, seau vide : refusée sans dire si le salon existe (' + (r && r.code) + ')');
   cx.fin();
 
   /* 3. un bon code est accepté en moins de deux secondes */

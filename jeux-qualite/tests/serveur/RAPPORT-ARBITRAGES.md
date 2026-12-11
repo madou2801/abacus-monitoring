@@ -105,7 +105,10 @@ Un attaquant en boucle fermée, lui, est coupé par le plafond de 200 messages
 en 10 s par connexion (18/18 pour le joueur légitime). Conclusion : sur une
 adresse partagée avec un attaquant actif, le joueur légitime est bloqué tant
 que dure l'attaque ; les autres adresses ne le sont pas, et l'attaquant
-n'examine qu'un code par seconde (32^6 codes : ~34 ans pour la moitié). Le
+n'examine qu'un code par seconde. Ce qu'il lui faut pour tomber sur **un**
+salon dépend du nombre de salons ouverts : 32^6 / S secondes en moyenne, soit
+~34 ans avec un salon, ~124 jours avec 100 salons ouverts, ~12 jours avec
+1 000 (contre 1 048 576 / S avec quatre signes : ~3 h avec 100 salons). Le
 lien d'invitation ne change rien (il passe par `rejoindre`). Piste non
 implémentée : ne pas exiger de jeton de réseau quand le code est bon serait
 un oracle ; une piste saine serait un jeton d'invitation joint au lien.
@@ -120,3 +123,40 @@ trois codes examinés puis refus sans coupure. Tous passent.
 
 **Reste.** La reprise fausse renvoie encore des codes distincts
 (`SALON_EXPIRE`, `JETON_INVALIDE`) : uniformisée au point 3.
+
+## 3. Reprise uniforme et fermeture 4001 (point 2 du propriétaire)
+
+**Avant.** Échec de reprise : `SALON_EXPIRE`, `JETON_INVALIDE` ou
+`JEU_INCOMPATIBLE` selon la cause — un oracle sur l'existence d'un salon
+(depuis le point 2, sans aucun plafond : état intermédiaire de la branche,
+jamais déployé). Reprise réussie : ancienne connexion fermée en **1000**.
+
+**Banc** `serveur/q3-reprise.js` (11 contrôles). Sur le code du point 2 :
+8 échecs, dont « salon inconnu : SALON_EXPIRE » et « chaque ancienne reçoit
+4001 « remplacée » (1000/) ».
+
+**Changé.**
+- Tout échec de `reprendre` : `{code:'REPRISE_IMPOSSIBLE', message:'Cette
+  partie n’est plus disponible.'}` — salon inconnu, salon d'un autre jeu (même
+  avec le bon jeton), jeton faux ou absent, code absent ; les cinq réponses
+  sont identiques octet pour octet. Aucun jeton consommé (mesuré : 55 reprises
+  refusées, puis 20 codes faux tous examinés). Une reprise valide passe même
+  seau du réseau vide.
+- Reprise réussie : l'ancienne connexion du même jeton reçoit une trame Close
+  **4001**, motif « remplacée » (`Connexion.fermer(code, motif)`).
+- Mesuré : dix reprises alternées entre deux adresses, chaque nouvelle entre
+  (10/10), chaque ancienne reçoit 4001/remplacée ; ensuite 1,5 s de silence
+  sur la dernière connexion, nombre de connexions stable : pas de boucle côté
+  serveur (une boucle ne peut venir que d'une page qui se reconnecte sur 4001,
+  ce que le protocole lui interdit).
+
+**Bancs existants mis à jour.** `salons.js` (2a, 2b) et `reseau-partage.js`
+attendent `REPRISE_IMPOSSIBLE`. Les pages qui distinguaient `SALON_EXPIRE`
+(retour au mode local, L2) doivent traiter `REPRISE_IMPOSSIBLE` : c'est la part
+des agents des pages.
+
+**Constaté en passant, non corrigé (hors des points demandés).** Le défaut
+connu de la revue 6 (section 8) se mesure : une connexion que le client ferme
+sans trame Close (FIN seul) reste comptée dans `/sante` et « présente » jusqu'à
+la sonde de vie (25 à 50 s). Le banc ne compare donc pas le nombre absolu de
+connexions.
