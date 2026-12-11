@@ -209,3 +209,28 @@ simulée plus tard.
 
 **Reste.** Pas de compte à rebours ni de bouton grisé pendant l'attente : le joueur peut
 réessayer plus tôt, le serveur refusera encore.
+
+## Relance finale des bancs du morpion et du Puissance 4
+
+`BANC_PORT=3921 node jeux-qualite/tests/morpion/tout.js` puis `…/puissance4/tout.js`, à la
+tête de la branche (vrai serveur de cette copie : **protocole 1**).
+
+| Banc | Morpion | Puissance 4 |
+|---|---|---|
+| f1-bornes, f2-antisymétrie, f3-latence (morpion), tournois, q6-moyen (P4) | passent | passent |
+| transitions (copie `morpion/banc-transitions.js`) | passe | passe |
+| arbitrages (Q1, P1, P2, P3, P5, Q7) | passe | passe |
+| ligne.js | **2 échecs** : R1 (« salon créé sur le vrai serveur : code null »), puis banc interrompu | idem |
+| revue5.js | **4 échecs** : L1, L2 (interrompus : le plateau reste caché), L4-h, L5-a | idem |
+
+**Ces échecs viennent du seul protocole 2.** Tous jouent contre le vrai serveur, qui
+annonce `protocole: 1` : la nouvelle page répond « Le serveur de jeu n'est pas encore à
+jour. », ferme la connexion et ne joue pas — c'est le comportement voulu au point 1.
+Vérification faite : dans un clone jetable (`git clone --shared`, hors du dépôt), le seul
+changement `const PROTOCOLE = 2;` dans `jeux-serveur/serveur.js` suffit pour que
+`revue5.js` et `ligne.js` **passent entièrement** pour les deux jeux. Ce clone n'est pas
+le serveur du protocole 2 de l'autre lot (ni 4001, ni `PERIME` sur `numero`, ni codes à
+six caractères) : à refaire après intégration.
+
+`banc-ligne.js` (b-3, b-4, R8) attendait la phrase du serveur pour `TROP_DE_TENTATIVES` ;
+il accepte maintenant « Trop d'essais, réessayez dans … » pour la version de travail.
