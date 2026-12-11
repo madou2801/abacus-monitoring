@@ -108,3 +108,28 @@ un rechargement en ligne apporte la nouvelle page.
 nouveau client affiche « pas encore à jour ». Les bancs existants qui jouent contre le
 vrai serveur (revue5 L1, L2-a, L4-h, L5-a ; ligne.js) échouent donc tant que le serveur
 du protocole 2 n'est pas intégré (voir la fin de ce rapport).
+
+## Point 2 — deux onglets, même place (fermeture 4001)
+
+Banc : `arbitrages.js P2`. Deux onglets du même navigateur (même `localStorage`, même
+place mémorisée), un faux serveur au protocole 2 qui ferme en **4001** la connexion
+remplacée à chaque reprise ; 30 s simulées par pas de 100 ms, et toutes les 2 s les deux
+onglets « redeviennent visibles » et « retrouvent le réseau ».
+
+**Avant (mesuré, morpion) :** boucle d'expulsions — 9 ouvertures de socket dans A et 8
+dans B en 30 s ; A affichait « Connexion perdue » et relançait la reprise à chaque retour
+de l'onglet ; une page seule fermée en 4001 lançait encore 3 essais automatiques.
+
+**Changé (les deux pages).** Fermeture 4001 : aucune reprise automatique (drapeau
+`remplacee`, qui bloque aussi `visibilitychange` et `online`), panneau « Partie ouverte
+dans un autre onglet » avec « Reprendre ici » (geste manuel, le seul qui relance) et
+« Revenir au jeu à deux ». La place mémorisée est gardée.
+
+**Mesuré après (les deux jeux) :** 1 ouverture dans A, 1 dans B en 30 s ; après
+« Reprendre ici » dans A, 10 s : 2 dans A, 1 dans B, B affiche le panneau à son tour ;
+page seule en 4001 : 1 socket en 30 s.
+
+**Reste.** Rouvrir (recharger) un onglet reprend la place d'office au chargement et
+expulse l'autre une fois : c'est un geste du joueur, pas une boucle. Le vrai serveur de
+cette copie ferme encore en 1000 (protocole 1) : contre lui, l'ancien comportement
+subsiste jusqu'à l'intégration du serveur.

@@ -696,6 +696,10 @@
   var PROTOCOLE = 2;
   var derniereDemande = null;   /* type de la derniere demande d'entree envoyee */
   var majDemandee = null;       /* promesse de registration.update(), si demandee */
+  /* La place a ete reprise par une autre connexion (autre onglet, autre
+     appareil : fermeture 4001). Plus aucune reprise automatique : deux onglets
+     se la seraient arrachee sans fin. Seul « Reprendre ici » la redemande. */
+  var remplacee = false;
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
   var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
   /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
@@ -1423,7 +1427,7 @@
      et que la connexion est tombee, on la reprend sans attendre un clic. Sur
      l'accueil, sans salon, il n'y a rien a reprendre. */
   function lancerReprise() {
-    if (mode !== 'ligne' || repriseAuto.essai || document.hidden) return;
+    if (mode !== 'ligne' || repriseAuto.essai || document.hidden || remplacee) return;
     if (!salon || !salon.code || !salon.jeton) return;
     if (ws && ws.readyState <= 1) return;         /* ouverte, ou en cours d'ouverture */
     if (ws) fermerConnexion();                    /* fermee, mais pas encore signalee */
@@ -1531,6 +1535,8 @@
       arreterVeille();
       if (mode !== 'ligne') return;
       var code = ev && ev.code;
+      /* 4001 : la meme place a ete reprise ailleurs. On ne la redemande pas. */
+      if (code === 4001) { partieRemplacee(); return; }
       /* Essai de reconnexion automatique manque : on passe au suivant. */
       if (repriseAuto.essai && code !== 1008 && programmerReprise()) return;
       if (!ouvert) { panneauInjoignable(); return; }
@@ -1576,6 +1582,18 @@
       $('panTexte').textContent = 'Connexion au serveur…';
       $('panTexte').hidden = false;
     }
+  }
+
+  function partieRemplacee() {
+    arreterReprise();
+    remplacee = true;
+    repriseDemarrage = null;
+    ouvrirPanneau('Partie ouverte dans un autre onglet',
+      'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
+      'Vous pouvez la reprendre ici : l’autre fenêtre perdra alors la main.',
+      null, 'Reprendre ici', function () { remplacee = false; reprendre(); },
+      'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+    announce('Partie ouverte dans un autre onglet.');
   }
 
   function panneauInjoignable() {
@@ -1996,6 +2014,7 @@
                  comme tout changement de mode ; sinon le score local revient. */
   function revenirAuLocal(versMode, oublier, aZero) {
     repriseDemarrage = null;
+    remplacee = false;
     arreterReprise();
     fermerConnexion();
     salon = null; mancheSalon = 0;

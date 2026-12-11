@@ -372,6 +372,87 @@ function executer(jeu) {
   };
 
   /* ------------------------------------------------------------------ */
+  /* Point 2 — deux onglets, meme place memorisee.                      */
+  /* ------------------------------------------------------------------ */
+  /* Faux serveur du protocole 2 pour plusieurs pages : il ouvre les sockets
+     qui se connectent, repond « pong », et a chaque reprise valide ferme la
+     connexion qui tenait la place avec le code 4001. */
+  function fauxServeur(pages) {
+    var vus = {}, titulaire = null;
+    return async function () {
+      for (var i = 0; i < pages.length; i++) {
+        var p = pages[i];
+        var res = await F.resume(p);
+        for (var k = 0; k < res.length; k++) {
+          if (res[k].etat === 0 && !res[k].fermee) await F.ouvrir(p, k);
+          var cle = i + ':' + k, deja = vus[cle] || 0;
+          var env = res[k].envois;
+          for (var n = deja; n < env.length; n++) {
+            var m = env[n];
+            if (m.type === 'ping') await F.recevoir(p, k, { type: 'pong' });
+            if (m.type === 'reprendre') {
+              if (titulaire && !(titulaire.i === i && titulaire.k === k)) await F.couper(pages[titulaire.i], titulaire.k, 4001);
+              titulaire = { i: i, k: k };
+              await F.recevoir(p, k, msgSalon(2));
+              await F.recevoir(p, k, msgEtat(2));
+            }
+          }
+          vus[cle] = env.length;
+        }
+      }
+    };
+  }
+
+  CONSTATS.P2 = async function () {
+    var r = [], st = {};
+    st[G.cleSalon] = { code: CODE6, place: 1, jeton: 'jeton-a' };
+    var A = await ouvrir({ stockage: st, horloge: true });
+    var B = await ouvrir({ ctx: A.ctx });
+    var servir = fauxServeur([A, B]);
+    /* 30 s simulees, par pas de 100 ms ; toutes les 2 s, les deux onglets
+       redeviennent « visibles » et le reseau « revient » (changements d'onglet). */
+    for (var t = 0; t < 300; t++) {
+      await servir();
+      if (t % 20 === 10) { await evenement.visible(A); await evenement.reseau(A); await evenement.visible(B); await evenement.reseau(B); }
+      await avancer(A, 100);
+    }
+    await servir();
+    var nA = await F.nb(A), nB = await F.nb(B);
+    var panA = await panneau(A), sB = await sonde(B), panB = await panneau(B);
+    r.push({ ok: nA === 1 && nB === 1 && panA.visible && /autre onglet/.test(panA.titre) && panA.boutons.indexOf('Reprendre ici') >= 0 && sB.dansSalon && !panB.visible,
+      texte: 'P2-a deux onglets, meme place, 30 s simulees avec changements d\'onglet : ' + nA + ' ouverture(s) de socket dans A, ' + nB + ' dans B (attendu 1 et 1, aucune boucle) ; A affiche ' +
+        (panA.visible ? '« ' + panA.titre + ' », boutons ' + JSON.stringify(panA.boutons) : 'RIEN') + ' ; B ' + (sB.dansSalon ? 'tient la place' : 'n\'a PAS la place') });
+    /* « Reprendre ici » dans A : A reprend, B est remplace a son tour, et ne revient pas seul */
+    var clic = await cliquer(A, 'Reprendre ici');
+    for (t = 0; t < 100; t++) {
+      await servir();
+      if (t % 20 === 10) { await evenement.visible(A); await evenement.reseau(A); await evenement.visible(B); await evenement.reseau(B); }
+      await avancer(A, 100);
+    }
+    await servir();
+    nA = await F.nb(A); nB = await F.nb(B);
+    var sA = await sonde(A); panB = await panneau(B);
+    r.push({ ok: clic && nA === 2 && nB === 1 && sA.dansSalon && panB.visible && /autre onglet/.test(panB.titre),
+      texte: 'P2-b « Reprendre ici » dans A ' + (clic ? '' : '(bouton ABSENT) ') + ': 10 s plus tard ' + nA + ' ouverture(s) dans A, ' + nB + ' dans B (attendu 2 et 1) ; A ' + (sA.dansSalon ? 'tient la place' : 'n\'a PAS la place') +
+        ', B affiche ' + (panB.visible ? '« ' + panB.titre + ' »' : 'RIEN') });
+    await A.fermer();
+
+    /* c) une seule page recoit 4001 : pas de serie de reprises, meme au retour de la page ou du reseau */
+    var p = await ouvrir({ stockage: st, horloge: true });
+    await F.ouvrir(p, 0);
+    await F.recevoir(p, 0, msgSalon(2)); await F.recevoir(p, 0, msgEtat(2));
+    await F.couper(p, 0, 4001);
+    await evenement.visible(p); await evenement.reseau(p);
+    await avancer(p, 30000);
+    var nb = await F.nb(p), pan = await panneau(p), garde = await memoire(p, G.cleSalon);
+    r.push({ ok: nb === 1 && pan.visible && /autre onglet/.test(pan.titre) && pan.boutons.indexOf('Reprendre ici') >= 0 && garde !== null,
+      texte: 'P2-c fermeture 4001 puis page visible et reseau revenu : ' + nb + ' socket(s) en 30 s (attendu 1) ; panneau ' + (pan.visible ? '« ' + pan.titre + ' » — « ' + pan.texte + ' », boutons ' + JSON.stringify(pan.boutons) : 'ABSENT') +
+        ' ; place memorisee ' + (garde ? 'gardee' : 'perdue') });
+    await p.fermer();
+    return r;
+  };
+
+  /* ------------------------------------------------------------------ */
 
   async function tout() {
     var noms = Object.keys(CONSTATS).filter(function (n) { return !demandes.length || demandes.indexOf(n) >= 0; });
