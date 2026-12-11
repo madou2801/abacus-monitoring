@@ -14,7 +14,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 
 const RACINE = path.join(__dirname, '..');
-const sortie = process.argv[2];
+const sortie = process.argv.slice(2).filter((a) => a.indexOf('--') !== 0)[0];
 if (!sortie) { console.error('usage : node jeux-qualite/paquets-revue.js <dossier de sortie>'); process.exit(2); }
 fs.mkdirSync(sortie, { recursive: true });
 
@@ -25,10 +25,20 @@ const lire = (f) => masquer(fs.readFileSync(path.join(RACINE, f), 'utf8'));
 const brief = lire('jeux-qualite/BRIEF-REVUE-5.md');
 /* Le compte rendu de la dernière vague de corrections passe avant le brief :
    c'est lui qui dit ce qu'il faut attaquer maintenant. */
-const compteRendu = fs.existsSync(path.join(RACINE, 'jeux-qualite/COMPTE-RENDU-REVUE-6.md'))
-  ? lire('jeux-qualite/COMPTE-RENDU-REVUE-6.md').replace(/\s+$/, '') + '\n\n---\n\n' : '';
-let version = '';
-try { version = execSync('git rev-parse --short HEAD', { cwd: RACINE }).toString().trim(); } catch (e) {}
+let version = '', versionLongue = '';
+try {
+  version = execSync('git rev-parse --short HEAD', { cwd: RACINE }).toString().trim();
+  versionLongue = execSync('git rev-parse HEAD', { cwd: RACINE }).toString().trim();
+} catch (e) {}
+/* Les comptes rendus, du plus récent au plus ancien : le premier dit ce qu'il
+   faut attaquer maintenant, les suivants donnent le contexte. */
+const COMPTES_RENDUS = ['jeux-qualite/COMPTE-RENDU-ARBITRAGES.md', 'jeux-qualite/COMPTE-RENDU-REVUE-6.md'];
+const recette = (process.argv.find((a) => a.indexOf('--recette=') === 0) || '').slice(10);
+const compteRendu = COMPTES_RENDUS.filter((f) => fs.existsSync(path.join(RACINE, f)))
+  .map((f) => lire(f).replace(/COMMIT_EXACT/g, '`' + (versionLongue || 'inconnue') + '`')
+    .replace(/RESULTAT_RECETTE/g, recette || 'non renseigné').replace(/\s+$/, '') + '\n\n---\n\n').join('');
+/* --seulement=01-serveur,02-bataille : ne fabriquer que ces paquets */
+const seulement = (process.argv.find((a) => a.indexOf('--seulement=') === 0) || '').slice(12).split(',').filter(Boolean);
 
 /* Le seul module « bataille » du serveur : de « bataille: { » à l'accolade
    fermante de même retrait. */
@@ -43,7 +53,7 @@ function moduleBataille() {
 
 const JEUX = ['solitaire', 'morpion', 'puissance4', 'taupes', 'dames', 'awale', 'mots', 'memory', 'taquin'];
 const paquets = [];
-paquets.push({ nom: '01-serveur', titre: 'serveur multijoueur', fichiers: ['jeux-serveur/nginx-jeux.conf', 'jeux-serveur/deploy-jeux.sh', 'jeux-serveur/serveur.js'] });
+paquets.push({ nom: '01-serveur', titre: 'serveur multijoueur', fichiers: ['jeux-serveur/nginx-jeux.conf', 'jeux-serveur/deploy-jeux.sh', 'jeux-serveur/retour-arriere.sh', 'jeux-serveur/serveur.js'] });
 paquets.push({ nom: '02-bataille', titre: 'bataille navale', fichiers: ['bataille/sw.js', 'bataille/manifest.webmanifest', 'bataille/index.html'], bataille: true });
 JEUX.forEach((j, i) => paquets.push({
   nom: ('0' + (i + 3)).slice(-2) + '-' + j, titre: j,
@@ -57,7 +67,7 @@ function bloc(nom, texte) {
   return '\n\n---\n\n## FICHIER À RELIRE : `' + nom + '` (' + nb + ' lignes)\n\n`````\n' + texte + (texte.slice(-1) === '\n' ? '' : '\n') + '`````\n';
 }
 
-paquets.forEach((p) => {
+paquets.filter((p) => !seulement.length || seulement.indexOf(p.nom) >= 0).forEach((p) => {
   const noms = p.fichiers.slice();
   let corps = '';
   p.fichiers.forEach((f) => { if (fs.existsSync(path.join(RACINE, f))) corps += bloc(f, lire(f)); else noms.splice(noms.indexOf(f), 1); });
@@ -67,10 +77,10 @@ paquets.forEach((p) => {
     corps += bloc(nom, m.texte); noms.push(nom);
   }
   const tete = '> **Paquet de revue — ' + p.titre + '.** Version ' + (version || 'inconnue') + ' de la branche.\n'
-    + '> Ce document contient ' + (compteRendu ? 'le compte rendu des dernières corrections, le brief n° 5' : 'le brief') + ', puis ' + noms.length + ' fichier' + (noms.length > 1 ? 's' : '') + ' à relire :\n'
+    + '> Ce document contient ' + (compteRendu ? 'les comptes rendus des dernières corrections (le plus récent d’abord), le brief n° 5' : 'le brief') + ', puis ' + noms.length + ' fichier' + (noms.length > 1 ? 's' : '') + ' à relire :\n'
     + noms.map((n) => '> - `' + n + '`').join('\n') + '\n'
     + (compteRendu
-      ? '> Lisez le compte rendu, puis le brief, avant le code. Répondez selon la section 3 du brief, et aux questions de la section 10 du compte rendu qui portent sur ces fichiers.\n\n'
+      ? '> Lisez les comptes rendus, puis le brief, avant le code. Cibles prioritaires : la section 3 du premier compte rendu, puis ses écarts (section 2). Répondez selon la section 3 du brief.\n\n'
       : '> Lisez le brief en entier avant le code. Répondez selon la section 3, et aux questions de la section 6 qui portent sur ces fichiers.\n\n');
   const texte = tete + compteRendu + brief.replace(/\s+$/, '') + corps;
   const cible = path.join(sortie, 'revue-' + p.nom + '.md');
