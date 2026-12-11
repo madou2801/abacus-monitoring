@@ -279,7 +279,15 @@ const NB_CLIENTS = Number(arg('clients', 2));
 const DOSSIER = fs.mkdtempSync(path.join(os.tmpdir(), 'charge-jeux-'));
 const FICHIER_SAUVEGARDE = path.join(DOSSIER, 'salons.json');
 const resultats = { commit: '', date: new Date().toISOString(), machine: { coeurs: os.cpus().length, modele: os.cpus()[0].model, memoire_mo: Math.round(os.totalmem() / 1048576) }, node: process.version, paliers: [], refus: null, sauvegarde: null, endurance: null };
-try { resultats.commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: RACINE, encoding: 'utf8' }).trim(); } catch (e) {}
+/* la version mesurée est celle du serveur, pas celle du banc : dernier commit qui touche serveur.js, et s'il est modifié */
+try {
+  const g = (a) => execFileSync('git', a, { cwd: RACINE, encoding: 'utf8' }).trim();
+  resultats.commit = g(['rev-parse', '--short', 'HEAD']);
+  resultats.serveur = g(['log', '-1', '--format=%h', '--', 'jeux-serveur/serveur.js']) + (g(['status', '--porcelain', '--', 'jeux-serveur/serveur.js']) ? ' (modifié)' : '');
+  let pareil = true;
+  try { execFileSync('git', ['diff', '--quiet', '7749f73', '--', 'jeux-serveur/serveur.js'], { cwd: RACINE }); } catch (e) { pareil = false; }
+  resultats.serveur += pareil ? ', identique à 7749f73' : ', DIFFÉRENT de 7749f73';
+} catch (e) {}
 
 const dort = (ms) => new Promise((r) => setTimeout(r, ms));
 const lireStat = (pid) => {
@@ -518,7 +526,7 @@ async function endurance(minutes, n) {
 }
 
 (async () => {
-  dire('banc de charge sur ' + resultats.commit + ', serveur ' + SERVEUR + ', port ' + PORT + ', sauvegarde dans ' + DOSSIER + ', ' + NB_CLIENTS + ' sous-processus clients');
+  dire('banc de charge (tête ' + resultats.commit + ', serveur.js de ' + resultats.serveur + '), serveur ' + SERVEUR + ', port ' + PORT + ', sauvegarde dans ' + DOSSIER + ', ' + NB_CLIENTS + ' sous-processus clients');
   if (MODE === 'endurance') await endurance(Number(positionnels[1] || 60), Number(positionnels[2] || 100));
   else if (MODE === 'paliers') await complet(positionnels.slice(1).map(Number), false);
   else await complet([20, 100, 500, 1000], true);
