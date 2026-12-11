@@ -272,3 +272,45 @@ plus effacer le fichier à la relecture. Gain : un arrêt brutal ne perd que les
    salon fautif (ou ne relire qu'un instantané plus ancien que la panne).
 4. Fenêtre : un coup confirmé dans les 10 s avant la panne est toujours perdu,
    et les pages doivent toujours savoir traiter `REPRISE_IMPOSSIBLE`.
+
+## 6. Compression (point 6 du propriétaire)
+
+**Avant.** À chaque requête : `readFile`, SHA-1 et `zlib.gzip` recalculés.
+Pas de `Content-Length` (réponse en morceaux) ; `HEAD` passait par le même
+chemin (corps retiré par Node, mais gzip calculé pour rien et pas de
+longueur). Le banc sur le code du point 5 : 9 échecs, dont « Content-Length
+undefined » et « fichier de moins de 1 Kio (icon.svg) : servi en clair » (en
+clair, mais sans longueur).
+
+**Banc** `serveur/q6-compression.js` (13 contrôles), copie jetable de
+`taquin`, `site`, `memory` ; sous `JEUX_ESSAI=1`, le serveur journalise
+« gzip calculé : <chemin> » à chaque compression.
+
+**Changé** (`serveur.js`, `servirFichier`).
+- `fs.stat` puis cache en mémoire par chemin réel : `{version = mtimeMs:taille,
+  contenu, empreinte SHA-1, gz}`. Même version : ni lecture, ni empreinte, ni
+  compression. Variante gzip calculée à la première demande, une seule fois
+  même pour des requêtes simultanées (file d'attente de rappels).
+- Cache borné : `JEUX_MAX_CACHE_FICHIERS` (256) et `JEUX_MAX_CACHE_OCTETS`
+  (64 Mio, clair + gzip), le moins récemment servi sort.
+- `Content-Length` toujours posé ; `HEAD` : mêmes en-têtes que `GET`, sans
+  corps. ETag inchangé : `"<sha1[0..20]>"` en clair, `"<sha1>-gz"` compressé ;
+  `W/` accepté dans `If-None-Match`. `Vary: Accept-Encoding` sur 200 et 304.
+  Échec de gzip : servi en clair avec l'ETag en clair.
+- Crochet d'essai `?essai-panne-fichier` déplacé dans le rappel de `fs.stat`
+  (sinon un fichier en cache ne passait plus par le rappel de lecture).
+
+**Mesuré.** 20 requêtes gzip de `/taquin/` (10 à la suite, 10 en parallèle) :
+**1** compression, 20 réponses identiques (9 437 octets pour 28 738). Fichier
+modifié : 1 compression de plus, nouvel ETag ; même taille et date changée :
+recalculé. Cache borné à 2 : trois pages puis la première → 4 compressions
+(3 sans borne). Sans gzip (`Accept-Encoding` absent ou `identity`) : en clair,
+aucune compression. `HEAD` : corps vide, `Content-Length` 9 437 / 28 738.
+
+**nginx** (`nginx-jeux.conf`) : documenté qu'il ne faut pas recompresser.
+L'affirmation « nginx ne recompresse pas une réponse qui a déjà
+`Content-Encoding` » est **vérifiée dans le code source de nginx** (branche
+`master`, `ngx_http_gzip_filter_module.c`, lignes 233-234 du filtre
+d'en-têtes), **pas sur le VPS** ni sur sa version de nginx.
+
+**Bancs existants** : `mise-en-ligne.js` (S3, S5) et `lot-c.js` passent.

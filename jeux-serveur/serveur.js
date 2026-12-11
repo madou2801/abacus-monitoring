@@ -1153,6 +1153,44 @@ const TYPES = {
   '.md': 'text/plain; charset=utf-8'
 };
 
+/* Fichiers servis, gardés en mémoire avec leur empreinte et leur variante
+   gzip : compresser une page de 30 Ko à chaque requête coûtait quelques
+   millisecondes de calcul chaque fois. Une entrée vaut pour une version du
+   fichier (date de modification et taille) ; le cache est borné en nombre
+   et en octets, la plus anciennement servie sort la première. */
+const MAX_CACHE_FICHIERS = reglage('MAX_CACHE_FICHIERS', 256);
+const MAX_CACHE_OCTETS = reglage('MAX_CACHE_OCTETS', 64 * 1024 * 1024);
+const cacheFichiers = new Map();   /* chemin réel → { chemin, version, contenu, empreinte, gz, attenteGz, octets } */
+let octetsEnCache = 0;
+
+function mettreEnCache(reel, entree) {
+  const ancienne = cacheFichiers.get(reel);
+  if (ancienne) { octetsEnCache -= ancienne.octets; cacheFichiers.delete(reel); }
+  cacheFichiers.set(reel, entree);
+  octetsEnCache += entree.octets;
+  while (cacheFichiers.size > MAX_CACHE_FICHIERS || (octetsEnCache > MAX_CACHE_OCTETS && cacheFichiers.size > 1)) {
+    const [k, v] = cacheFichiers.entries().next().value;
+    cacheFichiers.delete(k); octetsEnCache -= v.octets;
+  }
+}
+
+/* La variante gzip d'une entrée, calculée une seule fois même si plusieurs
+   requêtes la demandent en même temps. Rappel : (erreur, tampon). */
+function variantGzip(reel, entree, rappel) {
+  if (entree.gz) { rappel(null, entree.gz); return; }
+  if (entree.attenteGz) { entree.attenteGz.push(rappel); return; }
+  entree.attenteGz = [rappel];
+  zlib.gzip(entree.contenu, (err, serre) => {
+    const attente = entree.attenteGz; entree.attenteGz = null;
+    if (!err) {
+      if (process.env.JEUX_ESSAI === '1') console.log('gzip calculé : ' + reel);
+      entree.gz = serre;
+      if (cacheFichiers.get(reel) === entree) { entree.octets += serre.length; octetsEnCache += serre.length; }
+    }
+    for (const f of attente) f(err, serre);
+  });
+}
+
 function servirFichier(req, res) {
   /* Ce serveur ne fait que lire : toute autre méthode est refusée d'emblée. */
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -1228,34 +1266,58 @@ function servirFichier(req, res) {
   fs.realpath(cible, garde('http-fichier', (errReel, reel) => {
     if (errReel) { res.writeHead(404).end('Introuvable'); return; }
     if (reel !== base && !reel.startsWith(base + path.sep)) { res.writeHead(403).end('Interdit'); return; }
-    fs.readFile(reel, garde('http-fichier', (err, contenu) => {
+    fs.stat(reel, garde('http-fichier', (errStat, infos) => {
       /* Banc d'essai seulement : une exception dans ce rappel. Inerte sans JEUX_ESSAI=1. */
       if (panneEssai) throw new Error('panne de lecture provoquée par le banc d’essai');
-      if (err) { res.writeHead(404).end('Introuvable'); return; }
-      /* « no-cache » oblige le navigateur à redemander chaque page — c'est
-         voulu, une correction doit arriver tout de suite — mais sans ETag il
-         la retéléchargeait entière à chaque visite. Avec l'empreinte, une
-         page inchangée coûte une réponse 304 sans corps. */
-      const type = TYPES[path.extname(reel).toLowerCase()] || 'application/octet-stream';
-      const empreinte = crypto.createHash('sha1').update(contenu).digest('hex').slice(0, 20);
-      const veutGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
-      const compresse = veutGzip && contenu.length >= 1024 && /^(text\/|application\/(json|manifest\+json)|image\/svg)/.test(type);
-      const entetes = {
-        'Content-Type': type,
-        'Cache-Control': 'no-cache',
-        'ETag': '"' + empreinte + (compresse ? '-gz' : '') + '"',
-        'Vary': 'Accept-Encoding'
-      };
-      const connues = String(req.headers['if-none-match'] || '').split(',').map((e) => e.trim().replace(/^W\//, ''));
-      if (connues.indexOf(entetes.ETag) >= 0) { res.writeHead(304, entetes).end(); return; }
-      if (!compresse) { res.writeHead(200, entetes).end(contenu); return; }
-      zlib.gzip(contenu, garde('http-fichier', (errGzip, serre) => {
-        if (errGzip) { res.writeHead(200, entetes).end(contenu); return; }
-        entetes['Content-Encoding'] = 'gzip';
-        res.writeHead(200, entetes).end(serre);
+      if (errStat || !infos.isFile()) { res.writeHead(404).end('Introuvable'); return; }
+      const version = infos.mtimeMs + ':' + infos.size;
+      const enCache = cacheFichiers.get(reel);
+      if (enCache && enCache.version === version) {
+        cacheFichiers.delete(reel); cacheFichiers.set(reel, enCache);    /* la plus récemment servie, en queue */
+        repondre(enCache);
+        return;
+      }
+      fs.readFile(reel, garde('http-fichier', (err, contenu) => {
+        if (err) { res.writeHead(404).end('Introuvable'); return; }
+        const entree = {
+          chemin: reel, version: version, contenu: contenu, gz: null, attenteGz: null, octets: contenu.length,
+          empreinte: crypto.createHash('sha1').update(contenu).digest('hex').slice(0, 20)
+        };
+        mettreEnCache(reel, entree);
+        repondre(entree);
       }, secours));
     }, secours));
   }, secours));
+
+  /* « no-cache » oblige le navigateur à redemander chaque page — c'est
+     voulu, une correction doit arriver tout de suite — mais sans ETag il la
+     retéléchargeait entière à chaque visite. Avec l'empreinte, une page
+     inchangée coûte une réponse 304 sans corps. HEAD reçoit les en-têtes du
+     GET, Content-Length compris, sans le corps. */
+  function repondre(entree) {
+    const type = TYPES[path.extname(entree.chemin).toLowerCase()] || 'application/octet-stream';
+    const veutGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+    const compresse = veutGzip && entree.contenu.length >= 1024 && /^(text\/|application\/(json|manifest\+json)|image\/svg)/.test(type);
+    const entetes = {
+      'Content-Type': type,
+      'Cache-Control': 'no-cache',
+      'ETag': '"' + entree.empreinte + (compresse ? '-gz' : '') + '"',
+      'Vary': 'Accept-Encoding'
+    };
+    const connues = String(req.headers['if-none-match'] || '').split(',').map((e) => e.trim().replace(/^W\//, ''));
+    if (connues.indexOf(entetes.ETag) >= 0) { res.writeHead(304, entetes).end(); return; }
+    const envoyer = (corps) => {
+      entetes['Content-Length'] = corps.length;
+      res.writeHead(200, entetes);
+      res.end(req.method === 'HEAD' ? undefined : corps);
+    };
+    if (!compresse) { envoyer(entree.contenu); return; }
+    variantGzip(entree.chemin, entree, garde('http-fichier', (errGzip, serre) => {
+      if (errGzip) { entetes.ETag = '"' + entree.empreinte + '"'; envoyer(entree.contenu); return; }
+      entetes['Content-Encoding'] = 'gzip';
+      envoyer(serre);
+    }, secours));
+  }
 }
 
 /* ====================================================================== */
