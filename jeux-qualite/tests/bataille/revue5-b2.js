@@ -72,19 +72,22 @@ O.executer(async (nav, c, menage) => {
   c.dire(p.ouvert && /Jouer à distance/.test(p.titre), 'B2g reprise après redémarrage : « ' + p.titre + ' » — ' + p.texte.slice(0, 40));
   await srv.arreter('SIGKILL');
 
-  /* ---------- 4. trop de codes refusés (1008) ---------- */
-  srv = await O.lancerServeur(PORT, { JEUX_MAX_ECHECS_PAR_CONNEXION: '3' });
+  /* ---------- 4. trop de codes refusés ---------- */
+  /* Depuis les seaux à jetons (Q9), la connexion n'est plus fermée : le
+     quatrième code faux d'affilée est refusé (TROP_DE_TENTATIVES, avec un
+     délai), la page le dit et ne réessaie pas d'elle-même. */
+  srv = await O.lancerServeur(PORT, {});
   const T = await O.ouvrir(nav, B, null, err);
   await O.passerEnLigne(T);
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < 4; k++) {
     await T.fill('#champCode', 'ZZZ' + (k + 2));
     await T.getByRole('button', { name: 'Rejoindre' }).click();
-    await T.waitForTimeout(350);
+    await T.waitForTimeout(200);
   }
   await T.waitForTimeout(500);
   p = await O.panneau(T);
-  c.dire(p.ouvert && /Jouer à distance/.test(p.titre) && /trop d’essais/.test(p.texte),
-    'B2h connexion fermée par le serveur pour trop d’essais (1008) : « ' + p.titre + ' » — ' + p.texte.slice(0, 60));
+  c.dire(p.ouvert && /Jouer à distance/.test(p.titre) && /trop d’essais/i.test(p.texte),
+    'B2h quatre codes faux d’affilée : refus « trop d’essais » lisible : « ' + p.titre + ' » — ' + p.texte.slice(0, 60));
   await srv.arreter('SIGKILL');
 
   c.dire(err.length === 0, 'B2i aucune erreur de script : ' + JSON.stringify(err.slice(0, 3)));

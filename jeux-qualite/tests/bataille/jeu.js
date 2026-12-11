@@ -16,7 +16,9 @@ const URL = 'file://' + require('path').resolve(__dirname, '../../../bataille/in
   const page = await nav.newPage({ viewport: { width: 1280, height: 900 } });
   const err = [];
   page.on('pageerror', (e) => err.push(e.message.split('\n')[0]));
-  page.on('console', (m) => { if (m.type() === 'error') err.push('console: ' + m.text().slice(0, 90)); });
+  /* page ouverte en file:// : les polices du site (/polices/) y sont
+     introuvables, c'est prévu (repli sur la police du système, Q5) */
+  page.on('console', (m) => { if (m.type() === 'error' && !/\/polices\//.test((m.location() || {}).url || '')) err.push('console: ' + m.text().slice(0, 90)); });
   await page.goto(URL);
   await page.waitForFunction(() => window.__bataille);
 
