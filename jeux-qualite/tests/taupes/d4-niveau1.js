@@ -84,15 +84,19 @@ function ligne(carte, x0, x1) {
   var s = ''; for (var X = x0; X <= x1; X++) s += (carte[X].s >= 10 ? 'X' : carte[X].s); return s;
 }
 
+/* Depuis Q2, le niveau porte la banquette sol(208, 12, 126) (ancienne V3).
+   Les autres variantes sont mesurees sur l'ancien terrain, banquette retiree. */
+function sansBanquette(h) { return O.remplacer(h, 'sol(208, 12, 126)', 'sol(208, 0, 126)'); }
 var VARIANTES = [
-  { nom: 'niveau actuel (fosse 200..219, 20 px)', f: null, x1: 199 },
+  { nom: 'niveau actuel : banquette de 12 px (sol 208..219 en y=126 ; vide 200..207)', f: null, x1: 199 },
+  { nom: 'ancien niveau (fosse 200..219, 20 px, sans banquette)', x1: 199, ancien: true, f: sansBanquette },
   { nom: 'V1 rive droite avancee de 10 px (fosse 200..209, 10 px)', x1: 199,
-    f: function (h) { return O.remplacer(h, 'sol(220, 260, 120)', 'sol(210, 270, 120)'); } },
+    f: function (h) { return O.remplacer(sansBanquette(h), 'sol(220, 260, 120)', 'sol(210, 270, 120)'); } },
   { nom: 'V2 rive gauche prolongee de 8 px (fosse 208..219, 12 px)', x1: 207,
-    f: function (h) { return O.remplacer(h, 'sol(0, 200, 120),', 'sol(0, 208, 120),'); } },
-  { nom: 'V3 marche de 6 px au pied de la rive droite (banquette 208..219 en y=126 ; vide 200..207)', x1: 199,
-    f: function (h) { return O.remplacer(h, 'sol(220, 260, 120)\n', 'sol(220, 260, 120),\n        sol(208, 12, 126)\n'); } }
+    f: function (h) { return O.remplacer(sansBanquette(h), 'sol(0, 200, 120),', 'sol(0, 208, 120),'); } }
 ];
+
+module.exports = { partie: partie, fenetres: fenetres, texteFenetres: texteFenetres, plusLarge: plusLarge };
 
 if (require.main === module) (function () {
   var R = O.rapport('D4 niveau 1 — cartographie');
@@ -126,12 +130,16 @@ if (require.main === module) (function () {
         });
         res.rien = cartes.rien.s;
         resume.push(res);
-        if (!v.f) {
-          /* detail de la solution connue, 185..199 */
+        if (v.ancien) {
+          /* detail de la solution connue, 185..199, sur l'ancien terrain */
           var d = []; for (var X = 185; X <= 199; X++) d.push(X + ':' + cartes.A[X].s + '/' + cartes.B[X].s + '/' + cartes.C[X].s);
           R.note('detail X:A/B/C — ' + d.join(' '));
           R.dire([194, 195, 196, 197, 198].every(function (x) { return cartes.A[x].s >= 7; }),
-            'la fenetre annoncee 194..198 reussit avec la solution connue (A)');
+            'ancien terrain : la fenetre annoncee 194..198 reussit avec la solution connue (A)');
+        }
+        if (!v.f) {
+          R.dire([180, 190, 199].every(function (x) { return cartes.A[x].s >= 7; }) && res.B.large >= 20,
+            'niveau actuel : solution connue (A) tenue en 180, 190, 199 ; batisseuse seule (B) sur ' + res.B.large + ' px');
         }
         return page.close();
       });
