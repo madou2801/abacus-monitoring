@@ -526,6 +526,97 @@ function executer(jeu) {
   };
 
   /* ------------------------------------------------------------------ */
+  /* Point 5 — lien d'invitation.                                       */
+  /* ------------------------------------------------------------------ */
+  var resumeEnvois = function (l) { return (l || []).map(function (m) { return m.type + (m.code ? ' ' + m.code : ''); }).join(', '); };
+
+  CONSTATS.P5 = async function () {
+    var r = [], p, s, pan, env, a, st;
+    var adresse = function (q) { return q.page.evaluate(function () { return location.search; }); };
+
+    /* a) le parametre est retire une fois entre ; un rechargement reprend, ne rejoint pas */
+    p = await ouvrir({ requete: '?salon=xyz789' });
+    await F.ouvrir(p, 0);
+    var premier = resumeEnvois(await F.envois(p, 0));
+    await repondre(p, 0, 'nouveau');
+    a = await adresse(p);
+    await p.page.reload();
+    await jusqua(function () { return p.page.evaluate(function () { return typeof window.__ab === 'function'; }); }, 5000);
+    await F.ouvrir(p, 0);
+    var second = resumeEnvois(await F.envois(p, 0));
+    r.push({ ok: premier === 'rejoindre XYZ789' && a === '' && second === 'reprendre XYZ789',
+      texte: 'P5-a « ?salon=xyz789 » : envoye « ' + premier + ' », adresse ensuite « ' + a + ' » (attendu vide) ; apres rechargement : « ' + second + ' » (attendu reprendre XYZ789)' });
+    await p.fermer();
+
+    /* b) partie en cours dans un autre salon : on demande avant de la quitter */
+    st = {}; st[G.cleSalon] = { code: CODE6, place: 1, jeton: 'jeton-a' };
+    p = await ouvrir({ stockage: st, requete: '?salon=WXY789' });
+    await pause(100);
+    var nb = await F.nb(p);
+    if (nb) await F.ouvrir(p, 0);
+    env = nb ? await F.envois(p, 0) : [];
+    pan = await panneau(p);
+    var demande = pan.visible && /partie en cours/i.test(pan.titre + ' ' + pan.texte) && types(env, 'rejoindre').length === 0 && types(env, 'reprendre').length === 0;
+    r.push({ ok: demande && pan.boutons.length === 2,
+      texte: 'P5-b place tenue dans ' + CODE6 + ', lien vers WXY789 : avant toute reponse, ' + nb + ' socket(s), envoye « ' + resumeEnvois(env) + ' » ; panneau ' +
+        (pan.visible ? '« ' + pan.titre + ' » — « ' + pan.texte + ' », boutons ' + JSON.stringify(pan.boutons) : 'ABSENT') + ' (attendu une question, rien d\'envoye)' });
+    /* b1) on confirme : l'ancienne place est rendue (reprendre puis quitter), puis on rejoint */
+    var oui = pan.boutons.filter(function (b) { return /WXY789|Rejoindre/.test(b); })[0];
+    var clic = oui ? await cliquer(p, oui) : false;
+    await pause(100);
+    var res = await F.resume(p), rendue = false, rejoint = false, k;
+    for (k = 0; k < res.length; k++) {
+      if (res[k].etat === 0) { await F.ouvrir(p, k); }
+    }
+    res = await F.resume(p);
+    for (k = 0; k < res.length; k++) {
+      var t = resumeEnvois(res[k].envois);
+      if (t === 'reprendre ' + CODE6 + ', quitter' && res[k].envois[0].jeton === 'jeton-a' && res[k].envois[0].protocole === 2) rendue = true;
+      if (t === 'rejoindre WXY789') { rejoint = true; await repondre(p, k, 'nouveau'); }
+    }
+    var garde = await memoire(p, G.cleSalon);
+    s = await sonde(p);
+    r.push({ ok: clic && rendue && rejoint && s.dansSalon && !!garde && garde.indexOf('WXY789') >= 0,
+      texte: 'P5-b1 « ' + oui + ' » : envois par socket ' + JSON.stringify(res.map(function (x) { return resumeEnvois(x.envois); })) + ' ; ancienne place ' + (rendue ? 'rendue' : 'NON rendue') +
+        ', nouveau salon ' + (s.dansSalon && s.salon ? s.salon.code : 'NON rejoint') + ', place memorisee ' + memoireTexte(garde) });
+    await p.fermer();
+    /* b2) on refuse : l'ancienne partie reprend, rien n'est rejoint */
+    p = await ouvrir({ stockage: st, requete: '?salon=WXY789' });
+    await pause(100);
+    pan = await panneau(p);
+    var non = pan.boutons.filter(function (b) { return /Reprendre/.test(b); })[0];
+    clic = non ? await cliquer(p, non) : false;
+    await pause(100);
+    res = await F.resume(p);
+    for (k = 0; k < res.length; k++) if (res[k].etat === 0) await F.ouvrir(p, k);
+    res = await F.resume(p);
+    var tous = res.map(function (x) { return resumeEnvois(x.envois); });
+    if (res.length) await repondre(p, res.length - 1, 'nouveau');
+    s = await sonde(p); garde = await memoire(p, G.cleSalon);
+    r.push({ ok: clic && tous.join(' | ') === 'reprendre ' + CODE6 && s.dansSalon && s.salon && s.salon.code === CODE6 && garde.indexOf(CODE6) >= 0,
+      texte: 'P5-b2 « ' + non + ' » : envois ' + JSON.stringify(tous) + ' (attendu une seule reprise de ' + CODE6 + ') ; salon ' + (s.salon ? s.salon.code : 'aucun') + ', place memorisee ' + memoireTexte(garde) });
+    await p.fermer();
+
+    /* c) lien vers un salon expire, complet, ou d'un autre jeu : un message clair, qui parle du lien */
+    var refus = [
+      { code: 'SALON_INCONNU', message: 'Aucun salon ne porte ce code.' },
+      { code: 'SALON_EXPIRE', message: 'Ce salon n’existe plus.' },
+      { code: 'SALON_COMPLET', message: 'Ce salon est complet.' },
+      { code: 'JEU_INCOMPATIBLE', message: 'Ce code est celui d’une partie de Bataille navale.' }
+    ];
+    for (k = 0; k < refus.length; k++) {
+      p = await ouvrir({ requete: '?salon=QRS456' });
+      await F.ouvrir(p, 0);
+      await F.recevoir(p, 0, o.fusion({ type: 'erreur' }, refus[k]));
+      pan = await panneau(p);
+      r.push({ ok: pan.visible && /lien/.test(pan.texte) && pan.texte !== refus[k].message && pan.boutons.indexOf('Créer un salon') >= 0,
+        texte: 'P5-c lien refuse (' + refus[k].code + ', serveur : « ' + refus[k].message + ' ») : a l\'ecran « ' + pan.titre + ' » — « ' + pan.texte + ' », boutons ' + JSON.stringify(pan.boutons) });
+      await p.fermer();
+    }
+    return r;
+  };
+
+  /* ------------------------------------------------------------------ */
 
   async function tout() {
     var noms = Object.keys(CONSTATS).filter(function (n) { return !demandes.length || demandes.indexOf(n) >= 0; });

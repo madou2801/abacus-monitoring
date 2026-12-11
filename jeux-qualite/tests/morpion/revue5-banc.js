@@ -831,13 +831,18 @@ function executer(jeu) {
     env = (await F.envois(p, 0)) || [];
     var propre = env.map(function (m) { return m.type + ' ' + (m.code || ''); }).join(',');
     await p.fermer();
-    /* ... et un autre code que la place memorisee est une vraie invitation */
+    /* ... et un autre code que la place memorisee est une vraie invitation. Depuis
+       l'arbitrage du point 5, la page demande d'abord confirmation (detail du
+       oui et du non : arbitrages.js P5) ; « Rejoindre » envoie alors « rejoindre ». */
     p = await ouvrir({ fausse: true, stockage: st, requete: '?salon=WXYZ' });
-    await F.ouvrir(p, 0);
-    env = (await F.envois(p, 0)) || [];
+    var question = (await panneau(p)).titre;
+    await p.page.getByRole('button', { name: 'Rejoindre le salon WXYZ' }).click({ timeout: 1500 }).catch(function () {});
+    var k5 = (await F.nb(p)) - 1;
+    if (k5 >= 0) await F.ouvrir(p, k5);
+    env = (k5 >= 0 ? await F.envois(p, k5) : null) || [];
     var autre = env.map(function (m) { return m.type + ' ' + (m.code || ''); }).join(',');
-    r.push({ ok: propre === 'reprendre ABCD' && autre === 'rejoindre WXYZ',
-      texte: 'L5-e place memorisee ABCD : « ?salon=ABCD » envoie « ' + propre + ' » (attendu reprendre ABCD), « ?salon=WXYZ » envoie « ' + autre + ' » (attendu rejoindre WXYZ)' });
+    r.push({ ok: propre === 'reprendre ABCD' && /partie en cours/.test(question) && autre === 'rejoindre WXYZ',
+      texte: 'L5-e place memorisee ABCD : « ?salon=ABCD » envoie « ' + propre + ' » (attendu reprendre ABCD), « ?salon=WXYZ » demande « ' + question + ' » puis envoie « ' + autre + ' » (attendu rejoindre WXYZ)' });
     await p.fermer();
 
     /* f) bouton « Inviter » du panneau d'attente : navigator.share s'il existe */

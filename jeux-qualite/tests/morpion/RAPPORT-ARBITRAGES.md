@@ -163,3 +163,33 @@ Banc : `arbitrages.js P3`. Point de départ : 3 échecs sur 4 par jeu (délais f
 
 **Reste.** Les échecs de L4-h (vrai serveur, protocole 1) sont attendus jusqu'à
 l'intégration du serveur.
+
+## Point 5 — lien d'invitation
+
+Banc : `arbitrages.js P5`. Point de départ : 7 échecs sur 8 par jeu.
+
+- **`?salon=` retiré une fois entré : vérifié, déjà fait** (P5-a passait avant : adresse
+  vide après l'entrée, et un rechargement envoie `reprendre`, pas un second `rejoindre`).
+- **Partie à distance en cours dans un autre salon.** Avant : la page rejoignait le
+  nouveau salon d'office, l'ancienne place restait occupée jusqu'à expiration.
+  Maintenant : rien n'est envoyé, panneau « Quitter votre partie en cours ? » (« … votre
+  place y sera rendue, et une manche entamée sera perdue. »), boutons « Rejoindre le
+  salon WXY789 » et « Reprendre ma partie ».
+  - Oui : connexion jetable `reprendre` (avec `protocole: 2`) puis `quitter` — portée de
+    `rendrePlace()` de la bataille —, place oubliée, puis `rejoindre` sur la connexion
+    principale (mesuré : `["reprendre ABC234, quitter", "rejoindre WXY789"]`).
+  - Non : une seule `reprendre` de l'ancienne place ; le lien est oublié (le paramètre est
+    déjà retiré de l'adresse). Si l'ancienne partie a disparu, retour au mode local
+    enregistré, comme toute reprise au chargement.
+- **Lien vers un salon expiré, complet ou d'un autre jeu** : message qui parle du lien au
+  lieu de la phrase brute du serveur (« Aucun salon ne porte ce code. » devient « Ce lien
+  d'invitation ne mène plus à aucune partie : le salon a expiré ou a été fermé. Demandez
+  un nouveau lien, ou créez votre salon. » ; idem `SALON_EXPIRE`, `REPRISE_IMPOSSIBLE`,
+  `SALON_COMPLET`, `JEU_INCOMPATIBLE`). Un code saisi à la main garde le texte du serveur.
+
+Banc existant ajusté : `revue5-banc.js` L5-e attendait le `rejoindre` immédiat ; il
+attend maintenant la question, puis `rejoindre` après « Rejoindre le salon WXYZ ».
+
+**Reste.** Pendant la question, changer de mode par le sélecteur oublie l'ancienne place
+sans la rendre (elle expire d'elle-même). Sans réseau au moment du « oui », la place
+n'est pas rendue (même limite qu'à la bataille).
