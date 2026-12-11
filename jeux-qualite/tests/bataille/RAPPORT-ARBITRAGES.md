@@ -131,3 +131,17 @@ Banc : `arbitrages-p5.js` (port 3913), serveur simulé du protocole 2.
   (12 contrôles) contre le vrai serveur de cette copie.
 - **Décision prise seul** : toute place mémorisée compte comme « partie en cours », même un salon où l'on attend encore
   l'adversaire (la page ne sait pas, avant de reprendre, où en est le salon).
+
+## Point 7 de l'arbitrage — tir en deux temps au doigt seulement (confirmé, aucun changement de code)
+
+Banc : `arbitrages-p6.js` (port 3913 ; nommé d'après l'ordre de ma consigne, où c'est le 6ᵉ point). Ajoute le
+**stylet**, que B6 ne couvrait pas : événements `Input.dispatchMouseEvent` de Chromium avec `pointerType: 'pen'`
+(émulation, pas un vrai stylet ni un vrai écran tactile).
+
+- **Exécuté, passe sur le code tel quel** : souris (`pointerType` « mouse ») un clic = un tir ; stylet (« pen ») un appui
+  = un tir ; clavier (flèche puis Entrée) un geste = un tir ; doigt (« touch ») premier toucher = visée, 0 tir, second
+  toucher = tir. En ligne contre le serveur simulé : stylet 1 coup (numéro 0) au premier appui ; doigt 0 coup au premier
+  toucher, 1 au second ; souris 1 coup.
+- **Sensibilité du banc (mutation)** : avec `type !== 'mouse'` au lieu de `type === 'touch'`, `ECHEC P6b stylet
+  (pointerType ["pen"]) : un appui, tirs [12]` et `ECHEC P6e en ligne, stylet : un appui, coups envoyés []`.
+- **Changé** : rien dans la page — le code de la revue 6 (B6) applique déjà l'arbitrage.
