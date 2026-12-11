@@ -63,18 +63,17 @@ const attendre = async (c, predicat, ms = 2000, max = 12) => {
     a.fin(); b.fin();
   }
 
-  /* ---------- 3. limite de tentatives de code ---------- */
+  /* ---------- 3. limite de tentatives de code (seau de la connexion, Q9) ---------- */
   {
     const a = await connecter(PORT);
-    let refus = 0, coupe = false;
-    for (let i = 0; i < 25; i++) {
-      a.json({ type: 'rejoindre', jeu: 'morpion', code: 'AA' + String(i).padStart(2, '0'), nom: 'X' });
+    const recus = [];
+    for (let i = 0; i < 5; i++) {
+      a.json({ type: 'rejoindre', jeu: 'morpion', code: 'AAAA' + String(i).padStart(2, '0'), nom: 'X' });
       const m = await attendre(a, (m) => m.type === 'erreur' || m.ferme, 900, 4);
-      if (!m) break;
-      if (m.ferme) { coupe = true; dire(true, '3 connexion coupee apres ' + refus + ' tentatives (code ' + m.code + ')'); break; }
-      refus++;
+      recus.push(m && (m.ferme ? 'ferme' : m.code));
     }
-    if (!coupe) dire(false, '3 aucune coupure apres ' + refus + ' tentatives de code');
+    dire(recus.slice(0, 3).every((c) => c === 'SALON_INCONNU') && recus.slice(3).every((c) => c === 'TROP_DE_TENTATIVES'),
+      '3 trois codes faux examines, les suivants refuses sans examen, sans coupure : ' + recus.join(' '));
     a.fin();
   }
 

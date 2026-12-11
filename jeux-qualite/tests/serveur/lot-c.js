@@ -61,25 +61,26 @@ const ip = (a) => ({ 'X-Real-IP': a });
   dire(lotB[5][1].code === 'TROP_DE_SALONS', 'X-Real-IP venu d’un pair non déclaré est ignoré : six adresses prétendues, un seul réseau compté (' + lotB[5][1].code + ')');
   lotB.forEach(x => x[0].fin());
 
-  /* ---------- codes essayés en vain : par connexion ---------- */
+  /* ---------- codes essayés en vain : par connexion (seau de 3 jetons, Q9) ---------- */
   let c = await connecter(A, '127.0.0.1', ip('10.3.3.3'));
   const essayer = async (cx, code) => { cx.json({ type: 'rejoindre', code, jeu: 'morpion' }); return attendre(cx, null, 1500); };
-  let r; for (let k = 0; k < 10; k++) r = await essayer(c, 'ZZZ' + 'ABCDEFGHJK'[k]);
+  let r; for (let k = 0; k < 2; k++) r = await essayer(c, 'ZZZZZ' + 'ABCDEFGHJK'[k]);
   const milieu = r;
   r = await essayer(c, codeOuvert);                       /* un succès… */
   const entre = r;
   c.json({ type: 'quitter' }); await attendre(c, 'parti');
-  let dernier = null, ferme = null;
-  for (let k = 0; k < 10; k++) { r = await essayer(c, 'YYY' + 'ABCDEFGHJK'[k]); if (r && r.ferme) { ferme = r; break; } dernier = r; }
-  if (!ferme) ferme = await attendre(c, null, 1000);
-  dire(milieu.code === 'SALON_INCONNU' && entre.type === 'salon' && ferme && ferme.ferme === 1008,
-    'par connexion : 20 codes refusés ferment la connexion (1008), et un succès au milieu ne remet pas le compteur à zéro');
+  const troisieme = await essayer(c, 'YYYYYA');
+  const quatrieme = await essayer(c, 'YYYYYB');
+  dire(milieu.code === 'SALON_INCONNU' && entre.type === 'salon' && troisieme && troisieme.code === 'SALON_INCONNU' &&
+    quatrieme && quatrieme.code === 'TROP_DE_TENTATIVES' && quatrieme.attente > 0 && !c.ferme,
+    'par connexion : 3 codes refusés vident le seau, le 4e est refusé sans examen avec une attente (' + (quatrieme && quatrieme.attente) + ' ms), un succès au milieu ne rend aucun jeton, la connexion reste ouverte');
+  c.fin();
 
-  /* ---------- codes essayés en vain : par réseau ---------- */
+  /* ---------- codes essayés en vain : par réseau (seau de 20 jetons, Q9) ---------- */
   let total = 0;
-  for (let n = 0; n < 6 && total < 120; n++) {
+  for (let n = 0; n < 7 && total < 20; n++) {
     const cx = await connecter(A, '127.0.0.1', ip('10.4.4.4'));
-    for (let k = 0; k < 20 && total < 120; k++) { const x = await essayer(cx, 'Q' + String(1000 + total).slice(1)); if (x && x.code === 'SALON_INCONNU') total++; }
+    for (let k = 0; k < 3 && total < 20; k++) { const x = await essayer(cx, 'Q' + String(10000 + total).slice(1)); if (x && x.code === 'SALON_INCONNU') total++; }
     cx.fin();
   }
   let cx = await connecter(A, '127.0.0.1', ip('10.4.4.4'));
@@ -89,8 +90,8 @@ const ip = (a) => ({ 'X-Real-IP': a });
   /* le salon ouvert a été pris puis rendu par l'essai précédent : il a une place libre */
   cx = await connecter(A, '127.0.0.1', ip('10.5.5.5'));
   const voisin = await essayer(cx, codeOuvert);
-  dire(total === 120 && bloque && bloque.code === 'TROP_DE_TENTATIVES' && creeQuandMeme.type === 'salon' && voisin && voisin.type === 'salon',
-    'par réseau : après 120 codes refusés en dix minutes, le réseau 10.4.4.4 passe au ralenti — l’essai qui suit aussitôt est écarté (' + (bloque && bloque.code) + ') — mais peut encore créer ; le réseau 10.5.5.5 rejoint normalement (suite : reseau-partage.js)');
+  dire(total === 20 && bloque && bloque.code === 'TROP_DE_TENTATIVES' && creeQuandMeme.type === 'salon' && voisin && voisin.type === 'salon',
+    'par réseau : après 20 codes refusés, le seau du réseau 10.4.4.4 est vide — même un bon code est refusé sans examen (' + (bloque && bloque.code) + ', attente ' + (bloque && bloque.attente) + ' ms) — mais il peut encore créer ; le réseau 10.5.5.5 rejoint normalement (suite : reseau-partage.js, q9-seaux.js)');
 
   /* ---------- message périmé ---------- */
   const etat = await attendre(cx, 'etat');

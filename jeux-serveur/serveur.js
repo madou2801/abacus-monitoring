@@ -20,7 +20,7 @@
  *                du site lui-même (aucun par défaut).
  *
  * Chaque plafond ci-dessous se règle sans toucher au code, par une variable
- * du même nom préfixée de JEUX_ (JEUX_MAX_ECHECS_PAR_IP=300, par exemple).
+ * du même nom préfixée de JEUX_ (JEUX_SEAU_RESEAU_JETONS=40, par exemple).
  */
 
 'use strict';
@@ -63,21 +63,18 @@ const MAX_SALONS = reglage('MAX_SALONS', 2000);
 const MAX_SALONS_PAR_IP = reglage('MAX_SALONS_PAR_IP', 60);
 const MAX_CONNEXIONS_PAR_IP = reglage('MAX_CONNEXIONS_PAR_IP', 100);
 
-/* Codes de salon essayés en vain. Par connexion : au-delà, elle est coupée.
-   Par réseau, sur une fenêtre de temps : au-delà, plus aucun code n'est
-   accepté de ce réseau jusqu'à la fin de la fenêtre. Un succès ne remet rien
-   à zéro, sans quoi rejoindre son propre salon rechargeait le compteur.
-   120 essais en dix minutes : trente élèves qui se trompent quatre fois
-   passent ; un balayage des 1 048 576 codes prendrait deux mois. */
-const MAX_ECHECS_PAR_CONNEXION = reglage('MAX_ECHECS_PAR_CONNEXION', 20);
-const MAX_ECHECS_PAR_IP = reglage('MAX_ECHECS_PAR_IP', 120);
-const FENETRE_ECHECS_MS = reglage('FENETRE_ECHECS_MS', 10 * 60 * 1000);
-/* Plafond atteint, le réseau n'est pas coupé : il passe au ralenti, un code
-   examiné par seconde pour tout le réseau. Une école ou un opérateur mobile
-   partagent une adresse entre des centaines de joueurs ; les bloquer dix
-   minutes pour les essais d'un seul les punissait tous. */
-const RALENTI_MS = reglage('RALENTI_MS', 1000);
-const MAX_IPS_SUIVIES = reglage('MAX_IPS_SUIVIES', 20000);   /* le compteur lui-même reste borné */
+/* Codes de salon essayés en vain : deux seaux à jetons. Seul un code faux
+   reçu par « rejoindre » coûte un jeton, dans les deux seaux ; une entrée
+   réussie et une reprise n'en coûtent jamais. Seau vide : refus immédiat,
+   avec l'attente avant le prochain jeton, sans examiner le code ; aucune
+   file d'attente, aucune coupure.
+   - Par réseau : 20 jetons, un de plus par seconde. Une classe qui se trompe
+     de code passe ; un balayage des 32^6 codes demanderait trente-quatre ans.
+   - Par connexion : 3 jetons, un de plus toutes les deux secondes. Une seule
+     page qui s'acharne ne vide pas le seau de tout son réseau d'un coup. */
+const SEAU_RESEAU = { capacite: reglage('SEAU_RESEAU_JETONS', 20), recharge: reglage('SEAU_RESEAU_RECHARGE_MS', 1000) };
+const SEAU_CONNEXION = { capacite: reglage('SEAU_CONNEXION_JETONS', 3), recharge: reglage('SEAU_CONNEXION_RECHARGE_MS', 2000) };
+const MAX_SEAUX = reglage('MAX_SEAUX', 20000);   /* seaux de réseau gardés en mémoire, au plus */
 
 const FRAGMENTS_MS = reglage('FRAGMENTS_MS', 15 * 1000);     /* un message entamé doit se finir */
 const SANS_SALON_MS = reglage('SANS_SALON_MS', 15 * 60 * 1000);  /* connexion ouverte sans salon */
@@ -838,39 +835,36 @@ function cleReseau(ip) {
   return groupes.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
 }
 
-const echecsParReseau = new Map();      /* clé → { n, debut } */
 const connexionsParReseau = new Map();  /* clé → nombre */
 
-function echecsDe(cle, maintenant) {
-  const e = echecsParReseau.get(cle);
-  if (!e) return 0;
-  if (maintenant - e.debut > FENETRE_ECHECS_MS) { echecsParReseau.delete(cle); return 0; }
-  return e.n;
+/* ---- Seaux à jetons ---------------------------------------------------- */
+
+/* Un seau garde ses jetons (fractionnaires) et l'instant du dernier calcul ;
+   il se remplit au fil du temps, jusqu'à sa capacité. */
+function seauNeuf(regle, t) { return { jetons: regle.capacite, maj: t }; }
+function remplir(seau, regle, t) {
+  seau.jetons = Math.min(regle.capacite, seau.jetons + Math.max(0, t - seau.maj) / regle.recharge);
+  seau.maj = t;
+}
+/* Millisecondes avant le prochain jeton entier ; 0 s'il y en a un. */
+function attenteSeau(seau, regle, t) {
+  if (!seau) return 0;
+  remplir(seau, regle, t);
+  return seau.jetons >= 1 ? 0 : Math.max(1, Math.ceil((1 - seau.jetons) * regle.recharge));
 }
 
-function noterEchec(cle) {
-  const maintenant = Date.now();
-  let e = echecsParReseau.get(cle);
-  if (!e || maintenant - e.debut > FENETRE_ECHECS_MS) {
-    e = { n: 0, debut: maintenant };
-    echecsParReseau.delete(cle);
-    echecsParReseau.set(cle, e);
-    /* le registre ne grossit pas sans fin : au-delà du plafond, le plus ancien sort */
-    if (echecsParReseau.size > MAX_IPS_SUIVIES) echecsParReseau.delete(echecsParReseau.keys().next().value);
-  }
-  e.n++;
-  if (e.n >= MAX_ECHECS_PAR_IP) e.prochain = maintenant + RALENTI_MS;
-}
-
-/* Plafond atteint : ce réseau a-t-il droit à un essai maintenant ? Si oui,
-   le créneau est pris, et le suivant s'ouvre dans RALENTI_MS. */
-function creneauRalenti(cle) {
-  const maintenant = Date.now();
-  if (echecsDe(cle, maintenant) < MAX_ECHECS_PAR_IP) return true;
-  const e = echecsParReseau.get(cle);
-  if (maintenant < (e.prochain || 0)) return false;
-  e.prochain = maintenant + RALENTI_MS;
-  return true;
+/* Un réseau n'a de seau que s'il a perdu un jeton : un seau plein n'a pas
+   besoin d'exister. La table est bornée (le plus ancien sort) et le balayage
+   retire les seaux redevenus pleins. */
+const seauxReseau = new Map();   /* clé de réseau → seau */
+function puiserReseau(cle, t) {
+  let seau = seauxReseau.get(cle);
+  if (seau) seauxReseau.delete(cle);     /* remis en queue : la table reste dans l'ordre d'usage */
+  else seau = seauNeuf(SEAU_RESEAU, t);
+  remplir(seau, SEAU_RESEAU, t);
+  seau.jetons -= 1;
+  seauxReseau.set(cle, seau);
+  while (seauxReseau.size > MAX_SEAUX) seauxReseau.delete(seauxReseau.keys().next().value);
 }
 
 function attacher(conn) {
@@ -881,18 +875,8 @@ function attacher(conn) {
      erreur en cherchant le mot « salon » dans une phrase francaise. */
   const erreur = (message, code) =>
     conn.envoyer({ type: 'erreur', message: message, code: code || 'AUTRE' });
-  let essaisSalon = 0;
   let fenetreDebut = Date.now(), fenetreMessages = 0;
-
-  /* Un code refusé : il compte pour la connexion et pour le réseau. */
-  const echec = (message, code) => {
-    noterEchec(reseau);
-    erreur(message, code);
-    if (++essaisSalon >= MAX_ECHECS_PAR_CONNEXION) conn.fermer(1008);
-  };
-  const auPlafond = () => echecsDe(reseau, Date.now()) >= MAX_ECHECS_PAR_IP;
-  const tropDEssais = () =>
-    erreur('Trop de codes essayés depuis ce réseau. Réessayez dans un instant.', 'TROP_DE_TENTATIVES');
+  const seauConnexion = seauNeuf(SEAU_CONNEXION, Date.now());
   const entrer = (salon, place, jeton) => {
     moi = { salon: salon, place: place, jeton: jeton };
     conn.sansSalonDepuis = 0;
@@ -952,20 +936,30 @@ function attacher(conn) {
     if (msg.type === 'rejoindre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
       /* Un code tient sur quatre a six caracteres : sans plafond, on pouvait les
-         essayer en rafale jusqu'a tomber sur un salon ouvert. Plafond atteint,
-         le réseau n'a plus qu'un essai par seconde, tous joueurs confondus :
-         l'essai écarté n'examine pas le code et ne compte pas comme un échec. */
-      if (!creneauRalenti(reseau)) return tropDEssais();
+         essayer en rafale jusqu'a tomber sur un salon ouvert. Un seau vide
+         (réseau ou connexion) : refus immédiat, le code n'est pas examiné. */
+      const t = Date.now();
+      const attente = Math.max(attenteSeau(seauxReseau.get(reseau), SEAU_RESEAU, t), attenteSeau(seauConnexion, SEAU_CONNEXION, t));
+      if (attente > 0) {
+        conn.envoyer({ type: 'erreur', code: 'TROP_DE_TENTATIVES', attente: attente,
+          message: 'Trop d’essais, réessayez dans ' + Math.ceil(attente / 1000) + ' s.' });
+        return;
+      }
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return echec('Aucun salon ne porte ce code.', 'SALON_INCONNU');
+      if (!salon) {
+        /* seul un code qui ne désigne aucun salon coûte un jeton */
+        seauConnexion.jetons -= 1;
+        puiserReseau(reseau, t);
+        return erreur('Aucun salon ne porte ce code.', 'SALON_INCONNU');
+      }
       /* Les codes sont communs a tous les jeux : sans ce controle, le Puissance 4
          pouvait rejoindre un salon de morpion et recevait un plateau dont il ne
          connaissait ni la taille ni les regles. */
       if (msg.jeu && msg.jeu !== salon.jeu) {
-        return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+        return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
       }
-      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return echec('Ce salon est complet.', 'SALON_COMPLET');
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.', 'SALON_COMPLET');
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
@@ -976,22 +970,19 @@ function attacher(conn) {
 
     if (msg.type === 'reprendre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      /* Le salon et le jeton sont cherchés AVANT de regarder le plafond du
-         réseau : un jeton valide passe toujours, c'est un joueur qui retrouve
-         sa partie, pas quelqu'un qui devine. Le jeton fait 128 bits : le
-         laisser examiner ne rouvre aucun balayage. Plafond atteint, une
-         reprise fausse est refusée sans dire ce qui clochait. */
+      /* Une reprise ne coûte jamais de jeton : un jeton valide passe
+         toujours, c'est un joueur qui retrouve sa partie. Le jeton fait
+         128 bits : le laisser examiner ne rouvre aucun balayage. */
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
       const j = salon && typeof msg.jeton === 'string' && (!msg.jeu || msg.jeu === salon.jeu)
         ? salon.joueurs.find((x) => x.jeton === msg.jeton) : null;
       if (!j) {
-        if (auPlafond()) return tropDEssais();
-        if (!salon) return echec('Ce salon n’existe plus.', 'SALON_EXPIRE');
+        if (!salon) return erreur('Ce salon n’existe plus.', 'SALON_EXPIRE');
         if (msg.jeu && msg.jeu !== salon.jeu) {
-          return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+          return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
         }
-        return echec('Place introuvable dans ce salon.', 'JETON_INVALIDE');
+        return erreur('Place introuvable dans ce salon.', 'JETON_INVALIDE');
       }
       if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(1000);
       j.conn = conn;
@@ -1128,6 +1119,7 @@ function servirFichier(req, res) {
       salons: salons.size,
       joueurs: [...salons.values()].reduce((n, s) => n + s.joueurs.length, 0),
       connexions: connexions.size,
+      seaux: seauxReseau.size,
       depuis: Math.round(process.uptime())
     }));
     return;
@@ -1289,8 +1281,8 @@ setInterval(garde('balayage', () => {
 }), PING_MS).unref();
 
 /* Ce qui est retenu trop longtemps est rendu : un message entamé et jamais
-   fini, une connexion ouverte qui n'entre dans aucun salon, un compteur de
-   réseau dont la fenêtre est passée. */
+   fini, une connexion ouverte qui n'entre dans aucun salon, un seau de
+   réseau redevenu plein. */
 setInterval(garde('balayage', () => {
   const maintenant = Date.now();
   for (const conn of connexions) {
@@ -1298,7 +1290,10 @@ setInterval(garde('balayage', () => {
     if (conn.retientTrop(maintenant)) { conn.fermer(1008); continue; }
     if (conn.sansSalonDepuis && maintenant - conn.sansSalonDepuis > SANS_SALON_MS) conn.fermer(1001);
   }
-  for (const [cle, e] of echecsParReseau) if (maintenant - e.debut > FENETRE_ECHECS_MS) echecsParReseau.delete(cle);
+  for (const [cle, seau] of seauxReseau) {
+    remplir(seau, SEAU_RESEAU, maintenant);
+    if (seau.jetons >= SEAU_RESEAU.capacite) seauxReseau.delete(cle);
+  }
 }), Math.min(5000, FRAGMENTS_MS)).unref();
 
 /* Ménage des salons oubliés. Un salon que personne n'a jamais rejoint partait

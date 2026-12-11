@@ -47,3 +47,76 @@ envoyé via `ws2.js` ; `lot-c` attend désormais `protocole === 2`).
 
 **Reste.** Les bancs des pages en ligne (morpion, P4, bataille) échouent tant que
 les pages n'envoient pas `protocole: 2` : attendu, non modifiés ici.
+
+## 2. Q9 — deux seaux à jetons
+
+**Avant.** Par connexion : 20 codes refusés coupaient la connexion (1008). Par
+réseau : 120 échecs en dix minutes, puis un code examiné par seconde
+(`MAX_ECHECS_PAR_IP`, `FENETRE_ECHECS_MS`, `RALENTI_MS`, `creneauRalenti`,
+`MAX_ECHECS_PAR_CONNEXION`). `JEU_INCOMPATIBLE`, `SALON_COMPLET` et les
+reprises fausses comptaient aussi comme échecs.
+
+**Banc** `serveur/q9-seaux.js` (14 contrôles, ~50 s). Sur le code du point 1 :
+8 échecs, dont « 500 codes faux … : 138 examinés, 335 refusés sans examen,
+2 connexion coupée » et « débit examiné : … 5.07 par seconde ».
+
+**Changé** (`serveur.js`).
+- Seau par réseau (`cleReseau`, /64 en IPv6) : `JEUX_SEAU_RESEAU_JETONS` = 20,
+  `JEUX_SEAU_RESEAU_RECHARGE_MS` = 1000. Seau par connexion :
+  `JEUX_SEAU_CONNEXION_JETONS` = 3, `JEUX_SEAU_CONNEXION_RECHARGE_MS` = 2000.
+  Jetons fractionnaires recalculés à la demande (aucune minuterie par seau).
+- `rejoindre` : si l'un des deux seaux a moins d'un jeton, refus immédiat
+  `{code:'TROP_DE_TENTATIVES', attente:<ms>, message:'Trop d’essais, réessayez
+  dans N s.'}`, code non examiné, rien en file, connexion jamais coupée.
+  Sinon le code est examiné ; **seul `SALON_INCONNU` coûte un jeton**, dans les
+  deux seaux.
+- Ne coûtent rien : entrée réussie, `JEU_INCOMPATIBLE`, `SALON_COMPLET`
+  (décision prise seul : le code désigne un salon existant, ce n'est pas un
+  code « faux » ; aucun balayage n'y gagne), toute reprise.
+- Table des seaux de réseau : un réseau n'a de seau qu'après un code faux ;
+  bornée par `JEUX_MAX_SEAUX` (20 000, le moins récemment utilisé sort) ; le
+  balayage de 5 s retire les seaux redevenus pleins. Le seau de connexion vit
+  dans la connexion. `/sante` donne `seaux` (nombre de seaux de réseau).
+- Supprimés : `MAX_ECHECS_PAR_CONNEXION`, `MAX_ECHECS_PAR_IP`,
+  `FENETRE_ECHECS_MS`, `RALENTI_MS`, `MAX_IPS_SUIVIES` (les variables
+  `JEUX_` correspondantes n'ont plus d'effet).
+
+**Chiffres mesurés** (q9-seaux.js, Node 22, boucle locale) :
+
+| Cas | Mesure |
+|---|---|
+| 20 joueurs, même X-Real-IP, connexions distinctes, chacun rejoint un salon existant | 20/20, le dernier en 3 à 4 ms |
+| 50 joueurs | 50/50, le dernier en 7 ms |
+| 100 joueurs | 100/100, le dernier en 12 à 15 ms |
+| 500 codes faux d'une adresse, 10 connexions, un envoi toutes les 50 ms (25 s) | 45 examinés, 455 refusés sans examen, aucune connexion coupée |
+| Débit examiné | 21 la première seconde, puis 24 entre 2 s et 25 s : **1,04 par seconde** |
+| Une seule connexion | 3 codes faux examinés, 4e refusé avec `attente` 1 999 ms ; après l'attente, le suivant est examiné |
+| Après 30 entrées réussies et 30 reprises fausses | les 20 jetons du réseau sont intacts |
+| Autre adresse pendant l'attaque | code faux examiné, bon code accepté |
+| Seaux | 2 → 1 → 0 en 23 s d'inactivité ; plafond 50 tenu avec 81 réseaux fautifs |
+
+**Réponse à la question de la revue 6** (un attaquant sur le réseau d'un
+joueur légitime). Mesuré, sans assertion : pendant l'attaque ci-dessus, un
+joueur de la même adresse, bon code en main, un essai par seconde à phase
+aléatoire : **1 à 2 entrées sur 19 à 21 essais**. Avec un attaquant qui
+reste sous le plafond de messages (10 connexions, un envoi toutes les 55 ms
+chacune, script jetable hors dépôt) : **0 entrée sur 18 essais** en 20 s.
+Un attaquant en boucle fermée, lui, est coupé par le plafond de 200 messages
+en 10 s par connexion (18/18 pour le joueur légitime). Conclusion : sur une
+adresse partagée avec un attaquant actif, le joueur légitime est bloqué tant
+que dure l'attaque ; les autres adresses ne le sont pas, et l'attaquant
+n'examine qu'un code par seconde (32^6 codes : ~34 ans pour la moitié). Le
+lien d'invitation ne change rien (il passe par `rejoindre`). Piste non
+implémentée : ne pas exiger de jeton de réseau quand le code est bon serait
+un oracle ; une piste saine serait un jeton d'invitation joint au lien.
+
+**Bancs existants mis à jour.** `lot-c.js` : « 20 codes refusés ferment la
+connexion » devient « 3 codes vident le seau de la connexion, le 4e est
+refusé avec une attente, sans coupure, un succès ne rend rien » ; « 120 codes
+puis ralenti » devient « 20 codes puis seau vide ». `reseau-partage.js` :
+21 codes (20 examinés, seau vide), rafale bornée à un code par seconde depuis
+le seau vide (mesuré : 4 examinés en ~4 s, 37 000 écartés). `salons.js` (3) :
+trois codes examinés puis refus sans coupure. Tous passent.
+
+**Reste.** La reprise fausse renvoie encore des codes distincts
+(`SALON_EXPIRE`, `JETON_INVALIDE`) : uniformisée au point 3.
