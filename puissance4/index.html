@@ -615,7 +615,7 @@
       <p>Chacun son tour, on laisse tomber un jeton dans une colonne&nbsp;: il descend jusqu'&agrave; la premi&egrave;re case libre. Le premier qui aligne <strong>quatre jetons</strong> &mdash; horizontalement, verticalement ou en diagonale &mdash; gagne la manche. Si la grille se remplit sans alignement, la manche est nulle.</p>
       <ul>
         <li><strong>Rouge commence</strong> la premi&egrave;re manche&nbsp;; ensuite c'est le perdant de la manche pr&eacute;c&eacute;dente qui ouvre.</li>
-        <li><strong>Contre la machine&nbsp;:</strong> <em>Facile</em> joue au hasard mais saisit une victoire imm&eacute;diate&nbsp;; <em>Moyen</em> anticipe quatre coups&nbsp;; <em>Difficile</em> six&nbsp;; <em>Expert</em> cherche aussi profond&eacute;ment qu'il peut en une seconde et ne rate ni une victoire ni une parade.</li>
+        <li><strong>Contre la machine&nbsp;:</strong> <em>Facile</em> joue au hasard mais saisit une victoire imm&eacute;diate&nbsp;; <em>Moyen</em> anticipe trois coups et choisit large parmi les bons&nbsp;; <em>Difficile</em> six&nbsp;; <em>Expert</em> cherche aussi profond&eacute;ment qu'il peut en une seconde et ne rate ni une victoire ni une parade.</li>
         <li><strong>Rythme&nbsp;:</strong> avec une limite de temps, celui qui laisse filer le chrono perd la manche.</li>
       </ul>
       <p><strong>Pour jouer&nbsp;:</strong> touchez une colonne, ou survolez-la &agrave; la souris puis cliquez. Au clavier, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> choisissent la colonne et <kbd>Entr&eacute;e</kbd> laisse tomber le jeton&nbsp;; <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.</p>
@@ -641,9 +641,13 @@
 
   var PACES = { libre: 0, enfant: 12, debutant: 8, joueur: 5, pro: 3 };
 
+  /* Moyen adouci (arbitrage Q6) : profondeur 3 et bruit 48 au lieu de 4 et 24.
+     Mesure (q6-moyen.js, 100 parties par paire) : il bat encore Facile a 97 %
+     au moins, perd contre Difficile a plus de 90 % (contre 77 a 81 % avant),
+     et l'ancien Moyen le bat a 77 %. Une vraie marche entre les deux. */
   var LEVELS = {
     facile:    { depth: 1, noise: 999, budget: 0 },
-    moyen:     { depth: 4, noise: 24,  budget: 0 },
+    moyen:     { depth: 3, noise: 48,  budget: 0 },
     difficile: { depth: 6, noise: 6,   budget: 0 },
     expert:    { depth: 8, noise: 0,   budget: 900 }
   };

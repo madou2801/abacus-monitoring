@@ -8,7 +8,8 @@ var spawnSync = require('child_process').spawnSync;
 var ici = function (f) { return path.resolve(__dirname, f); };
 var LISTE = [
   [ici('f1-bornes.js')],
-  [ici('tournoi.js'), '--niveau', 'moyen', '--parties', '60', '--graine', '3', '--seuil', '60'],
+  [ici('tournoi.js'), '--niveau', 'moyen', '--parties', '60', '--graine', '3', '--seuil', '60', '--moyen-ancien'],
+  [ici('q6-moyen.js')],
   [ici('tournoi.js'), '--niveau', 'difficile', '--parties', '60', '--graine', '3', '--seuil', '60'],
   [ici('f2-antisymetrie.js')],
   [ici('transitions.js')],
