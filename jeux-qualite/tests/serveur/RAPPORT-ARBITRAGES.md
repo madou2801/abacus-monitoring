@@ -341,3 +341,60 @@ l'adresse de la connexion (décision prise seul, la plus petite correction).
 
 **Bancs existants** : `lot-c.js` (« pair non déclaré ») et
 `reseau-partage.js` passent.
+
+## 8. Déploiement et retour arrière (section 3 du propriétaire)
+
+**Avant.** `deploy-jeux.sh` écrasait la version en place sans la garder ;
+aucun moyen de revenir en arrière autrement qu'en redéployant un ancien
+commit à la main.
+
+**Choix : un script**, `jeux-serveur/retour-arriere.sh`, plutôt qu'une
+procédure écrite. Raisons : il rejoue exactement le redémarrage du
+déploiement (mêmes variables, dont `JEUX_SAUVEGARDE`), ce qu'une procédure
+tapée à la main sous stress risque d'oublier — et sans `JEUX_SAUVEGARDE`, le
+redémarrage efface les parties ; il est court, ne supprime que des dossiers
+servis qu'il remplace aussitôt, et se joue à blanc. Risques connus, écrits
+en tête du script : un seul niveau de retour (deux déploiements de la même
+version font de `precedent/` une copie de la version en place) ; un retour à
+travers un changement de `VERSION_SAUVEGARDE` perd les parties (la version
+restaurée ignore le fichier en le journalisant).
+
+**Changé.**
+- `deploy-jeux.sh` : avant la copie, si `$DISTANT/serveur.js` existe,
+  `serveur.js` et les dossiers servis présents sont copiés dans
+  `precedent.nouveau/`, qui remplace `precedent/` une fois complet.
+  `salons.json` n'est jamais copié ni touché. Rien sur un dossier vierge.
+- `retour-arriere.sh` (nouveau) : refuse sans `precedent/serveur.js` ;
+  restaure `serveur.js` puis chaque dossier présent dans `precedent/` (copie
+  à côté puis échange) ; redémarre par PM2 avec les variables du déploiement
+  (SIGTERM : le serveur en place écrit `salons.json`, la version restaurée le
+  relit) ; vérifie `/sante` et `/site/`, échoue si l'accueil ne répond pas ;
+  ne touche ni `salons.json` ni `precedent/`.
+- Rappel du point 1 : le nouveau serveur écrit sa sauvegarde marquée
+  `protocole: 1`, sans quoi le serveur de `7749f73` (qui exige
+  `lu.protocole === 1`, lu ligne 705) l'ignorerait au retour arrière.
+
+**Banc** `deploiement/retour-arriere.js` (15 contrôles ; doublures de
+`ssh`, `scp` — qui copie réellement vers un dossier local —, `pm2`,
+`curl`). Contre le `deploy-jeux.sh` de `7749f73` et sans script de retour :
+5 échecs (« la version en place … est gardée dans precedent/ », « retour
+arrière : … restaurés (code 127) »…). Établi, à blanc :
+- dossier vierge : déploiement réussi, onze dossiers en place, ni
+  `precedent/` ni `salons.json` ; retour arrière refusé (code 1), rien touché ;
+- installation existante avec `salons.json` (600) : ancienne version dans
+  `precedent/`, nouvelle en place, `salons.json` identique octet pour octet et
+  toujours 600, absent de `precedent/`, pas de reste `precedent.nouveau` ;
+- retour arrière : ancienne version restaurée à l'identique (un fichier
+  ajouté par la nouvelle disparaît), `salons.json` intact, `pm2 restart` avec
+  port, racine et `JEUX_SAUVEGARDE`, `/site/` vérifié, échec si l'accueil est
+  muet.
+Puis **pour de vrai** (deux vrais serveurs, ports 3946-3947) : le serveur de
+`7749f73` reprend un salon écrit à l'arrêt par le nouveau (« 1 salon(s)
+repris ») ; le nouveau reprend un salon à code de 4 signes écrit par celui
+de `7749f73`.
+
+**Bancs existants** : `deploiement/deploy.js` passe.
+
+**Ce que les bancs ne prouvent pas** : rien n'a été joué sur le VPS ; `ssh`
+réel (guillemets, `$` échappés) n'est simulé que par `bash -c` local, comme
+dans `deploy.js` ; PM2 n'est pas lancé.

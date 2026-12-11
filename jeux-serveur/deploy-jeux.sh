@@ -12,12 +12,26 @@ PORT="${JEUX_PORT:-3860}"
 
 echo "=== Déploiement du site de jeux sur $VPS ==="
 
+DOSSIERS="site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames"
+
 # 1. Dossier distant
 ssh "$VPS" "mkdir -p $DISTANT"
 
+# 1 bis. La version en place est gardée dans $DISTANT/precedent/ (serveur.js
+#    et dossiers servis) pour un retour arrière : bash jeux-serveur/retour-arriere.sh
+#    Copie complète dans precedent.nouveau, puis échange : une copie
+#    interrompue n'écrase jamais le precedent/ qui existait.
+#    salons.json n'est ni copié ni touché. Rien à garder sur un dossier vierge.
+#    Attention : déployer deux fois de suite la même version fait de
+#    precedent/ une copie de la version en place.
+ssh "$VPS" "cd $DISTANT && if [ -f serveur.js ]; then \
+  rm -rf precedent.nouveau && mkdir precedent.nouveau && cp -p serveur.js precedent.nouveau/ && \
+  for d in $DOSSIERS; do if [ -d \$d ]; then cp -a \$d precedent.nouveau/; fi; done && \
+  rm -rf precedent && mv precedent.nouveau precedent && echo 'Version en place gardée dans precedent/'; fi"
+
 # 2. Copie du serveur et des dossiers servis
 scp jeux-serveur/serveur.js "$VPS:$DISTANT/"
-for dossier in site solitaire puissance4 morpion taupes bataille taquin memory awale mots dames; do
+for dossier in $DOSSIERS; do
   ssh "$VPS" "mkdir -p $DISTANT/$dossier"
   scp "$dossier"/* "$VPS:$DISTANT/$dossier/"
 done
