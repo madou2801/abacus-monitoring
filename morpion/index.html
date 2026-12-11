@@ -625,6 +625,8 @@
      (creer, rejoindre, reprendre). Le serveur refuse une page plus ancienne
      que lui (MISE_A_JOUR) ; la page compare la sienne a celle qu'il annonce. */
   var PROTOCOLE = 2;
+  var derniereDemande = null;   /* type de la derniere demande d'entree envoyee */
+  var majDemandee = null;       /* promesse de registration.update(), si demandee */
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
   var local = null;             /* reglages locaux mis de cote pendant la partie a distance */
   /* Reprise lancee d'elle-meme au demarrage (salon memorise) : le mode local a
@@ -1492,6 +1494,7 @@
   function demander(objet) {
     if (mode !== 'ligne') return;
     objet.protocole = PROTOCOLE;
+    derniereDemande = objet.type;
     if (ws && ws.readyState === 1) {
       if (dansSalon || demandeEnCours) return;
       demandeEnCours = true;
@@ -1526,7 +1529,65 @@
       'Revenir au jeu à deux', retour);
   }
 
+  /* Page en cache plus ancienne que le serveur : on demande au service worker
+     de chercher la nouvelle version, et le joueur recharge d'un geste. La place
+     memorisee est gardee : la page rechargee tentera de la reprendre. */
+  function demanderMiseAJour() {
+    majDemandee = null;
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+        majDemandee = navigator.serviceWorker.getRegistration()
+          .then(function (r) { return r && r.update ? r.update() : null; })
+          .then(null, function () {});
+      }
+    } catch (e) { majDemandee = null; }
+  }
+
+  function recharger() {
+    var fait = false;
+    var go = function () { if (fait) return; fait = true; window.location.reload(); };
+    /* La mise a jour du service worker peut ne jamais repondre : 3 s au plus. */
+    if (majDemandee) { majDemandee.then(go, go); window.setTimeout(go, 3000); } else go();
+  }
+
+  function panneauMiseAJour() {
+    var vers = repriseDemarrage || 'duo';
+    arreterReprise();
+    fermerConnexion();
+    repriseDemarrage = null;
+    demanderMiseAJour();
+    ouvrirPanneau('Une nouvelle version est disponible',
+      'Le jeu a été mis à jour : rechargez la page pour continuer.',
+      null, 'Recharger', recharger,
+      'Revenir au jeu à deux', function () { revenirAuLocal(vers, false, false); });
+    announce('Une nouvelle version est disponible : rechargez la page.');
+  }
+
+  /* Serveur plus ancien que la page : on ne joue pas en melangeant deux
+     versions du dialogue. Une place neuve (creer, rejoindre) est rendue et
+     oubliee ; une place reprise est gardee pour quand le serveur sera a jour. */
+  function serveurAncien() {
+    var vers = repriseDemarrage || 'duo';
+    var garder = derniereDemande === 'reprendre';
+    arreterReprise();
+    if (!garder) { envoyer({ type: 'quitter' }); salon = null; memoriserSalon(); }
+    fermerConnexion();
+    repriseDemarrage = null;
+    ouvrirPanneau('Le serveur de jeu n’est pas encore à jour.',
+      'Le jeu à distance reviendra dès qu’il le sera. Le jeu sur cet écran fonctionne normalement.' +
+        (garder ? ' Votre place dans le salon reste gardée.' : ''),
+      null, 'Revenir au jeu à deux', function () { revenirAuLocal(vers, false, false); },
+      'Réessayer', reprendre);
+    announce('Le serveur de jeu n’est pas encore à jour.');
+  }
+
   function recevoir(m) {
+    /* Version du dialogue : annoncee par le serveur dans « salon » et « etat ». */
+    if ((m.type === 'salon' || m.type === 'etat') && typeof m.protocole === 'number' && m.protocole !== PROTOCOLE) {
+      if (m.protocole > PROTOCOLE) panneauMiseAJour(); else serveurAncien();
+      return;
+    }
+    if (m.type === 'erreur' && m.code === 'MISE_A_JOUR') { panneauMiseAJour(); return; }
     if (m.type === 'erreur') {
       demandeEnCours = false;
       arreterReprise();           /* le serveur repond : la suite se lit a l'ecran */

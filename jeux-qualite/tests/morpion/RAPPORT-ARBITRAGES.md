@@ -63,3 +63,48 @@ ouverture). Le paramètre `?salon=` acceptait déjà 4 à 8 signes.
 
 **Reste.** Les caractères hors alphabet (I, O, 0, 1) ne sont pas corrigés à la saisie :
 le serveur répond « aucun salon ».
+
+## Point 1 — pages en cache : `MISE_A_JOUR`, protocole supérieur ou inférieur
+
+Banc : `arbitrages.js P1`, matrice client (ancien = `7749f73`, nouveau = fichier de travail)
+× serveur simulé (ancien = protocole 1, nouveau = protocole 2, futur = protocole 3) ×
+trois entrées (créer un salon, reprise d'une place mémorisée au chargement, lien
+d'invitation). Point de départ : 7 échecs par jeu (le nouveau client jouait sans rien
+dire sur un vieux serveur, et lisait `MISE_A_JOUR` comme un refus quelconque, sans
+« Recharger » ni mise à jour du service worker).
+
+**Changé (les deux pages).**
+- `MISE_A_JOUR` reçu, ou `protocole` supérieur dans `salon`/`etat` : connexion fermée,
+  `registration.update()` demandé au service worker, panneau « Une nouvelle version est
+  disponible » avec « Recharger » (attend la mise à jour 3 s au plus, puis
+  `location.reload()`) et « Revenir au jeu à deux ». La place mémorisée est gardée.
+- `protocole` inférieur (vieux serveur) : panneau « Le serveur de jeu n'est pas encore à
+  jour. » avec « Revenir au jeu à deux » et « Réessayer ». **Décision prise seul** : on
+  ne joue pas en mélangeant deux versions du dialogue. Une place neuve (`creer`,
+  `rejoindre`) est rendue (`quitter`) et oubliée ; une place **reprise** est gardée (la
+  partie n'est pas perdue par forfait parce que le serveur a du retard).
+
+**Mesuré (fausse socket, Chromium), les deux jeux :**
+
+| Client × serveur | créer | reprise | invitation |
+|---|---|---|---|
+| nouveau × nouveau | en salon | en salon | en salon |
+| nouveau × ancien | « pas encore à jour », `quitter`, place oubliée | « pas encore à jour », place gardée | « pas encore à jour », `quitter`, place oubliée |
+| nouveau × futur (`MISE_A_JOUR`) | « nouvelle version », `update()` 1 fois, « Recharger » recharge | idem | idem |
+| nouveau × futur qui accepte (`protocole: 3` dans `salon`) | « nouvelle version », `update()` 1 fois | — | — |
+| ancien × nouveau | accueil « Jouer à distance » avec le texte du serveur | idem, place gardée | idem |
+| ancien × ancien | en salon | en salon | en salon |
+
+**L'ancien client face au nouveau serveur, honnêtement :** il **affiche** bien le
+message du serveur (« Le jeu a été mis à jour : rechargez la page pour continuer. »)
+sur l'accueil du jeu à distance — ce n'est pas un échec muet. Mais : pas de bouton
+« Recharger », pas de mise à jour demandée au service worker ; « Créer » et « Rejoindre »
+restent proposés et reçoivent le même refus ; la place mémorisée (reprise) est gardée,
+donc chaque ouverture de l'ancienne page retente la reprise et redit le message. Le
+joueur doit recharger lui-même ; le service worker sert la page **réseau d'abord**, donc
+un rechargement en ligne apporte la nouvelle page.
+
+**Reste.** Le vrai serveur de cette copie est encore au protocole 1 : face à lui, le
+nouveau client affiche « pas encore à jour ». Les bancs existants qui jouent contre le
+vrai serveur (revue5 L1, L2-a, L4-h, L5-a ; ligne.js) échouent donc tant que le serveur
+du protocole 2 n'est pas intégré (voir la fin de ce rapport).

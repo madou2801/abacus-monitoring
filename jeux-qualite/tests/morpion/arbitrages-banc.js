@@ -183,14 +183,17 @@ function executer(jeu) {
   /* Le faux serveur : repond au dernier message d'entree recu sur la socket k.
        ancien  : protocole 1, n'examine pas le champ « protocole » des pages ;
        nouveau : protocole 2, MISE_A_JOUR a tout message d'entree sans protocole >= 2 ;
-       futur   : protocole 3 (pour une page au protocole 2, c'est le cas « superieur »). */
+       futur   : protocole 3, MISE_A_JOUR a une page au protocole 2 ;
+       futur-accepte : protocole 3 mais accepte la page (le cas « protocole superieur »
+                 lu dans salon et etat). */
   async function repondre(p, k, serveur, opts) {
     var env = (await F.envois(p, k)) || [];
     var entree = env.filter(function (m) { return m.type === 'creer' || m.type === 'rejoindre' || m.type === 'reprendre'; });
     var m = entree[entree.length - 1];
     if (!m) return null;
-    var version = serveur === 'ancien' ? 1 : (serveur === 'futur' ? 3 : 2);
-    if (version >= 2 && !(typeof m.protocole === 'number' && m.protocole >= version)) {
+    var version = { ancien: 1, nouveau: 2, futur: 3, 'futur-accepte': 3 }[serveur];
+    var exige = { ancien: 0, nouveau: 2, futur: 3, 'futur-accepte': 0 }[serveur];
+    if (exige && !(typeof m.protocole === 'number' && m.protocole >= exige)) {
       await F.recevoir(p, k, { type: 'erreur', code: 'MISE_A_JOUR', message: 'Le jeu a été mis à jour : rechargez la page pour continuer.' });
       return m;
     }
@@ -268,6 +271,103 @@ function executer(jeu) {
     await p.fermer();
     r.push({ ok: rep.code === CODE6 && rep.protocole === 2 && inv.code === 'XYZ789' && inv.protocole === 2,
       texte: 'Q1-e reprise au chargement : « reprendre » ' + rep.code + ' protocole ' + rep.protocole + ' ; invitation « ?salon=xyz789 » : « rejoindre » ' + inv.code + ' protocole ' + inv.protocole + ' (attendu 2 partout)' });
+    return r;
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Point 1 — pages en cache : matrice client x serveur.               */
+  /* ------------------------------------------------------------------ */
+  /* Service worker simule : getRegistration() rend un enregistrement dont
+     update() est compte dans sessionStorage (survit au rechargement). */
+  var INIT_SW = [function () {
+    try {
+      Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+        register: function () { return Promise.resolve({}); },
+        getRegistration: function () {
+          return Promise.resolve({ update: function () {
+            try { sessionStorage.setItem('__maj', String(Number(sessionStorage.getItem('__maj') || 0) + 1)); } catch (e) {}
+            return Promise.resolve();
+          } });
+        }
+      } });
+    } catch (e) {}
+  }, null];
+
+  async function scenario(client, serveur, cas) {
+    var opts = { ancien: client === 'ancien', init: INIT_SW };
+    if (cas === 'reprise') { opts.stockage = {}; opts.stockage[G.cleSalon] = { code: CODE6, place: 1, jeton: 'jeton-a' }; }
+    if (cas === 'invitation') opts.requete = '?salon=' + CODE6;
+    var p = await ouvrir(opts);
+    if (cas === 'creer') {
+      await p.page.selectOption('#modeSel', 'ligne');
+      await F.ouvrir(p, 0);
+      await cliquer(p, 'Créer un salon');
+    } else {
+      await F.ouvrir(p, 0);
+    }
+    var demande = await repondre(p, 0, serveur);
+    await pause(80);
+    var s = await sonde(p), pan = await panneau(p), dit = await messageVisible(p);
+    var enSalon = s.dansSalon && (!pan.visible || /attente/i.test(pan.titre));
+    return { p: p, s: s, pan: pan, dit: dit, demande: demande, enSalon: enSalon,
+      resume: client + ' client × ' + serveur + ' serveur, ' + cas + ' : ' + (demande ? '« ' + demande.type + ' » protocole ' + demande.protocole : 'AUCUNE demande') + ' -> ' +
+        (enSalon ? 'en salon' : (dit ? 'a l\'ecran « ' + dit + ' », boutons ' + JSON.stringify(pan.boutons) : 'RIEN a l\'ecran (echec muet)')) };
+  }
+  var maj = function (p) { return p.page.evaluate(function () { try { return Number(sessionStorage.getItem('__maj') || 0); } catch (e) { return -1; } }); };
+  async function recharge(p, bouton) {
+    await p.page.evaluate(function () { window.__marque = 1; });
+    var clic = await cliquer(p, bouton);
+    var fait = await jusqua(function () { return p.page.evaluate(function () { return typeof window.__ab === 'function' && !window.__marque; }); }, 5000);
+    return clic && !!fait;
+  }
+
+  CONSTATS.P1 = async function () {
+    var r = [], x, cas = ['creer', 'reprise', 'invitation'];
+    for (var i = 0; i < cas.length; i++) {
+      /* nouveau x nouveau : on joue */
+      x = await scenario('nouveau', 'nouveau', cas[i]);
+      r.push({ ok: x.enSalon && x.demande && x.demande.protocole === 2, texte: 'P1 ' + x.resume });
+      await x.p.fermer();
+
+      /* nouveau x ancien : « pas encore a jour », et le bouton ramene au jeu local */
+      x = await scenario('nouveau', 'ancien', cas[i]);
+      var quitte = types(await F.envois(x.p, 0), 'quitter').length;
+      var garde = await memoire(x.p, G.cleSalon);
+      var ok = !x.enSalon && /pas encore à jour/.test(x.dit) && x.pan.boutons.length > 0;
+      var clic = await cliquer(x.p, 'Revenir au jeu à deux');
+      var apres = await sonde(x.p), panApres = await panneau(x.p);
+      /* place neuve rendue (quitter) et oubliee ; place reprise gardee pour plus tard */
+      var place = cas[i] === 'reprise' ? (quitte === 0 && garde !== null) : (quitte === 1 && garde === null);
+      r.push({ ok: ok && clic && apres.mode !== 'ligne' && !panApres.visible && place,
+        texte: 'P1 ' + x.resume + ' ; « quitter » envoye ' + quitte + ' fois, place memorisee : ' + memoireTexte(garde) +
+          ' ; « Revenir au jeu à deux » ' + (clic ? '-> mode ' + apres.mode + ', panneau ' + (panApres.visible ? 'OUVERT' : 'ferme') : 'ABSENT') });
+      await x.p.fermer();
+
+      /* nouveau x futur (MISE_A_JOUR) : nouvelle version, mise a jour demandee, « Recharger » recharge */
+      x = await scenario('nouveau', 'futur', cas[i]);
+      var n = await maj(x.p);
+      ok = !x.enSalon && /nouvelle version est disponible/i.test(x.dit) && x.pan.boutons.indexOf('Recharger') >= 0 && n >= 1;
+      var re = ok && await recharge(x.p, 'Recharger');
+      r.push({ ok: ok && re, texte: 'P1 ' + x.resume + ' ; registration.update() appele ' + n + ' fois ; « Recharger » ' + (re ? 'recharge la page' : 'SANS EFFET ou absent') });
+      await x.p.fermer();
+
+      /* ancien x nouveau : on ne peut pas changer l'ancien client, on dit ce qu'il fait */
+      x = await scenario('ancien', 'nouveau', cas[i]);
+      r.push({ constat: true, texte: x.resume + ' ; place memorisee ensuite : ' + memoireTexte(await memoire(x.p, G.cleSalon)) });
+      r.push({ ok: !!x.dit && /mis à jour/.test(x.dit), texte: 'P1 ancien client face au nouveau serveur, ' + cas[i] + ' : le message du serveur est-il lisible ? ' + (x.dit ? 'oui' : 'NON') });
+      await x.p.fermer();
+
+      /* ancien x ancien : on joue, comme avant */
+      x = await scenario('ancien', 'ancien', cas[i]);
+      r.push({ ok: x.enSalon, texte: 'P1 ' + x.resume });
+      await x.p.fermer();
+    }
+    /* protocole superieur annonce dans salon/etat (serveur plus recent qui accepte encore la page) */
+    x = await scenario('nouveau', 'futur-accepte', 'creer');
+    var n2 = await maj(x.p);
+    var ok2 = /nouvelle version est disponible/i.test(x.dit) && x.pan.boutons.indexOf('Recharger') >= 0 && n2 >= 1;
+    r.push({ ok: ok2, texte: 'P1 ' + x.resume + ' ; registration.update() appele ' + n2 + ' fois' });
+    await x.p.fermer();
     return r;
   };
 
