@@ -160,3 +160,40 @@ connu de la revue 6 (section 8) se mesure : une connexion que le client ferme
 sans trame Close (FIN seul) reste comptée dans `/sante` et « présente » jusqu'à
 la sonde de vie (25 à 50 s). Le banc ne compare donc pas le nombre absolu de
 connexions.
+
+## 4. Coups numérotés (`numero`, `PERIME`)
+
+**Avant.** Seul le numéro de **manche** était contrôlé. Un coup renvoyé après
+une reprise était rejugé comme un coup neuf : refusé par chance s'il visait
+une case prise ou si ce n'était pas le tour de son auteur, mais **appliqué**
+s'il revenait quand c'était de nouveau son tour.
+
+**Banc** `serveur/q4-coups.js` (12 contrôles). Sur le code du point 3 :
+10 échecs, dont « puissance 4 — renvoi tardif d’un coup déjà joué, arrivé
+quand c’est de nouveau son tour : refusé (appliqué, coups = 5) » — le jeton
+était posé une seconde fois.
+
+**Changé.** Dans `coup`, si `numero` est présent et diffère de
+`etat.coups.length` (comparaison stricte : `"1"` en chaîne est refusé), refus
+`PERIME` (« Ce coup ne correspond plus à la partie : elle a déjà avancé. »),
+sans pénalité ni changement d'état. La pose de flotte (bataille, coup objet)
+ignore `numero`. Le contrôle de manche existant (`manche`, `PERIME`) reste :
+les deux se complètent (un `numero` 0 d'une manche précédente serait sinon
+valide au premier coup de la suivante). Les pages devraient envoyer les deux.
+
+**Mesuré.** Coup renvoyé aussitôt : `PERIME`. Coup renvoyé après coupure et
+reprise (nouvelle connexion, l'état repris montre déjà le coup) : `PERIME`.
+Numéro d'avance, numéro en chaîne, coup qui ignore le dernier coup adverse :
+`PERIME`. Le bon numéro passe ensuite. Bataille : flotte posée avec un
+numéro quelconque ou sans ; tir renvoyé refusé. Coup sans `numero` : accepté.
+
+**Faut-il exiger `numero` ?** Mon avis : oui, mais plus tard. Toute page du
+protocole 2 l'envoie, et le refus `MISE_A_JOUR` écarte déjà les autres ; un
+coup sans `numero` ne peut donc venir que d'un banc ou d'un client modifié
+(qui ne gagne rien à l'omettre : il est rejugé sur l'état réel). Je le laisse
+facultatif tant que les bancs internes (`salons.js`, `lot-c.js`, bancs des
+pages) jouent sans ; l'exiger est une ligne (`msg.numero === undefined` →
+`PERIME`) à ajouter quand les pages du protocole 2 sont livrées.
+
+**Bancs existants** : `lot-c`, `salons`, `bataille-depart`, `redemarrage`
+passent (ils jouent sans `numero`).

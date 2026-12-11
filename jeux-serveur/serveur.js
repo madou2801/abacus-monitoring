@@ -1001,6 +1001,18 @@ function attacher(conn) {
 
     if (msg.type === 'coup') {
       if (salon.joueurs.length < JEUX[salon.jeu].joueurs) return erreur("L'adversaire n'est pas encore là.", 'ADVERSAIRE_ABSENT');
+      /* Coups numérotés : « numero » est le nombre de coups que la page
+         connaît. S'il diffère du nombre de coups joués, la page renvoie un
+         coup déjà appliqué (reprise après coupure) ou ignore le dernier coup
+         adverse : refus sans pénalité, l'état suit. Un coup déjà joué ne
+         s'applique ainsi jamais deux fois, même s'il revient quand c'est de
+         nouveau le tour de son auteur. Sans « numero », le coup est jugé
+         comme avant. La pose d'une flotte (bataille) n'est pas un coup
+         numéroté : elle est déjà refusée si la flotte est en place. */
+      const pose = msg.coup && typeof msg.coup === 'object' && !Array.isArray(msg.coup);
+      if (msg.numero !== undefined && !pose && msg.numero !== salon.etat.coups.length) {
+        return erreur('Ce coup ne correspond plus à la partie : elle a déjà avancé.', 'PERIME');
+      }
       const refus = JEUX[salon.jeu].jouer(salon.etat, moi.place, msg.coup);
       if (refus) return erreur(refus, 'COUP_REFUSE');
       enregistrerFin(salon);
