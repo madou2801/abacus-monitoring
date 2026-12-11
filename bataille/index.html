@@ -1758,11 +1758,10 @@
     occupe = false;
     salon = null;
     var garde = salonMemorise();
-    if (invitation && !invitation.demandee) {
-      invitation.demandee = true;
-      ouvrirPanneau('Invitation au salon ' + invitation.code, 'Connexion au serveur…', null,
-        'Revenir à la machine', function () { revenirAuLocal(false); });
-      demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
+    if (invitation && !invitation.demandee && invitation.ancienne && !invitation.confirmee) {
+      confirmerInvitation();
+    } else if (invitation && !invitation.demandee) {
+      suivreInvitation();
     } else if (garde && garde.code && garde.jeton) {
       ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
         'Revenir à la machine', function () { revenirAuLocal(false); });
@@ -1774,6 +1773,43 @@
     /* Le tableau de bord montrait encore la partie d'avant (trait, score et
        noms du salon quitté ou du jeu local) à côté du panneau d'accueil. */
     majInterface();
+  }
+
+  /* Le lien d'invitation mène ailleurs que la partie en cours : le suivre la
+     fait quitter. On le demande avant (le lien l'emportait sans un mot). */
+  function confirmerInvitation() {
+    var code = invitation.code, ancien = invitation.ancienne.code;
+    ouvrirPanneau('Une partie est en cours',
+      'Vous jouez dans le salon ' + ancien + '. Suivre l’invitation au salon ' + code +
+      ' vous fera quitter cette partie : votre place y sera rendue.', null,
+      'Rejoindre ' + code, function () { invitation.confirmee = true; suivreInvitation(); },
+      'Reprendre ma partie', function () {
+        invitation = null;
+        repriseAuDepart = true;
+        ouvrirPanneau('Reprise de la partie', 'Connexion au serveur…', null,
+          'Revenir à la machine', function () { revenirAuLocal(false); });
+        reprendre();
+      });
+    annoncer('Une partie est en cours dans le salon ' + ancien + '. Rejoindre le salon ' + code + ' ?');
+  }
+
+  function suivreInvitation() {
+    invitation.demandee = true;
+    ouvrirPanneau('Invitation au salon ' + invitation.code, 'Connexion au serveur…', null,
+      'Revenir à la machine', function () { revenirAuLocal(false); });
+    demander({ type: 'rejoindre', jeu: JEU, code: invitation.code, nom: monNom() });
+  }
+
+  /* Ce que le refus d'un lien d'invitation veut dire, en clair. */
+  function refusInvitation(m, code) {
+    if (m.code === 'SALON_INCONNU' || m.code === 'SALON_EXPIRE' || m.code === 'REPRISE_IMPOSSIBLE') {
+      return 'Le salon ' + code + ' n’existe plus : la partie est terminée ou le lien a expiré.';
+    }
+    if (m.code === 'SALON_COMPLET') return 'Le salon ' + code + ' est complet : deux joueurs y sont déjà.';
+    if (m.code === 'JEU_INCOMPATIBLE') {
+      return 'Ce lien mène à un autre jeu, pas à la bataille navale. ' + (m.message || '');
+    }
+    return m.message;
   }
 
   function reprendre() {
@@ -1904,16 +1940,17 @@
       if (invitation) {
         /* Le lien d'invitation est refusé (salon inconnu, complet, autre jeu).
            La place mémorisée ailleurs n'y est pour rien : on la reprend. */
-        var ancienne = invitation.ancienne;
+        var ancienne = invitation.ancienne, motif = refusInvitation(m, invitation.code);
         invitation = null;
         salon = null;
+        annoncer(motif);
         if (ancienne) {
-          ouvrirPanneau('Reprise de la partie', m.message + ' Votre partie en cours reprend.', null,
+          ouvrirPanneau('Reprise de la partie', motif + ' Votre partie en cours reprend.', null,
             'Revenir à la machine', function () { revenirAuLocal(false); });
           repriseAuDepart = true;
           reprendre();
         } else {
-          accueilLigne(m.message);
+          accueilLigne(motif);
         }
         return;
       }

@@ -106,3 +106,28 @@ qui refuse toute connexion ; `Math.random` fixé à 0 puis 0,9999 pour lire les 
   de cette copie (protocole 1, qui ignore `numero`).
 - **Reste** : la relance automatique ne part toujours que sur un événement (page revenue, réseau revenu, socket morte),
   pas sur une simple fermeture subie (choix L3 de la revue 6, inchangé).
+
+## Point 5 — lien d'invitation : confirmation, messages clairs
+
+Banc : `arbitrages-p5.js` (port 3913), serveur simulé du protocole 2.
+
+- **Vérifié (exécuté, passait déjà)** : `?salon=` est retiré de l'adresse dès la lecture, les autres paramètres et
+  l'ancre gardés (`/bataille/?salon=X&x=1#h` → `/bataille/?x=1#h`) ; au rechargement, 0 `rejoindre` de plus, 1 reprise.
+- **Avant (exécuté)** : `ECHEC P5c lien vers RNMQS9 avec une partie en cours dans EZSWNU : « Invitation au salon
+  RNMQS9 » / « Connexion au serveur… » ["Revenir à la machine"] ; envoyés avant réponse : 1 rejoindre, 1 reprendre` —
+  le lien partait sans rien demander et rendait aussitôt l'ancienne place.
+- **Changé** :
+  - Place mémorisée dans un autre salon que celui du lien : panneau « Une partie est en cours » (« Vous jouez dans le
+    salon Y. Suivre l'invitation au salon Z vous fera quitter cette partie : votre place y sera rendue. ») avec
+    « Rejoindre Z » et « Reprendre ma partie ». Rien ne part avant la réponse.
+  - Refus du lien, en clair (`refusInvitation`) : inconnu/expiré « Le salon Z n'existe plus : la partie est terminée ou
+    le lien a expiré. » ; complet « Le salon Z est complet : deux joueurs y sont déjà. » ; autre jeu « Ce lien mène à un
+    autre jeu, pas à la bataille navale. » suivi du message du serveur (qui nomme le jeu).
+  - Inchangé : un lien refusé alors qu'une partie est en cours la fait reprendre.
+- **Mesuré** : 11 contrôles passent ; « Reprendre ma partie » : 1 reprise, 0 rejoindre ; « Rejoindre Z » : 1 rejoindre,
+  1 `quitter` pour l'ancienne place, qui est libre côté serveur.
+- **Banc existant adapté** : `revue5-l5.js` codait l'ancienne règle (« le lien l'emporte ») : L5j et L5k cliquent
+  désormais « Rejoindre … » ; L5i accepte le nouveau texte (« n'existe plus ») en plus de « Aucun salon ». Il passe
+  (12 contrôles) contre le vrai serveur de cette copie.
+- **Décision prise seul** : toute place mémorisée compte comme « partie en cours », même un salon où l'on attend encore
+  l'adversaire (la page ne sait pas, avant de reprendre, où en est le salon).
