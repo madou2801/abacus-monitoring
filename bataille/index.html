@@ -642,6 +642,10 @@
   /* Le serveur parle un protocole plus ancien : on joue quand même (il ignore
      ce qu'il ne connaît pas), mais on le dit, sans bloquer la partie. */
   var serveurAncien = false;
+  /* La place a été reprise ailleurs (autre onglet, autre appareil : fermeture
+     4001). Rien ne la reprend d'office : sinon deux onglets qui partagent la
+     place mémorisée s'expulsaient l'un l'autre à chaque retour au premier plan. */
+  var remplacee = false;
   var CLE_SALON = 'bataille.salon';
   /* Une connexion ne porte qu'UNE intention : la demande d'entrée (créer,
      rejoindre ou reprendre) à envoyer à l'ouverture. La dernière demande
@@ -1476,6 +1480,8 @@
   }
 
   function memoriserSalon() {
+    /* Remplacé par un autre onglet : la place mémorisée est la sienne. */
+    if (remplacee) return;
     try {
       if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
       else window.localStorage.removeItem(CLE_SALON);
@@ -1559,6 +1565,17 @@
       if (code === 1008) {
         salon = null;
         accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
+        return;
+      }
+      /* 4001 : la même place a été reprise par une autre connexion. */
+      if (code === 4001) {
+        remplacee = true;
+        ouvrirPanneau('Partie ouverte dans un autre onglet',
+          'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
+          'Reprenez-la ici pour y jouer depuis cet onglet : l’autre la perdra.',
+          null, 'Reprendre ici', function () { remplacee = false; reprendre(); },
+          'Revenir à la machine', function () { revenirAuLocal(false); });
+        annoncer('Partie ouverte dans un autre onglet.');
         return;
       }
       if (etait || (attendait && salon)) {
@@ -1660,7 +1677,7 @@
      ligne, qu'une place est mémorisée et que la connexion est fermée, on la
      reprend sans attendre un geste du joueur. */
   function relancer() {
-    if (mode !== 'ligne' || relance || pageDepassee) return;
+    if (mode !== 'ligne' || relance || pageDepassee || remplacee) return;
     if (ws && ws.readyState <= 1) return;          /* ouverte, ou en train de s'ouvrir */
     var garde = salon || salonMemorise();
     if (!garde || !garde.code || !garde.jeton) return;
@@ -1731,6 +1748,7 @@
 
   function entrerEnLigne() {
     pageDepassee = false;
+    remplacee = false;
     generation++;
     occupe = false;
     salon = null;
@@ -1772,6 +1790,7 @@
      jetable reprend alors la place le temps de la rendre ; elle n'a aucun
      rappel vers le jeu et se ferme seule. */
   function libererPlace() {
+    if (remplacee) return;              /* la place est tenue par un autre onglet */
     if (ws && ws.readyState === 1 && dansSalon) { envoyer({ type: 'quitter' }); return; }
     rendrePlace(salon || salonMemorise());
   }

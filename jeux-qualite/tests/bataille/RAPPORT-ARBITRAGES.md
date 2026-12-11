@@ -58,3 +58,25 @@ d'une place gardée. Plus un serveur simulé « d'après » (protocole 3), servi
     pas de serveur à joindre.
 - **Reste** : « Recharger » compte sur le service worker « réseau d'abord » pour obtenir la page neuve ; non vérifié
   sur un appareil réel ni hors Chromium.
+
+## Point 2 — deux onglets, une place : 4001 sans reconnexion automatique
+
+Banc : `arbitrages-p2.js` (port 3913). Deux onglets dans le même contexte (même `localStorage`), un adversaire dans un
+autre ; serveur simulé du protocole 2 (la reprise d'une place tenue ferme l'ancienne connexion par 4001 « remplacée »).
+
+- **Avant (exécuté)** : `ECHEC P2b onglet 1 : « Connexion perdue » / « Le serveur ne répond plus. … » ["Reprendre"]` ;
+  `ECHEC P2c pas de boucle : 3 × (visibilitychange + online) dans chaque onglet, puis 13,5 s : 3 reprise(s) de plus,
+  4 fermeture(s) en tout` — la boucle d'expulsions est reproduite : chaque retour au premier plan d'un onglet reprenait
+  la place et chassait l'autre. Puis, une fois le 4001 traité : `ECHEC P2i onglet remplacé passé contre la machine :
+  1 reprise, 1 quitter, onglet 3 « Partie ouverte dans un autre onglet », place mémorisée null` — l'onglet remplacé
+  qui revenait au jeu local **rendait la place de l'autre onglet** (connexion jetable `reprendre` + `quitter`) et
+  effaçait la place mémorisée commune.
+- **Changé** : fermeture 4001 → drapeau `remplacee`, panneau « Partie ouverte dans un autre onglet » avec « Reprendre ici »
+  (geste manuel) et « Revenir à la machine ». `remplacee` bloque `relancer()` (visibilité, réseau, socket morte),
+  `libererPlace()` et `memoriserSalon()` : l'onglet remplacé ne touche plus à la place, ni sur le serveur ni dans la
+  mémoire commune. Il retombe à faux sur « Reprendre ici » et à toute nouvelle entrée dans le mode à distance.
+- **Mesuré** : 9 contrôles passent. 3 × (`visibilitychange` + `online`) dans chacun des deux onglets puis 13,5 s :
+  0 reprise de plus, 1 seule fermeture. « Reprendre ici » : 1 reprise, l'autre onglet affiche à son tour le panneau ;
+  puis 12 s d'événements : 0 reprise.
+- **Reste** : contre un serveur qui ferme encore par 1000 (protocole 1), l'ancien comportement demeure (« Connexion
+  perdue », et la boucle sur retour au premier plan) ; il disparaît avec le serveur du protocole 2.
