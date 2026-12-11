@@ -8,7 +8,7 @@
  */
 /* Banc serveur : cloisonnement des jeux, codes d'erreur, limite de tentatives,
    et non-regression d'une partie complete. */
-const { connecter } = require('../outils/ws');
+const { connecter } = require('./ws2');
 const PORT = Number(process.argv[2] || process.env.JEUX_ESSAI_PORT || 3860);
 let ko = 0;
 const dire = (ok, texte) => { if (!ok) ko++; console.log((ok ? 'ok    ' : 'ECHEC ') + texte); };
@@ -50,31 +50,30 @@ const attendre = async (c, predicat, ms = 2000, max = 12) => {
   /* ---------- 2. codes d'erreur sur reprise ---------- */
   {
     const a = await connecter(PORT);
-    a.json({ type: 'reprendre', jeu: 'morpion', code: 'ZZZZ', jeton: 'x' });
+    a.json({ type: 'reprendre', jeu: 'morpion', code: 'ZZZZZZ', jeton: 'x' });
     const m1 = await attendre(a, (m) => m.type === 'erreur');
-    dire(m1 && m1.code === 'SALON_EXPIRE', '2a salon inexistant -> ' + JSON.stringify(m1 && m1.code));
+    dire(m1 && m1.code === 'REPRISE_IMPOSSIBLE', '2a salon inexistant -> ' + JSON.stringify(m1 && m1.code));
 
     a.json({ type: 'creer', jeu: 'morpion', options: { grille: '3' }, nom: 'A' });
     const s = await attendre(a, (m) => m.type === 'salon');
     const b = await connecter(PORT);
     b.json({ type: 'reprendre', jeu: 'morpion', code: s.code, jeton: 'faux' });
     const m2 = await attendre(b, (m) => m.type === 'erreur');
-    dire(m2 && m2.code === 'JETON_INVALIDE', '2b jeton inconnu -> ' + JSON.stringify(m2 && m2.code));
+    dire(m2 && m2.code === 'REPRISE_IMPOSSIBLE', '2b jeton inconnu -> ' + JSON.stringify(m2 && m2.code));
     a.fin(); b.fin();
   }
 
-  /* ---------- 3. limite de tentatives de code ---------- */
+  /* ---------- 3. limite de tentatives de code (seau de la connexion, Q9) ---------- */
   {
     const a = await connecter(PORT);
-    let refus = 0, coupe = false;
-    for (let i = 0; i < 25; i++) {
-      a.json({ type: 'rejoindre', jeu: 'morpion', code: 'AA' + String(i).padStart(2, '0'), nom: 'X' });
+    const recus = [];
+    for (let i = 0; i < 5; i++) {
+      a.json({ type: 'rejoindre', jeu: 'morpion', code: 'AAAA' + String(i).padStart(2, '0'), nom: 'X' });
       const m = await attendre(a, (m) => m.type === 'erreur' || m.ferme, 900, 4);
-      if (!m) break;
-      if (m.ferme) { coupe = true; dire(true, '3 connexion coupee apres ' + refus + ' tentatives (code ' + m.code + ')'); break; }
-      refus++;
+      recus.push(m && (m.ferme ? 'ferme' : m.code));
     }
-    if (!coupe) dire(false, '3 aucune coupure apres ' + refus + ' tentatives de code');
+    dire(recus.slice(0, 3).every((c) => c === 'SALON_INCONNU') && recus.slice(3).every((c) => c === 'TROP_DE_TENTATIVES'),
+      '3 trois codes faux examines, les suivants refuses sans examen, sans coupure : ' + recus.join(' '));
     a.fin();
   }
 

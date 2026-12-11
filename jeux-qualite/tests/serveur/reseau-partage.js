@@ -1,17 +1,17 @@
 /*
  * Une adresse partagée (école, entreprise, opérateur mobile) dont quelqu'un a
- * épuisé le plafond de codes refusés : les autres joueurs de cette adresse
+ * vidé le seau de codes refusés (Q9 : 20 jetons, un par seconde) : les autres joueurs de cette adresse
  * doivent pouvoir reprendre leur partie et rejoindre un salon, sans que le
  * balayage des codes redevienne possible.
  *
  *   node jeux-qualite/tests/serveur/reseau-partage.js
  *
- * Lance sa propre instance du serveur (port 3898).
+ * Lance sa propre instance du serveur (port 3944).
  */
 const path = require('path');
 const { spawn } = require('child_process');
-const { connecter } = require('../outils/ws');
-const PORT = 3898;
+const { connecter } = require('./ws2');
+const PORT = 3944;
 let ko = 0;
 const dire = (ok, t) => { if (!ok) ko++; console.log((ok ? 'ok    ' : 'ECHEC ') + t); };
 const ip = (a) => ({ 'X-Real-IP': a });
@@ -44,14 +44,15 @@ async function rejoindre(c, code) { c.json({ type: 'rejoindre', code: code, jeu:
   ami.json({ type: 'creer', jeu: 'morpion', nom: 'Ami' });
   const salonAmi = await attendre(ami, 'salon');
 
-  /* 140 codes faux depuis l'école : sept connexions de vingt essais. */
-  let refus = 0;
+  /* 21 codes faux depuis l'école, sept connexions de trois essais : les 20
+     premiers sont examinés, le 21e trouve le seau vide. */
+  let examines = 0, vide = null; const t0vide = Date.now();
   for (let n = 0; n < 7; n++) {
     const cx = await connecter(PORT, '127.0.0.1', ip(ECOLE));
-    for (let k = 0; k < 20; k++) { const r = await rejoindre(cx, 'Z' + String(1000 + n * 20 + k).slice(1)); if (r && r.type === 'erreur') refus++; }
+    for (let k = 0; k < 3; k++) { const r = await rejoindre(cx, 'Z' + String(10000 + n * 3 + k).slice(1)); if (r && r.code === 'SALON_INCONNU') examines++; else vide = r; }
     cx.fin();
   }
-  dire(refus === 140, '140 codes faux envoyés depuis l’adresse partagée (' + refus + ' refus)');
+  dire(examines === 20 && vide && vide.code === 'TROP_DE_TENTATIVES', '21 codes faux envoyés depuis l’adresse partagée : ' + examines + ' examinés, puis seau vide (' + (vide && vide.code) + ')');
 
   /* 1. la reprise d'une partie avec un jeton valide passe toujours */
   let cx = await connecter(PORT, '127.0.0.1', ip(ECOLE));
@@ -64,7 +65,7 @@ async function rejoindre(c, code) { c.json({ type: 'rejoindre', code: code, jeu:
   cx = await connecter(PORT, '127.0.0.1', ip(ECOLE));
   cx.json({ type: 'reprendre', code: sien.code, jeton: 'faux', jeu: 'morpion' });
   r = await attendre(cx, 'salon');
-  dire(r && r.type === 'erreur' && r.code === 'TROP_DE_TENTATIVES', 'S2 — reprise avec un jeton faux, plafond atteint : refusée sans dire si le salon existe (' + (r && r.code) + ')');
+  dire(r && r.type === 'erreur' && r.code === 'REPRISE_IMPOSSIBLE', 'S2 — reprise avec un jeton faux, seau vide : refusée sans dire si le salon existe (' + (r && r.code) + ')');
   cx.fin();
 
   /* 3. un bon code est accepté en moins de deux secondes */
@@ -84,7 +85,7 @@ async function rejoindre(c, code) { c.json({ type: 'rejoindre', code: code, jeu:
   await pause(1100);
   const liens = [];
   for (let n = 0; n < 5; n++) liens.push(await connecter(PORT, '127.0.0.1', ip(ECOLE)));
-  let examines = 0, ecartes = 0; const fin = Date.now() + 2000; let k = 0;
+  examines = 0; let ecartes = 0; const fin = Date.now() + 2000; let k = 0;
   while (Date.now() < fin) {
     const c = liens[k % liens.length];
     r = await rejoindre(c, 'Y' + String(1000 + (k++ % 900)).slice(1));
@@ -93,7 +94,9 @@ async function rejoindre(c, code) { c.json({ type: 'rejoindre', code: code, jeu:
     else if (r && r.type === 'ferme') liens[(k - 1) % liens.length] = await connecter(PORT, '127.0.0.1', ip(ECOLE));
   }
   liens.forEach((c) => { try { c.fin(); } catch (e) {} });
-  dire(examines <= 3 && ecartes > 20, 'S2 — plafond atteint, rafale de deux secondes sur cinq connexions : ' + examines + ' codes examinés, ' + ecartes + ' écartés sans examen');
+  /* un jeton par seconde depuis que le seau s'est vidé, pas davantage */
+  const permis = Math.ceil((Date.now() - t0vide) / 1000) + 1;
+  dire(examines <= permis && ecartes > 20, 'S2 — seau vide, rafale de deux secondes sur cinq connexions : ' + examines + ' codes examinés (au plus ' + permis + ', un par seconde depuis le seau vide), ' + ecartes + ' écartés sans examen');
 
   /* 5. un autre réseau n'est pas touché */
   cx = await connecter(PORT, '127.0.0.1', ip('10.9.9.9'));

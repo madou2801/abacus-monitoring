@@ -20,7 +20,7 @@
  *                du site lui-même (aucun par défaut).
  *
  * Chaque plafond ci-dessous se règle sans toucher au code, par une variable
- * du même nom préfixée de JEUX_ (JEUX_MAX_ECHECS_PAR_IP=300, par exemple).
+ * du même nom préfixée de JEUX_ (JEUX_SEAU_RESEAU_JETONS=40, par exemple).
  */
 
 'use strict';
@@ -63,28 +63,28 @@ const MAX_SALONS = reglage('MAX_SALONS', 2000);
 const MAX_SALONS_PAR_IP = reglage('MAX_SALONS_PAR_IP', 60);
 const MAX_CONNEXIONS_PAR_IP = reglage('MAX_CONNEXIONS_PAR_IP', 100);
 
-/* Codes de salon essayés en vain. Par connexion : au-delà, elle est coupée.
-   Par réseau, sur une fenêtre de temps : au-delà, plus aucun code n'est
-   accepté de ce réseau jusqu'à la fin de la fenêtre. Un succès ne remet rien
-   à zéro, sans quoi rejoindre son propre salon rechargeait le compteur.
-   120 essais en dix minutes : trente élèves qui se trompent quatre fois
-   passent ; un balayage des 1 048 576 codes prendrait deux mois. */
-const MAX_ECHECS_PAR_CONNEXION = reglage('MAX_ECHECS_PAR_CONNEXION', 20);
-const MAX_ECHECS_PAR_IP = reglage('MAX_ECHECS_PAR_IP', 120);
-const FENETRE_ECHECS_MS = reglage('FENETRE_ECHECS_MS', 10 * 60 * 1000);
-/* Plafond atteint, le réseau n'est pas coupé : il passe au ralenti, un code
-   examiné par seconde pour tout le réseau. Une école ou un opérateur mobile
-   partagent une adresse entre des centaines de joueurs ; les bloquer dix
-   minutes pour les essais d'un seul les punissait tous. */
-const RALENTI_MS = reglage('RALENTI_MS', 1000);
-const MAX_IPS_SUIVIES = reglage('MAX_IPS_SUIVIES', 20000);   /* le compteur lui-même reste borné */
+/* Codes de salon essayés en vain : deux seaux à jetons. Seul un code faux
+   reçu par « rejoindre » coûte un jeton, dans les deux seaux ; une entrée
+   réussie et une reprise n'en coûtent jamais. Seau vide : refus immédiat,
+   avec l'attente avant le prochain jeton, sans examiner le code ; aucune
+   file d'attente, aucune coupure.
+   - Par réseau : 20 jetons, un de plus par seconde. Une classe qui se trompe
+     de code passe ; un balayage des 32^6 codes demanderait trente-quatre ans.
+   - Par connexion : 3 jetons, un de plus toutes les deux secondes. Une seule
+     page qui s'acharne ne vide pas le seau de tout son réseau d'un coup. */
+const SEAU_RESEAU = { capacite: reglage('SEAU_RESEAU_JETONS', 20), recharge: reglage('SEAU_RESEAU_RECHARGE_MS', 1000) };
+const SEAU_CONNEXION = { capacite: reglage('SEAU_CONNEXION_JETONS', 3), recharge: reglage('SEAU_CONNEXION_RECHARGE_MS', 2000) };
+const MAX_SEAUX = reglage('MAX_SEAUX', 20000);   /* seaux de réseau gardés en mémoire, au plus */
 
 const FRAGMENTS_MS = reglage('FRAGMENTS_MS', 15 * 1000);     /* un message entamé doit se finir */
 const SANS_SALON_MS = reglage('SANS_SALON_MS', 15 * 60 * 1000);  /* connexion ouverte sans salon */
 const FENETRE_MESSAGES_MS = 10 * 1000;
 const MAX_MESSAGES_FENETRE = reglage('MAX_MESSAGES_FENETRE', 200);
 
-const PROTOCOLE = 1;
+/* Version du dialogue entre les pages et le serveur. Une page qui n'annonce
+   pas au moins celle-ci sur creer, rejoindre ou reprendre est une page restée
+   en cache d'une version précédente : elle est priée de se recharger. */
+const PROTOCOLE = 2;
 const PROXYS = String(process.env.JEUX_PROXYS || '127.0.0.1,::1').split(',')
   .map((x) => x.trim()).filter(Boolean);
 /* Origines admises en plus de celle du site lui-même (JEUX_ORIGINES, hôtes
@@ -321,9 +321,9 @@ class Connexion {
     this.ecrire(0x9, Buffer.alloc(0));
   }
 
-  fermer(code) {
+  fermer(code, motif) {
     if (!this.ouverte) return;
-    const charge = Buffer.alloc(2);
+    const charge = Buffer.concat([Buffer.alloc(2), Buffer.from(motif || '', 'utf8')]);
     charge.writeUInt16BE(code || 1000, 0);
     this.ecrire(0x8, charge);
     this.ouverte = false;
@@ -622,13 +622,16 @@ const JEUX = {
 
 /* Alphabet sans caractères qu'on confond à l'oral ou à l'écrit : ni I, ni O, ni 0, ni 1. */
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/* Six signes : 32^6 = 1 073 741 824 codes. Le lien d'invitation évite de les
+   dicter. Les salons à quatre signes repris d'une sauvegarde restent
+   joignables : un code n'est qu'une clé de la table des salons. */
+const LONGUEUR_CODE = 6;
 const salons = new Map();
 
 function codeNeuf() {
   for (let essai = 0; essai < 200; essai++) {
     let code = '';
-    const octets = crypto.randomBytes(4);
-    for (let i = 0; i < 4; i++) code += ALPHABET[octets[i] % ALPHABET.length];
+    for (let i = 0; i < LONGUEUR_CODE; i++) code += ALPHABET[crypto.randomInt(ALPHABET.length)];
     if (!salons.has(code)) return code;
   }
   return null;
@@ -672,8 +675,35 @@ function creerSalon(jeu, options, ip) {
    toutes les parties en cours. À l'arrêt demandé (SIGTERM, SIGINT) les salons
    sont écrits dans JEUX_SAUVEGARDE ; au démarrage ils sont relus, puis le
    fichier est supprimé pour ne jamais resservir. Après une exception non
-   rattrapée, rien n'est écrit : cet état-là n'est plus fiable. */
-const SAUVEGARDE = process.env.JEUX_SAUVEGARDE || '';
+   rattrapée, rien n'est écrit : cet état-là n'est plus fiable.
+   Garantie exacte : seul l'arrêt demandé écrit. Un arrêt brutal (SIGKILL,
+   panne de la machine, exception) perd tout ce qui s'est passé depuis le
+   dernier démarrage, coups confirmés compris. */
+
+/* Le fichier porte les jetons des joueurs : s'il tombait dans un dossier
+   servi, n'importe qui pourrait le télécharger et prendre leur place. La
+   sauvegarde est alors refusée (ni lue ni écrite), et le refus journalisé. */
+function dansUnDossierPublic(fichier) {
+  const candidats = [path.resolve(fichier)];
+  /* le dossier qui le contient, liens symboliques résolus, s'il existe déjà */
+  try { candidats.push(path.join(fs.realpathSync(path.dirname(path.resolve(fichier))), path.basename(fichier))); } catch (e) {}
+  for (const d of DOSSIERS_PUBLICS) {
+    const bases = [path.join(RACINE, d)];
+    try { bases.push(fs.realpathSync(path.join(RACINE, d))); } catch (e) {}
+    for (const c of candidats) for (const b of bases) if (c === b || c.startsWith(b + path.sep)) return d;
+  }
+  return null;
+}
+const SAUVEGARDE = (() => {
+  const f = process.env.JEUX_SAUVEGARDE || '';
+  if (!f) return '';
+  const d = dansUnDossierPublic(f);
+  if (d) {
+    console.error('Sauvegarde des salons désactivée : ' + path.resolve(f) + ' est dans le dossier servi « ' + d + ' » (le fichier contient les jetons des joueurs).');
+    return '';
+  }
+  return path.resolve(f);
+})();
 /* À augmenter dès que la forme d'un état de jeu change : une sauvegarde
    d'une autre version est ignorée plutôt que relue de travers. */
 const VERSION_SAUVEGARDE = 1;
@@ -685,29 +715,59 @@ function ecrireSalons() {
     liste.push({
       code: s.code, ip: s.ip, ouvertLe: s.ouvertLe, complete: s.complete, jeu: s.jeu, options: s.options,
       joueurs: s.joueurs.map((j) => ({ place: j.place, nom: j.nom, jeton: j.jeton })),
-      ouvreur: s.ouvreur, score: s.score, etat: s.etat, manche: s.manche
+      ouvreur: s.ouvreur, score: s.score, etat: s.etat, manche: s.manche, touche: s.touche
     });
   }
   const provisoire = SAUVEGARDE + '.tmp';
-  /* le fichier porte les jetons des joueurs : lisible par son seul propriétaire */
-  fs.writeFileSync(provisoire, JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: PROTOCOLE, ecritLe: Date.now(), salons: liste }), { mode: 0o600 });
-  fs.renameSync(provisoire, SAUVEGARDE);
+  /* le fichier porte les jetons des joueurs : lisible par son seul propriétaire.
+     « protocole » vaut 1 à dessein : la forme des salons n'a pas changé avec le
+     protocole 2, et le serveur précédent ne relit qu'une sauvegarde marquée 1.
+     Un retour arrière retrouve ainsi les parties. */
+  const texte = JSON.stringify({ version: VERSION_SAUVEGARDE, protocole: 1, ecritLe: Date.now(), salons: liste });
+  /* Écriture atomique : un provisoire créé neuf (« wx » : jamais un fichier
+     ou un lien qui traînait, dont le mode serait gardé), synchronisé sur
+     disque, puis renommé. La sauvegarde précédente reste entière tant que le
+     renommage n'a pas eu lieu ; un échec (disque plein) efface le provisoire
+     partiel, qui porterait des jetons. */
+  try { fs.unlinkSync(provisoire); } catch (e) {}
+  let fd = null;
+  try {
+    fd = fs.openSync(provisoire, 'wx', 0o600);
+    fs.writeFileSync(fd, texte);
+    fs.fsyncSync(fd);
+    fs.closeSync(fd); fd = null;
+    fs.renameSync(provisoire, SAUVEGARDE);
+  } catch (e) {
+    if (fd !== null) { try { fs.closeSync(fd); } catch (x) {} }
+    try { fs.unlinkSync(provisoire); } catch (x) {}
+    throw e;
+  }
   console.log(liste.length + ' salon(s) écrit(s) dans ' + SAUVEGARDE);
 }
 
 function relireSalons() {
   if (!SAUVEGARDE) return;
+  /* un provisoire resté d'une écriture interrompue porte des jetons : effacé */
+  try { fs.unlinkSync(SAUVEGARDE + '.tmp'); console.error('Provisoire de sauvegarde abandonné, effacé.'); } catch (e) {}
   let texte;
-  try { texte = fs.readFileSync(SAUVEGARDE, 'utf8'); } catch (e) { return; }      /* pas de fichier : rien à reprendre */
+  try { texte = fs.readFileSync(SAUVEGARDE, 'utf8'); }
+  catch (e) {
+    if (e.code !== 'ENOENT') console.error('Sauvegarde des salons illisible (' + e.code + '), ignorée.');
+    return;                                    /* pas de fichier : rien à reprendre */
+  }
   try { fs.unlinkSync(SAUVEGARDE); } catch (e) {}
   let lu;
-  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible, ignorée.'); return; }
-  if (!lu || lu.version !== VERSION_SAUVEGARDE || lu.protocole !== PROTOCOLE || !Array.isArray(lu.salons)) {
+  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible (tronquée ou abîmée), ignorée.'); return; }
+  /* La forme d'un salon est la même aux protocoles 1 et 2 : seule la version de la sauvegarde compte. */
+  if (!lu || lu.version !== VERSION_SAUVEGARDE || (lu.protocole !== 1 && lu.protocole !== 2) || !Array.isArray(lu.salons)) {
     console.error('Sauvegarde des salons d’une autre version, ignorée.');
     return;
   }
   /* Une sauvegarde trop ancienne ne vaut plus rien : les joueurs sont partis. */
-  if (typeof lu.ecritLe !== 'number' || Date.now() - lu.ecritLe > SALON_INACTIF_MS) return;
+  if (typeof lu.ecritLe !== 'number' || Date.now() - lu.ecritLe > SALON_INACTIF_MS) {
+    console.error('Sauvegarde des salons trop ancienne, ignorée.');
+    return;
+  }
   const maintenant = Date.now();
   let repris = 0;
   for (const s of lu.salons) {
@@ -721,15 +781,21 @@ function relireSalons() {
       const joueurs = s.joueurs.map((j) => ({ place: j.place, nom: nomPropre(j.nom, 'Joueur ' + j.place), jeton: j.jeton, conn: null }));
       if (joueurs.some((j) => (j.place !== 1 && j.place !== 2) || typeof j.jeton !== 'string' || j.jeton.length < 16)) continue;
       if (joueurs.length === 2 && joueurs[0].place === joueurs[1].place) continue;
+      /* Un salon expiré au moment de la relecture n'est pas repris : le
+         balayage l'aurait effacé si le serveur avait tourné. Une sauvegarde
+         d'avant ce champ n'a pas « touche » : on prend l'heure d'écriture. */
+      const touche = Math.min(maintenant, typeof s.touche === 'number' ? s.touche : lu.ecritLe);
+      const ouvertLe = Number(s.ouvertLe) || maintenant;
+      if (maintenant - touche > SALON_INACTIF_MS) continue;
+      if (!s.complete && maintenant - ouvertLe > SALON_ORPHELIN_MS) continue;
       const score = s.score || {};
       salons.set(s.code, {
-        code: s.code, ip: String(s.ip || '?'), ouvertLe: Number(s.ouvertLe) || maintenant, complete: !!s.complete,
+        code: s.code, ip: String(s.ip || '?'), ouvertLe: ouvertLe, complete: !!s.complete,
         jeu: s.jeu, options: regles.normaliser(s.options), joueurs: joueurs,
         ouvreur: s.ouvreur === 2 ? 2 : 1,
         score: { 1: Number(score[1]) || 0, 2: Number(score[2]) || 0, nulles: Number(score.nulles) || 0 },
         etat: s.etat, manche: Number(s.manche) || 1,
-        /* compté comme touché à l'instant : les joueurs ont le délai habituel pour revenir */
-        touche: maintenant
+        touche: touche
       });
       repris++;
     } catch (e) { console.error('Salon de la sauvegarde écarté : ' + (e && e.message)); }
@@ -806,15 +872,17 @@ function ipNette(a) {
 /* L'adresse du joueur. Derrière nginx, toutes les connexions arrivent de
    127.0.0.1 : sans lire X-Real-IP, les plafonds « par IP » s'appliquaient au
    site entier. L'en-tête n'est cru que s'il vient d'un mandataire déclaré ;
-   un client qui se connecte en direct ne peut pas se faire passer pour un autre. */
+   un client qui se connecte en direct ne peut pas se faire passer pour un autre.
+   Une seule adresse valide est admise : vide, invalide ou multiple (deux
+   en-têtes, une liste), l'en-tête est ignoré et l'adresse de la connexion
+   compte. X-Forwarded-For n'est plus lu : nginx le transmet tel que le client
+   l'a écrit (le bloc fourni ne le réécrit pas), et un X-Real-IP manquant
+   laissait ainsi le client choisir son adresse. */
 function ipClient(req) {
   const directe = ipNette(req.socket && req.socket.remoteAddress) || '?';
   if (PROXYS.indexOf(directe) < 0) return directe;
   const reelle = ipNette(req.headers['x-real-ip']);
-  if (net.isIP(reelle)) return reelle;
-  const chaine = String(req.headers['x-forwarded-for'] || '').split(',');
-  const derniere = ipNette(chaine[chaine.length - 1]);   /* la seule entrée écrite par le mandataire */
-  return net.isIP(derniere) ? derniere : directe;
+  return net.isIP(reelle) ? reelle : directe;
 }
 
 /* Les plafonds portent sur le réseau : en IPv6 un abonné dispose d'un /64
@@ -828,39 +896,36 @@ function cleReseau(ip) {
   return groupes.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':') + '::/64';
 }
 
-const echecsParReseau = new Map();      /* clé → { n, debut } */
 const connexionsParReseau = new Map();  /* clé → nombre */
 
-function echecsDe(cle, maintenant) {
-  const e = echecsParReseau.get(cle);
-  if (!e) return 0;
-  if (maintenant - e.debut > FENETRE_ECHECS_MS) { echecsParReseau.delete(cle); return 0; }
-  return e.n;
+/* ---- Seaux à jetons ---------------------------------------------------- */
+
+/* Un seau garde ses jetons (fractionnaires) et l'instant du dernier calcul ;
+   il se remplit au fil du temps, jusqu'à sa capacité. */
+function seauNeuf(regle, t) { return { jetons: regle.capacite, maj: t }; }
+function remplir(seau, regle, t) {
+  seau.jetons = Math.min(regle.capacite, seau.jetons + Math.max(0, t - seau.maj) / regle.recharge);
+  seau.maj = t;
+}
+/* Millisecondes avant le prochain jeton entier ; 0 s'il y en a un. */
+function attenteSeau(seau, regle, t) {
+  if (!seau) return 0;
+  remplir(seau, regle, t);
+  return seau.jetons >= 1 ? 0 : Math.max(1, Math.ceil((1 - seau.jetons) * regle.recharge));
 }
 
-function noterEchec(cle) {
-  const maintenant = Date.now();
-  let e = echecsParReseau.get(cle);
-  if (!e || maintenant - e.debut > FENETRE_ECHECS_MS) {
-    e = { n: 0, debut: maintenant };
-    echecsParReseau.delete(cle);
-    echecsParReseau.set(cle, e);
-    /* le registre ne grossit pas sans fin : au-delà du plafond, le plus ancien sort */
-    if (echecsParReseau.size > MAX_IPS_SUIVIES) echecsParReseau.delete(echecsParReseau.keys().next().value);
-  }
-  e.n++;
-  if (e.n >= MAX_ECHECS_PAR_IP) e.prochain = maintenant + RALENTI_MS;
-}
-
-/* Plafond atteint : ce réseau a-t-il droit à un essai maintenant ? Si oui,
-   le créneau est pris, et le suivant s'ouvre dans RALENTI_MS. */
-function creneauRalenti(cle) {
-  const maintenant = Date.now();
-  if (echecsDe(cle, maintenant) < MAX_ECHECS_PAR_IP) return true;
-  const e = echecsParReseau.get(cle);
-  if (maintenant < (e.prochain || 0)) return false;
-  e.prochain = maintenant + RALENTI_MS;
-  return true;
+/* Un réseau n'a de seau que s'il a perdu un jeton : un seau plein n'a pas
+   besoin d'exister. La table est bornée (le plus ancien sort) et le balayage
+   retire les seaux redevenus pleins. */
+const seauxReseau = new Map();   /* clé de réseau → seau */
+function puiserReseau(cle, t) {
+  let seau = seauxReseau.get(cle);
+  if (seau) seauxReseau.delete(cle);     /* remis en queue : la table reste dans l'ordre d'usage */
+  else seau = seauNeuf(SEAU_RESEAU, t);
+  remplir(seau, SEAU_RESEAU, t);
+  seau.jetons -= 1;
+  seauxReseau.set(cle, seau);
+  while (seauxReseau.size > MAX_SEAUX) seauxReseau.delete(seauxReseau.keys().next().value);
 }
 
 function attacher(conn) {
@@ -871,18 +936,8 @@ function attacher(conn) {
      erreur en cherchant le mot « salon » dans une phrase francaise. */
   const erreur = (message, code) =>
     conn.envoyer({ type: 'erreur', message: message, code: code || 'AUTRE' });
-  let essaisSalon = 0;
   let fenetreDebut = Date.now(), fenetreMessages = 0;
-
-  /* Un code refusé : il compte pour la connexion et pour le réseau. */
-  const echec = (message, code) => {
-    noterEchec(reseau);
-    erreur(message, code);
-    if (++essaisSalon >= MAX_ECHECS_PAR_CONNEXION) conn.fermer(1008);
-  };
-  const auPlafond = () => echecsDe(reseau, Date.now()) >= MAX_ECHECS_PAR_IP;
-  const tropDEssais = () =>
-    erreur('Trop de codes essayés depuis ce réseau. Réessayez dans un instant.', 'TROP_DE_TENTATIVES');
+  const seauConnexion = seauNeuf(SEAU_CONNEXION, Date.now());
   const entrer = (salon, place, jeton) => {
     moi = { salon: salon, place: place, jeton: jeton };
     conn.sansSalonDepuis = 0;
@@ -918,6 +973,13 @@ function attacher(conn) {
     try { msg = JSON.parse(texte); } catch (e) { return erreur('Message illisible.'); }
     if (!msg || typeof msg.type !== 'string') return erreur('Message incomplet.');
 
+    /* Une page d'avant le protocole 2 n'est pas examinée plus loin : rien
+       n'est créé, aucun code n'est regardé, aucun essai n'est compté. */
+    if ((msg.type === 'creer' || msg.type === 'rejoindre' || msg.type === 'reprendre') &&
+        !(typeof msg.protocole === 'number' && msg.protocole >= PROTOCOLE)) {
+      return erreur('Le jeu a été mis à jour : rechargez la page pour continuer.', 'MISE_A_JOUR');
+    }
+
     if (msg.type === 'creer') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
       if (!propre(JEUX, msg.jeu)) return erreur('Jeu inconnu.', 'JEU_INCONNU');
@@ -934,21 +996,31 @@ function attacher(conn) {
 
     if (msg.type === 'rejoindre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      /* Un code tient sur quatre caracteres : sans plafond, on pouvait les
-         essayer en rafale jusqu'a tomber sur un salon ouvert. Plafond atteint,
-         le réseau n'a plus qu'un essai par seconde, tous joueurs confondus :
-         l'essai écarté n'examine pas le code et ne compte pas comme un échec. */
-      if (!creneauRalenti(reseau)) return tropDEssais();
+      /* Un code tient sur quatre a six caracteres : sans plafond, on pouvait les
+         essayer en rafale jusqu'a tomber sur un salon ouvert. Un seau vide
+         (réseau ou connexion) : refus immédiat, le code n'est pas examiné. */
+      const t = Date.now();
+      const attente = Math.max(attenteSeau(seauxReseau.get(reseau), SEAU_RESEAU, t), attenteSeau(seauConnexion, SEAU_CONNEXION, t));
+      if (attente > 0) {
+        conn.envoyer({ type: 'erreur', code: 'TROP_DE_TENTATIVES', attente: attente,
+          message: 'Trop d’essais, réessayez dans ' + Math.ceil(attente / 1000) + ' s.' });
+        return;
+      }
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
-      if (!salon) return echec('Aucun salon ne porte ce code.', 'SALON_INCONNU');
+      if (!salon) {
+        /* seul un code qui ne désigne aucun salon coûte un jeton */
+        seauConnexion.jetons -= 1;
+        puiserReseau(reseau, t);
+        return erreur('Aucun salon ne porte ce code.', 'SALON_INCONNU');
+      }
       /* Les codes sont communs a tous les jeux : sans ce controle, le Puissance 4
          pouvait rejoindre un salon de morpion et recevait un plateau dont il ne
          connaissait ni la taille ni les regles. */
       if (msg.jeu && msg.jeu !== salon.jeu) {
-        return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
+        return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
       }
-      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return echec('Ce salon est complet.', 'SALON_COMPLET');
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.', 'SALON_COMPLET');
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
@@ -959,24 +1031,20 @@ function attacher(conn) {
 
     if (msg.type === 'reprendre') {
       if (moi) return erreur('Vous êtes déjà dans un salon.', 'DEJA_DANS_UN_SALON');
-      /* Le salon et le jeton sont cherchés AVANT de regarder le plafond du
-         réseau : un jeton valide passe toujours, c'est un joueur qui retrouve
-         sa partie, pas quelqu'un qui devine. Le jeton fait 128 bits : le
-         laisser examiner ne rouvre aucun balayage. Plafond atteint, une
-         reprise fausse est refusée sans dire ce qui clochait. */
+      /* Une reprise ne coûte jamais de jeton : un jeton valide passe
+         toujours, c'est un joueur qui retrouve sa partie. Le jeton fait
+         128 bits : le laisser examiner ne rouvre aucun balayage. Un échec,
+         quelle qu'en soit la cause (salon inconnu, autre jeu, jeton faux),
+         reçoit la même réponse : rien n'apprend si le salon existe. */
       const code = String(msg.code || '').toUpperCase().trim();
       const salon = salons.get(code);
       const j = salon && typeof msg.jeton === 'string' && (!msg.jeu || msg.jeu === salon.jeu)
         ? salon.joueurs.find((x) => x.jeton === msg.jeton) : null;
-      if (!j) {
-        if (auPlafond()) return tropDEssais();
-        if (!salon) return echec('Ce salon n’existe plus.', 'SALON_EXPIRE');
-        if (msg.jeu && msg.jeu !== salon.jeu) {
-          return echec('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
-        }
-        return echec('Place introuvable dans ce salon.', 'JETON_INVALIDE');
-      }
-      if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(1000);
+      if (!j) return erreur('Cette partie n’est plus disponible.', 'REPRISE_IMPOSSIBLE');
+      /* Le même jeton ouvert ailleurs (autre onglet, ancienne connexion) :
+         l'ancienne est fermée avec 4001, que la page ne doit jamais
+         reprendre d'elle-même — sinon deux onglets se la disputent sans fin. */
+      if (j.conn && j.conn.ouverte && j.conn !== conn) j.conn.fermer(4001, 'remplacée');
       j.conn = conn;
       entrer(salon, j.place, j.jeton);
       return;
@@ -994,6 +1062,18 @@ function attacher(conn) {
 
     if (msg.type === 'coup') {
       if (salon.joueurs.length < JEUX[salon.jeu].joueurs) return erreur("L'adversaire n'est pas encore là.", 'ADVERSAIRE_ABSENT');
+      /* Coups numérotés : « numero » est le nombre de coups que la page
+         connaît. S'il diffère du nombre de coups joués, la page renvoie un
+         coup déjà appliqué (reprise après coupure) ou ignore le dernier coup
+         adverse : refus sans pénalité, l'état suit. Un coup déjà joué ne
+         s'applique ainsi jamais deux fois, même s'il revient quand c'est de
+         nouveau le tour de son auteur. Sans « numero », le coup est jugé
+         comme avant. La pose d'une flotte (bataille) n'est pas un coup
+         numéroté : elle est déjà refusée si la flotte est en place. */
+      const pose = msg.coup && typeof msg.coup === 'object' && !Array.isArray(msg.coup);
+      if (msg.numero !== undefined && !pose && msg.numero !== salon.etat.coups.length) {
+        return erreur('Ce coup ne correspond plus à la partie : elle a déjà avancé.', 'PERIME');
+      }
       const refus = JEUX[salon.jeu].jouer(salon.etat, moi.place, msg.coup);
       if (refus) return erreur(refus, 'COUP_REFUSE');
       enregistrerFin(salon);
@@ -1076,6 +1156,44 @@ const TYPES = {
   '.md': 'text/plain; charset=utf-8'
 };
 
+/* Fichiers servis, gardés en mémoire avec leur empreinte et leur variante
+   gzip : compresser une page de 30 Ko à chaque requête coûtait quelques
+   millisecondes de calcul chaque fois. Une entrée vaut pour une version du
+   fichier (date de modification et taille) ; le cache est borné en nombre
+   et en octets, la plus anciennement servie sort la première. */
+const MAX_CACHE_FICHIERS = reglage('MAX_CACHE_FICHIERS', 256);
+const MAX_CACHE_OCTETS = reglage('MAX_CACHE_OCTETS', 64 * 1024 * 1024);
+const cacheFichiers = new Map();   /* chemin réel → { chemin, version, contenu, empreinte, gz, attenteGz, octets } */
+let octetsEnCache = 0;
+
+function mettreEnCache(reel, entree) {
+  const ancienne = cacheFichiers.get(reel);
+  if (ancienne) { octetsEnCache -= ancienne.octets; cacheFichiers.delete(reel); }
+  cacheFichiers.set(reel, entree);
+  octetsEnCache += entree.octets;
+  while (cacheFichiers.size > MAX_CACHE_FICHIERS || (octetsEnCache > MAX_CACHE_OCTETS && cacheFichiers.size > 1)) {
+    const [k, v] = cacheFichiers.entries().next().value;
+    cacheFichiers.delete(k); octetsEnCache -= v.octets;
+  }
+}
+
+/* La variante gzip d'une entrée, calculée une seule fois même si plusieurs
+   requêtes la demandent en même temps. Rappel : (erreur, tampon). */
+function variantGzip(reel, entree, rappel) {
+  if (entree.gz) { rappel(null, entree.gz); return; }
+  if (entree.attenteGz) { entree.attenteGz.push(rappel); return; }
+  entree.attenteGz = [rappel];
+  zlib.gzip(entree.contenu, (err, serre) => {
+    const attente = entree.attenteGz; entree.attenteGz = null;
+    if (!err) {
+      if (process.env.JEUX_ESSAI === '1') console.log('gzip calculé : ' + reel);
+      entree.gz = serre;
+      if (cacheFichiers.get(reel) === entree) { entree.octets += serre.length; octetsEnCache += serre.length; }
+    }
+    for (const f of attente) f(err, serre);
+  });
+}
+
 function servirFichier(req, res) {
   /* Ce serveur ne fait que lire : toute autre méthode est refusée d'emblée. */
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -1112,6 +1230,7 @@ function servirFichier(req, res) {
       salons: salons.size,
       joueurs: [...salons.values()].reduce((n, s) => n + s.joueurs.length, 0),
       connexions: connexions.size,
+      seaux: seauxReseau.size,
       depuis: Math.round(process.uptime())
     }));
     return;
@@ -1150,36 +1269,60 @@ function servirFichier(req, res) {
   fs.realpath(cible, garde('http-fichier', (errReel, reel) => {
     if (errReel) { res.writeHead(404).end('Introuvable'); return; }
     if (reel !== base && !reel.startsWith(base + path.sep)) { res.writeHead(403).end('Interdit'); return; }
-    fs.readFile(reel, garde('http-fichier', (err, contenu) => {
+    fs.stat(reel, garde('http-fichier', (errStat, infos) => {
       /* Banc d'essai seulement : une exception dans ce rappel. Inerte sans JEUX_ESSAI=1. */
       if (panneEssai) throw new Error('panne de lecture provoquée par le banc d’essai');
-      if (err) { res.writeHead(404).end('Introuvable'); return; }
-      /* « no-cache » oblige le navigateur à redemander chaque page — c'est
-         voulu, une correction doit arriver tout de suite — mais sans ETag il
-         la retéléchargeait entière à chaque visite. Avec l'empreinte, une
-         page inchangée coûte une réponse 304 sans corps. */
-      const type = TYPES[path.extname(reel).toLowerCase()] || 'application/octet-stream';
-      const empreinte = crypto.createHash('sha1').update(contenu).digest('hex').slice(0, 20);
-      const veutGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
-      const compresse = veutGzip && contenu.length >= 1024 && /^(text\/|application\/(json|manifest\+json)|image\/svg)/.test(type);
-      const entetes = {
-        'Content-Type': type,
-        /* Les pages doivent arriver à jour dès qu'elles changent ; une police
-           porte sa version dans son nom et ne change jamais sous ce nom. */
-        'Cache-Control': dossier === 'polices' ? 'public, max-age=31536000, immutable' : 'no-cache',
-        'ETag': '"' + empreinte + (compresse ? '-gz' : '') + '"',
-        'Vary': 'Accept-Encoding'
-      };
-      const connues = String(req.headers['if-none-match'] || '').split(',').map((e) => e.trim().replace(/^W\//, ''));
-      if (connues.indexOf(entetes.ETag) >= 0) { res.writeHead(304, entetes).end(); return; }
-      if (!compresse) { res.writeHead(200, entetes).end(contenu); return; }
-      zlib.gzip(contenu, garde('http-fichier', (errGzip, serre) => {
-        if (errGzip) { res.writeHead(200, entetes).end(contenu); return; }
-        entetes['Content-Encoding'] = 'gzip';
-        res.writeHead(200, entetes).end(serre);
+      if (errStat || !infos.isFile()) { res.writeHead(404).end('Introuvable'); return; }
+      const version = infos.mtimeMs + ':' + infos.size;
+      const enCache = cacheFichiers.get(reel);
+      if (enCache && enCache.version === version) {
+        cacheFichiers.delete(reel); cacheFichiers.set(reel, enCache);    /* la plus récemment servie, en queue */
+        repondre(enCache);
+        return;
+      }
+      fs.readFile(reel, garde('http-fichier', (err, contenu) => {
+        if (err) { res.writeHead(404).end('Introuvable'); return; }
+        const entree = {
+          chemin: reel, version: version, contenu: contenu, gz: null, attenteGz: null, octets: contenu.length,
+          empreinte: crypto.createHash('sha1').update(contenu).digest('hex').slice(0, 20)
+        };
+        mettreEnCache(reel, entree);
+        repondre(entree);
       }, secours));
     }, secours));
   }, secours));
+
+  /* « no-cache » oblige le navigateur à redemander chaque page — c'est
+     voulu, une correction doit arriver tout de suite — mais sans ETag il la
+     retéléchargeait entière à chaque visite. Avec l'empreinte, une page
+     inchangée coûte une réponse 304 sans corps. HEAD reçoit les en-têtes du
+     GET, Content-Length compris, sans le corps. */
+  function repondre(entree) {
+    const type = TYPES[path.extname(entree.chemin).toLowerCase()] || 'application/octet-stream';
+    const veutGzip = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
+    const compresse = veutGzip && entree.contenu.length >= 1024 && /^(text\/|application\/(json|manifest\+json)|image\/svg)/.test(type);
+    const entetes = {
+      'Content-Type': type,
+      /* Les pages doivent arriver à jour dès qu'elles changent ; une police
+         porte sa version dans son nom et ne change jamais sous ce nom. */
+      'Cache-Control': entree.chemin.indexOf(path.sep + 'polices' + path.sep) >= 0 ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'ETag': '"' + entree.empreinte + (compresse ? '-gz' : '') + '"',
+      'Vary': 'Accept-Encoding'
+    };
+    const connues = String(req.headers['if-none-match'] || '').split(',').map((e) => e.trim().replace(/^W\//, ''));
+    if (connues.indexOf(entetes.ETag) >= 0) { res.writeHead(304, entetes).end(); return; }
+    const envoyer = (corps) => {
+      entetes['Content-Length'] = corps.length;
+      res.writeHead(200, entetes);
+      res.end(req.method === 'HEAD' ? undefined : corps);
+    };
+    if (!compresse) { envoyer(entree.contenu); return; }
+    variantGzip(entree.chemin, entree, garde('http-fichier', (errGzip, serre) => {
+      if (errGzip) { entetes.ETag = '"' + entree.empreinte + '"'; envoyer(entree.contenu); return; }
+      entetes['Content-Encoding'] = 'gzip';
+      envoyer(serre);
+    }, secours));
+  }
 }
 
 /* ====================================================================== */
@@ -1275,8 +1418,8 @@ setInterval(garde('balayage', () => {
 }), PING_MS).unref();
 
 /* Ce qui est retenu trop longtemps est rendu : un message entamé et jamais
-   fini, une connexion ouverte qui n'entre dans aucun salon, un compteur de
-   réseau dont la fenêtre est passée. */
+   fini, une connexion ouverte qui n'entre dans aucun salon, un seau de
+   réseau redevenu plein. */
 setInterval(garde('balayage', () => {
   const maintenant = Date.now();
   for (const conn of connexions) {
@@ -1284,7 +1427,10 @@ setInterval(garde('balayage', () => {
     if (conn.retientTrop(maintenant)) { conn.fermer(1008); continue; }
     if (conn.sansSalonDepuis && maintenant - conn.sansSalonDepuis > SANS_SALON_MS) conn.fermer(1001);
   }
-  for (const [cle, e] of echecsParReseau) if (maintenant - e.debut > FENETRE_ECHECS_MS) echecsParReseau.delete(cle);
+  for (const [cle, seau] of seauxReseau) {
+    remplir(seau, SEAU_RESEAU, maintenant);
+    if (seau.jetons >= SEAU_RESEAU.capacite) seauxReseau.delete(cle);
+  }
 }), Math.min(5000, FRAGMENTS_MS)).unref();
 
 /* Ménage des salons oubliés. Un salon que personne n'a jamais rejoint partait
