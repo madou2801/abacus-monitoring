@@ -405,6 +405,12 @@
     .verdict-carte p { font-size: .8rem; }
     .verdict-carte .commandes { gap: .3rem; }
     .verdict-carte .btn { padding: .42rem .6rem; font-size: .82rem; min-height: 40px; }
+    /* Avec la police du système (page ouverte hors du site, ou polices pas
+       encore chargées), les deux boutons ne tenaient plus côte à côte à
+       320 px : la carte prend toute la largeur et les garde sur une ligne. */
+    .verdict-carte { max-width: none; width: 100%; box-sizing: border-box; }
+    .verdict-carte .commandes { flex-wrap: nowrap; }
+    .verdict-carte .commandes .btn { white-space: nowrap; padding-left: .5rem; padding-right: .5rem; }
   }
   .verdict[hidden] { display: none !important; }
   .verdict-carte {
