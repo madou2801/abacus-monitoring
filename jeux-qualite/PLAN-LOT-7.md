@@ -153,7 +153,5 @@ qu'elles divergent.
    mesures de charge.)
 2. **Memory à 3 ou 4** : un joueur qui part garde ses paires au score ; il sort
    de la rotation.
-3. **Courses** (mots mêlés, taquin, solitaire) : question renvoyée au
-   propriétaire avec une recommandation — pas d'arrivée en cours de course
-   (le départ est le même pour tous, sinon le classement au temps n'a pas de
-   sens) ; un retardataire attend la course suivante, en spectateur.
+3. **Courses** (mots mêlés, taquin, solitaire) : pas d'arrivée en cours de
+   course ; un retardataire regarde, puis joue la course suivante (décidé).
