@@ -298,6 +298,10 @@ function fauxServeur(port, reglages, hote) {
       fermer: () => new Promise((res) => {
         for (const c of [...connexions]) { try { c.sock.destroy(); } catch (e) {} }
         httpSrv.close(() => res());
+        /* Une connexion HTTP que le navigateur garde ouverte (préconnexion,
+           service worker) retenait close() indéfiniment : le banc passait
+           mais ne rendait jamais la main. */
+        if (httpSrv.closeAllConnections) httpSrv.closeAllConnections();
       })
     }));
   });
