@@ -218,9 +218,52 @@
   /* La case visée au doigt, en attente de confirmation. */
   .visee { fill: rgba(240,206,114,.2); stroke: #F0CE72; stroke-width: 6; pointer-events: none; }
 
-  .anim-tir { animation: tombe .3s ease-out both; }
-  @keyframes tombe { from { opacity: 0; transform: scale(1.7); } to { opacity: 1; transform: scale(1); } }
-  @media (prefers-reduced-motion: reduce) { .anim-tir { animation-duration: .01ms; } }
+  /* Apparition d'une marque de tir (gerbe, éclat, explosion) : ≈ 400 ms,
+     dans tous les styles. Centrée sur la marque elle-même (fill-box). */
+  .anim-tir { animation: eclat .4s cubic-bezier(.2, .8, .3, 1.15) both; transform-box: fill-box; transform-origin: center; }
+  @keyframes eclat {
+    0%   { opacity: 0; transform: scale(.35); }
+    55%  { opacity: 1; transform: scale(1.18); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  @media (prefers-reduced-motion: reduce) { .anim-tir { animation: none; } }
+
+  /* Styles image : navires et marques dessinés par des images posées dans la
+     grille SVG (mêmes cases, mêmes zones cliquables qu'en classique). */
+  .img-navire, .img-marque { pointer-events: none; }
+  .nav-img.coule .img-navire { opacity: .62; }
+  /* Liseré d'un navire coulé : lisible quelle que soit l'image. */
+  .lisere-coule { fill: none; stroke: var(--touche); stroke-width: 4; stroke-dasharray: 10 6; }
+
+  /* ---------- Style et son (réglage commun au site) ---------- */
+  .apparence summary {
+    list-style: none; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer; white-space: nowrap;
+    transition: border-color .18s ease;
+  }
+  .apparence summary::-webkit-details-marker { display: none; }
+  .apparence summary:hover { border-color: var(--encre-pale); }
+  .apparence summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .apparence-corps {
+    position: absolute; top: calc(100% + .35rem); left: 0; z-index: 20;
+    width: min(16.5rem, calc(100vw - 32px));
+    display: grid; gap: .55rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: 12px; padding: .65rem .75rem; box-shadow: var(--ombre);
+  }
+  /* Fermé, le panneau n'a aucune boîte (sans cela Chromium lui en garde une,
+     hors de l'écran, sous content-visibility). */
+  #apparence:not([open]) .apparence-corps { display: none; }
+  .apparence fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .2rem; min-width: 0; }
+  .apparence legend {
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--encre-pale); padding: 0 0 .2rem;
+  }
+  .apparence label.choix { display: flex; align-items: center; gap: .5rem; font-size: .86rem; cursor: pointer; padding: .18rem 0; }
+  .apparence input { accent-color: var(--accent); width: 1.05rem; height: 1.05rem; margin: 0; flex: none; }
+  .apparence input:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
 
   /* ---------- Le chantier de placement ---------- */
   .chantier {
@@ -376,6 +419,8 @@
   @media (pointer: coarse) {
     .btn { min-height: 46px; padding-top: .62rem; padding-bottom: .62rem; }
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .apparence summary { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .apparence label.choix { min-height: 40px; }
     .champ::after { bottom: 1.12rem; }
     .navire { min-height: 46px; }
   }
@@ -469,6 +514,26 @@
           <option value="8">8 &times; 8 &mdash; 4 navires</option>
         </select>
       </label>
+      <!-- Style et son : réglages communs à tous les jeux du site. -->
+      <div class="champ apparence" id="champApparence">
+        <span aria-hidden="true">Style</span>
+        <details id="apparence">
+          <summary><span class="sr">Style et son&nbsp;: </span><span id="valeurApparence">Classique</span></summary>
+          <div class="apparence-corps">
+            <fieldset>
+              <legend>Style</legend>
+              <label class="choix"><input type="radio" name="style" value="classique" checked> Classique</label>
+              <label class="choix"><input type="radio" name="style" value="moderne"> Moderne</label>
+              <label class="choix"><input type="radio" name="style" value="realiste"> Mati&egrave;res r&eacute;alistes</label>
+              <label class="choix"><input type="radio" name="style" value="annees50"> Ann&eacute;es 1950</label>
+            </fieldset>
+            <fieldset>
+              <legend>Son</legend>
+              <label class="choix"><input type="checkbox" id="caseSon"> Bruitages des tirs</label>
+            </fieldset>
+          </div>
+        </details>
+      </div>
     </div>
   </header>
 
@@ -503,6 +568,7 @@
 
     <div class="rail">
       <p class="note-serveur" id="noteServeur" role="status" hidden>Le serveur de jeu n&rsquo;est pas encore &agrave; jour.</p>
+      <p class="note-serveur" id="noteStyle" role="status" hidden></p>
       <div class="chantier" id="chantier">
         <h2 id="chantierTitre">Placez votre flotte</h2>
         <p id="chantierTexte">Choisissez un navire, puis touchez une case&nbsp;: il part de l&agrave;.</p>
@@ -691,6 +757,178 @@
 
   function sienne(table, clef) {
     return typeof clef === 'string' && Object.prototype.hasOwnProperty.call(table, clef);
+  }
+
+  /* ---------------- Styles au choix ----------------
+     Un seul réglage pour tout le site : localStorage['recre.style']. Classique
+     est le dessin de la page elle-même : il ne charge aucune image. Les autres
+     styles préchargent toutes leurs pièces avant d'être appliqués ; pendant ce
+     temps, la partie continue en classique. */
+
+  var STYLES = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  var PIECES = ['porte-avions', 'croiseur', 'contre-torpilleur', 'sous-marin', 'torpilleur', 'touche', 'coule', 'a-leau'];
+  var CLE_STYLE = 'recre.style', CLE_SON = 'recre.son';
+  var XLINK = 'http://www.w3.org/1999/xlink';
+  var styleApplique = 'classique';
+  var chargementStyle = 0;                  /* numéro du dernier chargement demandé */
+
+  function lireReglage(cle) {
+    try { return window.localStorage.getItem(cle); } catch (e) { return null; }
+  }
+  function ecrireReglage(cle, valeur) {
+    try { window.localStorage.setItem(cle, valeur); } catch (e) {}
+  }
+
+  /* Chemin relatif : la page marche servie par le site comme ouverte en fichier. */
+  function cheminPiece(style, piece) { return '../styles/v1/' + style + '/bataille/' + piece + '.webp'; }
+  function enImages() { return styleApplique !== 'classique'; }
+
+  function chargerImage(src) {
+    return new Promise(function (ok, ko) {
+      var im = new Image();
+      im.onload = function () {
+        if (!im.naturalWidth) { ko(); return; }
+        if (im.decode) im.decode().then(function () { ok(im); }, function () { ok(im); });
+        else ok(im);
+      };
+      im.onerror = function () { ko(); };
+      im.src = src;
+    });
+  }
+
+  function majApparence() {
+    var radios = document.querySelectorAll('#apparence input[name="style"]');
+    for (var k = 0; k < radios.length; k++) radios[k].checked = radios[k].value === styleApplique;
+    $('caseSon').checked = sonActif;
+    $('valeurApparence').textContent = STYLES[styleApplique] + (sonActif ? ' · son' : '');
+  }
+
+  function noteStyle(texte) {
+    $('noteStyle').textContent = texte || '';
+    $('noteStyle').hidden = !texte;
+  }
+
+  function appliquerStyle(style) {
+    var avant = styleApplique;
+    styleApplique = style;
+    document.documentElement.setAttribute('data-style', style);
+    majApparence();
+    if (avant !== style) repeindre();
+  }
+
+  /* Choisit un style ; « memoriser » vaut pour un choix du joueur, pas pour le
+     style relu à l'ouverture. Un échec ne touche pas au choix mémorisé : il
+     sera retenté à la prochaine ouverture. */
+  function choisirStyle(style, memoriser) {
+    if (!sienne(STYLES, style)) style = 'classique';
+    if (memoriser) ecrireReglage(CLE_STYLE, style);
+    var ma = ++chargementStyle;
+    if (style === 'classique') {
+      noteStyle('');
+      appliquerStyle('classique');
+      if (memoriser) annoncer('Style classique.');
+      return;
+    }
+    Promise.all(PIECES.map(function (p) { return chargerImage(cheminPiece(style, p)); })).then(function () {
+      if (ma !== chargementStyle) return;
+      noteStyle('');
+      appliquerStyle(style);
+      if (memoriser) annoncer('Style ' + STYLES[style] + ' appliqué.');
+    }, function () {
+      if (ma !== chargementStyle) return;
+      var texte = 'Le style ' + STYLES[style] + ' n’a pas pu être chargé, retour au style classique.';
+      appliquerStyle('classique');
+      noteStyle(texte);
+      annoncer(texte);
+    });
+  }
+
+  /* Redessine les mers sans toucher à la partie (changement de style). */
+  function repeindre() {
+    if (enPassage || !tirs[1]) return;
+    var p = moi();
+    peindreGrille($('grilleMoi'), p, p, phase === 'placement', -1);
+    if (!$('cadreCible').hidden) {
+      peindreGrille($('grilleCible'), 3 - p, p, phase === 'bataille' && trait === p && !occupe, -1);
+    }
+  }
+
+  /* ---------------- Son ----------------
+     Bruitages synthétisés (aucun fichier). Coupé par défaut ; réglage commun
+     au site, localStorage['recre.son'] = 'oui' | 'non'. Le contexte audio
+     n'est créé qu'au premier geste du joueur une fois le son activé. */
+
+  var sonActif = false;
+  var ctxAudio = null;
+  var sonsJoues = 0;
+
+  function gesteAudio() {
+    if (!sonActif) return;
+    if (ctxAudio) {
+      if (ctxAudio.state === 'suspended') { try { ctxAudio.resume(); } catch (e) {} }
+      return;
+    }
+    var Contexte = window.AudioContext || window.webkitAudioContext;
+    if (!Contexte) return;
+    try { ctxAudio = new Contexte(); } catch (e) { ctxAudio = null; }
+  }
+  document.addEventListener('pointerdown', gesteAudio, true);
+  document.addEventListener('keydown', gesteAudio, true);
+
+  function bruitBlanc(duree) {
+    var n = Math.max(1, Math.floor(ctxAudio.sampleRate * duree));
+    var tampon = ctxAudio.createBuffer(1, n, ctxAudio.sampleRate);
+    var d = tampon.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return tampon;
+  }
+
+  function enveloppe(gain, t, volume, duree) {
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(volume, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + duree);
+  }
+
+  /* 'a-leau' : bruit filtré bref ; 'touche' : détonation courte ;
+     'coule' : détonation grave plus longue. */
+  var SONS = {
+    'a-leau': { duree: 0.42, filtre: 'bandpass', de: 2200, a: 600, q: 0.9, volume: 0.32, grave: 0 },
+    touche:   { duree: 0.34, filtre: 'lowpass', de: 2400, a: 500, q: 0.7, volume: 0.55, grave: 120 },
+    coule:    { duree: 1.25, filtre: 'lowpass', de: 900, a: 140, q: 0.9, volume: 0.75, grave: 64 }
+  };
+
+  function jouerSon(type) {
+    if (!sonActif || !ctxAudio || document.hidden || !sienne(SONS, type)) return;
+    try {
+      var r = SONS[type], c = ctxAudio, t = c.currentTime + 0.01;
+      if (c.state === 'suspended') c.resume();
+      var source = c.createBufferSource();
+      source.buffer = bruitBlanc(r.duree);
+      var filtre = c.createBiquadFilter();
+      filtre.type = r.filtre;
+      filtre.Q.value = r.q;
+      filtre.frequency.setValueAtTime(r.de, t);
+      filtre.frequency.exponentialRampToValueAtTime(r.a, t + r.duree);
+      var gain = c.createGain();
+      enveloppe(gain, t, r.volume, r.duree);
+      source.connect(filtre); filtre.connect(gain); gain.connect(c.destination);
+      source.start(t); source.stop(t + r.duree + 0.05);
+      if (r.grave) {
+        /* Le coup sourd de la détonation : une sinusoïde qui plonge. */
+        var osc = c.createOscillator(), g2 = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(r.grave, t);
+        osc.frequency.exponentialRampToValueAtTime(r.grave * 0.35, t + r.duree);
+        enveloppe(g2, t, r.volume * 0.9, r.duree);
+        osc.connect(g2); g2.connect(c.destination);
+        osc.start(t); osc.stop(t + r.duree + 0.05);
+      }
+      sonsJoues++;
+    } catch (e) {}
+  }
+
+  function sonDuTir(resultat) {
+    jouerSon(resultat === 'rate' ? 'a-leau' : resultat === 'coule' ? 'coule' : 'touche');
   }
 
   /* ---------------- Géométrie ---------------- */
@@ -1057,21 +1295,97 @@
     return g;
   }
 
+  function imageSvg(src, x, y, l, h, classe) {
+    var im = document.createElementNS(SVGNS, 'image');
+    im.setAttribute('href', src);
+    try { im.setAttributeNS(XLINK, 'xlink:href', src); } catch (e) {}
+    im.setAttribute('x', x); im.setAttribute('y', y);
+    im.setAttribute('width', l); im.setAttribute('height', h);
+    im.setAttribute('preserveAspectRatio', 'none');
+    im.setAttribute('class', classe);
+    return im;
+  }
+
+  /* Un navire en image, étiré sur ses cases. L'image est dessinée proue à
+     droite : un navire vertical la reçoit tournée de 90°, proue en bas. */
+  function navireImage(n, coule) {
+    var g = document.createElementNS(SVGNS, 'g');
+    g.setAttribute('class', 'nav-img' + (coule ? ' coule' : ''));
+    var c0 = col(n.cases[0]), l0 = lig(n.cases[0]);
+    var vertical = n.cases.length > 1 && n.cases[1] - n.cases[0] !== 1;
+    var long = n.cases.length * CASE;
+    var im = imageSvg(cheminPiece(styleApplique, n.cle), 0, 0, long, CASE, 'img-navire');
+    im.setAttribute('data-cle', n.cle);
+    im.setAttribute('data-sens', vertical ? 'v' : 'h');
+    if (vertical) im.setAttribute('transform', 'translate(' + ((c0 + 1) * CASE) + ' ' + (l0 * CASE) + ') rotate(90)');
+    else im.setAttribute('transform', 'translate(' + (c0 * CASE) + ' ' + (l0 * CASE) + ')');
+    g.appendChild(im);
+    if (coule) {
+      var r = coqueSvg(n.cases, 'lisere-coule');
+      r.setAttribute('x', c0 * CASE + 4); r.setAttribute('y', l0 * CASE + 4);
+      r.setAttribute('width', (vertical ? CASE : long) - 8);
+      r.setAttribute('height', (vertical ? long : CASE) - 8);
+      r.setAttribute('rx', 16);
+      g.appendChild(r);
+    }
+    return g;
+  }
+
+  /* Gerbe, éclat ou explosion en image, centré sur la case. */
+  var TAILLE_MARQUE = { 'a-leau': 84, touche: 96, coule: 84 };
+  function marqueImage(piece, i, anim) {
+    var g = document.createElementNS(SVGNS, 'g');
+    g.setAttribute('class', 'marque-img' + (anim ? ' anim-tir' : ''));
+    var t = TAILLE_MARQUE[piece];
+    if (piece === 'touche') {
+      /* Le halo rouge du classique sous l'éclat : un coup au but se lit même
+         quand l'image est petite ou posée sur une coque de même teinte. */
+      var h = document.createElementNS(SVGNS, 'circle');
+      h.setAttribute('cx', col(i) * CASE + CASE / 2); h.setAttribute('cy', lig(i) * CASE + CASE / 2);
+      h.setAttribute('r', 34);
+      h.setAttribute('class', 'halo');
+      g.appendChild(h);
+    }
+    var im = imageSvg(cheminPiece(styleApplique, piece),
+      col(i) * CASE + (CASE - t) / 2, lig(i) * CASE + (CASE - t) / 2, t, t, 'img-marque');
+    im.setAttribute('data-piece', piece);
+    im.setAttribute('data-case-marque', i);
+    g.appendChild(im);
+    return g;
+  }
+
   /* Dessine la mer d'un joueur telle que « pour » a le droit de la voir. */
   function peindreGrille(svg, proprietaire, pour, interactive, dernier) {
     cadreVide(svg);
     var jeMeVois = proprietaire === pour;
     var tirsRecus = tirs[3 - proprietaire];      /* ce que l'adversaire a tiré ici */
+    var images = enImages();
+
+    /* Les navires coulés visibles ici : toute ma flotte si c'est ma mer, sinon
+       ceux que « pour » a coulés. Leurs cases portent l'explosion « coule ». */
+    var coules = jeMeVois
+      ? flottes[proprietaire].filter(function (n) { return n.touches >= n.taille; })
+      : coulesVus[pour];
+    var couleIci = {}, animIci = {};
+    coules.forEach(function (n) {
+      n.cases.forEach(function (k) { couleIci[k] = n; });
+    });
+    if (dernier >= 0) {
+      animIci[dernier] = true;
+      /* Le tir qui coule anime l'explosion sur tout le navire. */
+      if (images && couleIci[dernier]) couleIci[dernier].cases.forEach(function (k) { animIci[k] = true; });
+    }
 
     /* Les coques : la mienne en entier, celle d'en face seulement si coulée. */
     var coques = document.createElementNS(SVGNS, 'g');
     if (jeMeVois) {
       flottes[proprietaire].forEach(function (n) {
-        coques.appendChild(coqueSvg(n.cases, 'nav' + (n.touches >= n.taille ? ' coule' : '')));
+        var coule = n.touches >= n.taille;
+        coques.appendChild(images ? navireImage(n, coule) : coqueSvg(n.cases, 'nav' + (coule ? ' coule' : '')));
       });
     } else {
       coulesVus[pour].forEach(function (n) {
-        coques.appendChild(coqueSvg(n.cases, 'nav coule'));
+        coques.appendChild(images ? navireImage(n, true) : coqueSvg(n.cases, 'nav coule'));
       });
     }
     svg.appendChild(coques);
@@ -1090,7 +1404,10 @@
     var marques = document.createElementNS(SVGNS, 'g');
     if (tirsRecus) {
       for (var i = 0; i < N * N; i++) {
-        if (tirsRecus[i] === RATE) marques.appendChild(marqueRate(i, dernier === i));
+        if (images) {
+          if (tirsRecus[i] === RATE) marques.appendChild(marqueImage('a-leau', i, !!animIci[i]));
+          else if (tirsRecus[i] === TOUCHE) marques.appendChild(marqueImage(couleIci[i] ? 'coule' : 'touche', i, !!animIci[i]));
+        } else if (tirsRecus[i] === RATE) marques.appendChild(marqueRate(i, dernier === i));
         else if (tirsRecus[i] === TOUCHE) marques.appendChild(marqueTouche(i, dernier === i));
       }
     }
@@ -1270,17 +1587,35 @@
       $('grilleMoi').textContent = '';
       $('grilleCible').textContent = '';
     } else {
-      peindreGrille($('grilleMoi'), p, p, enPlacement, -1);
+      peindreGrille($('grilleMoi'), p, p, enPlacement, aAnimer.moi);
       if (!$('cadreCible').hidden) {
-        peindreGrille($('grilleCible'), adv, p, enBataille && trait === p && !occupe, -1);
+        peindreGrille($('grilleCible'), adv, p, enBataille && trait === p && !occupe, aAnimer.cible);
       }
     }
+    aAnimer = { moi: -1, cible: -1 };
     sauver();
   }
 
   /* ---------------- Déroulement ---------------- */
 
   var ouvreurSuivant = 1;
+  /* Partie à distance : le dernier tir arrivé par le serveur, à animer au
+     prochain dessin (sur ma mer ou sur la mer adverse). */
+  var aAnimer = { moi: -1, cible: -1 };
+  var cleTirs = null;
+
+  /* La seule case passée de « rien » à un tir entre deux états, ou -1. */
+  function nouveauTir(avant, apres) {
+    if (!avant || !apres || avant.length !== apres.length) return -1;
+    var trouve = -1;
+    for (var k = 0; k < apres.length; k++) {
+      if (avant[k] === RIEN && apres[k] !== RIEN) {
+        if (trouve >= 0) return -1;
+        trouve = k;
+      }
+    }
+    return trouve;
+  }
 
   function nouvelleManche() {
     generation++;
@@ -1405,6 +1740,7 @@
 
     occupe = true;
     peindreGrille($('grilleCible'), 3 - p, p, false, i);
+    sonDuTir(r.resultat);
     vibrer(r.resultat === 'rate' ? 8 : 24);
     annoncer(r.resultat === 'rate' ? 'À l’eau.'
       : r.resultat === 'coule' ? 'Coulé ! ' + r.navire.nom + '.' : 'Touché !');
@@ -1436,6 +1772,7 @@
     var r = tirer(2, i);
     occupe = true;
     peindreGrille($('grilleMoi'), 1, 1, false, i);
+    sonDuTir(r.resultat);
     annoncer('La machine tire en ' + LETTRES.charAt(col(i)) + (lig(i) + 1) + ' : ' +
       (r.resultat === 'rate' ? 'à l’eau.' : r.resultat === 'coule' ? 'coulé, ' + r.navire.nom + '.' : 'touché.'));
     vibrer(r.resultat === 'rate' ? 8 : [20, 40]);
@@ -2039,10 +2376,30 @@
     }
     cleBrouillon = cle;
     flottes[adv] = [];
+    var avantMes = tirs[moiP], avantRecus = tirs[adv], memePartie = cle === cleTirs;
+    var coulesAvant = coulesVus[moiP] ? coulesVus[moiP].length : 0;
     tirs[moiP] = new Int8Array(p.mesTirs || new Array(N * N));
     tirs[adv] = new Int8Array(p.tirsRecus || new Array(N * N));
     coulesVus[moiP] = p.coulesChezLui || [];
     coulesVus[adv] = [];
+    cleTirs = cle;
+    /* Un tir vient d'arriver : son image, son animation et son bruit, comme
+       en partie locale. Une reprise (plusieurs cases d'un coup) n'en joue aucun. */
+    aAnimer = { moi: -1, cible: -1 };
+    if (memePartie) {
+      var ici = nouveauTir(avantMes, tirs[moiP]);
+      if (ici >= 0) {
+        aAnimer.cible = ici;
+        sonDuTir(tirs[moiP][ici] === RATE ? 'rate' : coulesVus[moiP].length > coulesAvant ? 'coule' : 'touche');
+      }
+      var recu = nouveauTir(avantRecus, tirs[adv]);
+      if (recu >= 0) {
+        aAnimer.moi = recu;
+        var vise = null;
+        flottes[moiP].forEach(function (n) { if (n.cases.indexOf(recu) !== -1) vise = n; });
+        sonDuTir(tirs[adv][recu] === RATE ? 'rate' : vise && vise.touches >= vise.taille ? 'coule' : 'touche');
+      }
+    }
     pret = { 1: !!(p.pret && p.pret[1]), 2: !!(p.pret && p.pret[2]) };
     trait = p.trait;
     fini = p.fini || 0;
@@ -2535,6 +2892,58 @@
   $('selMer').value = cleMer;
   nouvelleManche();
 
+  /* Style et son : relus à l'ouverture, communs à tout le site. */
+  sonActif = lireReglage(CLE_SON) === 'oui';
+  majApparence();
+  (function () {
+    var memo = lireReglage(CLE_STYLE);
+    if (sienne(STYLES, memo) && memo !== 'classique') choisirStyle(memo, false);
+  })();
+
+  var radiosStyle = document.querySelectorAll('#apparence input[name="style"]');
+  for (var rs = 0; rs < radiosStyle.length; rs++) {
+    radiosStyle[rs].addEventListener('change', function () {
+      if (this.checked) choisirStyle(this.value, true);
+    });
+  }
+  $('caseSon').addEventListener('change', function () {
+    sonActif = this.checked;
+    ecrireReglage(CLE_SON, sonActif ? 'oui' : 'non');
+    if (!sonActif && ctxAudio && ctxAudio.state === 'running') { try { ctxAudio.suspend(); } catch (e) {} }
+    majApparence();
+    annoncer(sonActif ? 'Son activé.' : 'Son coupé.');
+  });
+  /* Le panneau s'ouvre sous son bouton sans sortir de l'écran, se ferme par
+     Échap ou d'un clic ailleurs. */
+  function placerApparence() {
+    var d = $('apparence'), corps = d.querySelector('.apparence-corps');
+    corps.style.left = '0px';
+    if (!d.open) return;
+    var r = corps.getBoundingClientRect(), largeur = document.documentElement.clientWidth;
+    var decalage = 0;
+    if (r.right > largeur - 16) decalage = largeur - 16 - r.right;
+    if (r.left + decalage < 16) decalage = 16 - r.left;
+    corps.style.left = decalage + 'px';
+  }
+  $('apparence').addEventListener('toggle', placerApparence);
+  window.addEventListener('resize', placerApparence);
+  $('apparence').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && this.open) {
+      this.open = false;
+      this.querySelector('summary').focus();
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('click', function (e) {
+    var d = $('apparence');
+    if (d.open && !d.contains(e.target)) d.open = false;
+  });
+  /* Un choix fait dans un autre onglet (autre jeu) vaut ici aussi. */
+  window.addEventListener('storage', function (e) {
+    if (e.key === CLE_STYLE) choisirStyle(e.newValue, false);
+    if (e.key === CLE_SON) { sonActif = e.newValue === 'oui'; majApparence(); }
+  });
+
   /* exposé pour les essais automatisés */
   window.__bataille = {
     etat: function () {
@@ -2567,7 +2976,10 @@
       $('selMode').value = mode; $('selMer').value = cleMer; $('selNiveau').value = niveau;
       nouvelleManche();
     },
-    forcerBataille: function () { pret[1] = true; pret[2] = true; phase = 'bataille'; majInterface(); }
+    forcerBataille: function () { pret[1] = true; pret[2] = true; phase = 'bataille'; majInterface(); },
+    /* clé du style appliqué (classique tant qu'un autre n'est pas chargé) */
+    style: function () { return styleApplique; },
+    son: function () { return { actif: sonActif, contexte: !!ctxAudio, joues: sonsJoues }; }
   };
 })();
 </script>
