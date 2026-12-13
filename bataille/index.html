@@ -2903,16 +2903,18 @@
   });
   /* Le panneau s'ouvre sous son bouton sans sortir de l'écran, se ferme par
      Échap ou d'un clic ailleurs. */
-  $('apparence').addEventListener('toggle', function () {
-    var corps = this.querySelector('.apparence-corps');
+  function placerApparence() {
+    var d = $('apparence'), corps = d.querySelector('.apparence-corps');
     corps.style.left = '0px';
-    if (!this.open) return;
+    if (!d.open) return;
     var r = corps.getBoundingClientRect(), largeur = document.documentElement.clientWidth;
     var decalage = 0;
     if (r.right > largeur - 16) decalage = largeur - 16 - r.right;
     if (r.left + decalage < 16) decalage = 16 - r.left;
     corps.style.left = decalage + 'px';
-  });
+  }
+  $('apparence').addEventListener('toggle', placerApparence);
+  window.addEventListener('resize', placerApparence);
   $('apparence').addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && this.open) {
       this.open = false;
