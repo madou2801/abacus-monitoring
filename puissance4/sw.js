@@ -5,13 +5,18 @@
  * qu'en secours, quand le réseau ne répond pas.
  */
 const PREFIXE = 'puissance4-';
-const CACHE = PREFIXE + 'v4';
+const CACHE = PREFIXE + 'v5';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 /* Les polices sont communes à tous les jeux : un cache à part, que les jeux
    ne purgent pas (chacun n'efface que ses propres versions). Leurs noms sont
    versionnés, un fichier ne change donc jamais sous le même nom. */
 const POLICES = 'polices-v1';
 const FICHIERS_POLICES = ['/polices/archivo-v1.woff2', '/polices/bricolage-grotesque-v1.woff2'];
+/* Les images des styles au choix (styles/v1/…) : cache commun lui aussi, jamais
+   purgé par un jeu. Rien n'y est mis à l'installation : une image n'y entre
+   que lorsque la page la demande, c'est-à-dire quand le joueur a choisi un
+   style en image. Le dossier v1 porte la version : une image ne change jamais. */
+const STYLES = 'styles-v1';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -56,6 +61,15 @@ self.addEventListener('fetch', (event) => {
   if (new URL(req.url).pathname.indexOf('/polices/') === 0) {
     event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
       if (res && res.ok) { const copie = res.clone(); caches.open(POLICES).then((c) => c.put(req, copie)).catch(() => {}); }
+      return res;
+    })));
+    return;
+  }
+
+  // Une image de style : cache d'abord, sans rafraîchissement, elle ne change jamais.
+  if (new URL(req.url).pathname.indexOf('/styles/v1/') === 0) {
+    event.respondWith(caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res && res.ok) { const copie = res.clone(); caches.open(STYLES).then((c) => c.put(req, copie)).catch(() => {}); }
       return res;
     })));
     return;
