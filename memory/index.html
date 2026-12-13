@@ -51,6 +51,7 @@
     --face:        #F6F1E4;
     --face-bord:   #D9CFB8;
     --trouvee:     #CFE3D6;
+    --alerte:      #A3402A;
 
     --accent:      #2F7D5E;
     --accent-ink:  #1F6549;
@@ -73,6 +74,7 @@
       --encre-douce: #98A69D;
       --encre-pale:  #7D8D83;
       --accent:      #58B189;
+      --alerte:      #E0795A;
       --accent-ink:  #8ACDAB;
       --or:          #E0B45A;
       --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
@@ -89,6 +91,7 @@
     --encre-douce: #98A69D;
     --encre-pale:  #7D8D83;
     --accent:      #58B189;
+    --alerte:      #E0795A;
     --accent-ink:  #8ACDAB;
     --or:          #E0B45A;
     --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
@@ -222,6 +225,39 @@
   .carte-face svg { width: 74%; height: 74%; display: block; }
   .carte[data-trouvee="true"] { cursor: default; }
   .carte[data-trouvee="true"] .carte-face { background: var(--trouvee); box-shadow: none; opacity: .82; }
+  /* ---------- Style (classique ou images du site) ---------- */
+  /* Un bouton qui déplie quatre boutons radio ; ouvert, il prend toute la
+     ligne des réglages, sans jamais déborder sur les côtés. */
+  .style-choix { display: inline-grid; }
+  .style-choix[open] { flex-basis: 100%; }
+  .style-choix > summary {
+    list-style: none; cursor: pointer; display: inline-grid; gap: .16rem; justify-self: start;
+  }
+  .style-choix > summary::-webkit-details-marker { display: none; }
+  .style-choix .titre { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .style-choix .valeur {
+    font-size: .84rem; font-weight: 500; color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px; padding: .4rem .68rem; white-space: nowrap;
+  }
+  .style-choix .valeur::after { content: " \25BE"; color: var(--encre-pale); }
+  .style-choix[open] .valeur::after { content: " \25B4"; }
+  .style-choix > summary:focus-visible { outline: none; }
+  .style-choix > summary:focus-visible .valeur { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .style-choix fieldset {
+    margin: .3rem 0 0; padding: .45rem .55rem; min-width: 0;
+    border: 1px solid var(--trait); border-radius: 10px; background: var(--panneau);
+    display: flex; flex-wrap: wrap; gap: .3rem .9rem;
+  }
+  .style-choix label { display: inline-flex; align-items: center; gap: .35rem; font-size: .84rem; cursor: pointer; }
+  .style-choix input { accent-color: var(--accent); margin: 0; width: 1rem; height: 1rem; }
+  .style-choix input:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .note-style { margin: 0; font-size: .8rem; font-weight: 600; color: var(--alerte); }
+  /* Styles en images : seul le dos des cartes change, les faces restent
+     celles du jeu. L'image (288 × 384) porte une marge transparente autour
+     de la carte (248 × 332, centrée) : agrandie de 116 %, la carte remplit
+     exactement le dos, aux proportions du jeu. */
+  .cartes[data-style] .carte-dos { background: var(--image-dos) center / 116.2% 115.8% no-repeat; border: 0; }
+
   @media (prefers-reduced-motion: reduce) { .carte-corps { transition-duration: .01ms; } }
 
   /* ---------- Tableau de bord ---------- */
@@ -375,6 +411,16 @@
           <option value="30">30 cartes &mdash; 15 paires</option>
         </select>
       </label>
+      <details class="style-choix" id="styleChoix">
+        <summary><span class="titre">Style</span><span class="valeur" id="styleValeur">Classique</span></summary>
+        <fieldset>
+          <legend class="sr">Style du jeu</legend>
+          <label><input type="radio" name="style" value="classique" checked> Classique</label>
+          <label><input type="radio" name="style" value="moderne"> Moderne</label>
+          <label><input type="radio" name="style" value="realiste"> Mati&egrave;res r&eacute;alistes</label>
+          <label><input type="radio" name="style" value="annees50"> Ann&eacute;es 1950</label>
+        </fieldset>
+      </details>
     </div>
   </header>
 
@@ -386,6 +432,7 @@
 
     <div class="rail">
       <div class="joueurs" id="joueurs" hidden></div>
+      <p class="note-style" id="noteStyle" hidden></p>
 
       <dl class="compteurs" id="compteurs">
         <div><dt>Essais</dt><dd id="nbEssais">0</dd></div>
@@ -465,6 +512,15 @@
   var essais = 0, secondes = 0, debut = 0, minuteur = null;
   var fini = false, attente = null, generation = 0, curseur = 0;
   var records = {};
+  var CLE_STYLE = 'recre.style';
+  var NOMS_STYLE = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  /* retournement (carte inclinée) n'est pas utilisé : le retournement en 3D
+     du jeu montre déjà le dos et la face */
+  var PIECES_STYLE = ['dos'];
+  var style = 'classique';          /* style appliqué aux dos des cartes */
+  var demandeStyle = 0;             /* seule la dernière demande de style s'applique */
+  var imagesStyle = [];             /* les images préchargées, gardées en mémoire */
+  function cheminStyle(s, piece) { return '../styles/v1/' + s + '/memory/' + piece + '.webp'; }
 
   var $ = function (id) { return document.getElementById(id); };
   var grille = $('cartes');
@@ -747,14 +803,95 @@
     else if (nbJoueurs === 1 && !fini && essais + vues.length > 0) lancerChrono();
   });
 
+  /* ---------------- Styles au choix (jeux-qualite/STYLES.md) ----------------
+     Classique est le dessin de la page : aucune image n'est demandée tant
+     que le joueur n'a pas choisi un autre style. Le choix est commun à tout
+     le site (localStorage « recre.style »). Les images d'un style sont
+     toutes préchargées avant d'être appliquées ; en cas d'échec, on revient
+     au classique sans effacer le choix mémorisé. */
+
+  function choixStyle(v) {
+    var x = null;
+    try { x = window.localStorage.getItem(CLE_STYLE); } catch (e) {}
+    if (arguments.length) x = v;
+    return typeof x === 'string' && Object.prototype.hasOwnProperty.call(NOMS_STYLE, x) ? x : 'classique';
+  }
+  function memoriserStyle(v) { try { window.localStorage.setItem(CLE_STYLE, v); } catch (e) {} }
+
+  function prechargerStyle(s, fin) {
+    var reste = PIECES_STYLE.length, rate = false, gardees = [];
+    PIECES_STYLE.forEach(function (piece) {
+      var img = new Image(), fait = false;
+      gardees.push(img);
+      function conclure(ok) {
+        if (fait) return;
+        fait = true;
+        if (!ok || !img.naturalWidth) rate = true;
+        if (--reste === 0) fin(!rate, gardees);
+      }
+      img.onload = function () {
+        if (typeof img.decode === 'function') img.decode().then(function () { conclure(true); }, function () { conclure(img.naturalWidth > 0); });
+        else conclure(true);
+      };
+      img.onerror = function () { conclure(false); };
+      img.src = cheminStyle(s, piece);
+    });
+  }
+
+  function montrerStyle() {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var k = 0; k < radios.length; k++) radios[k].checked = radios[k].value === style;
+    $('styleValeur').textContent = NOMS_STYLE[style];
+  }
+
+  function appliquerStyle(s) {
+    style = s;
+    /* une variable CSS et un attribut sur le tapis : les cartes ne sont pas
+       reconstruites, la partie n'est pas touchée */
+    if (s === 'classique') { grille.removeAttribute('data-style'); grille.style.removeProperty('--image-dos'); }
+    else { grille.setAttribute('data-style', s); grille.style.setProperty('--image-dos', 'url("' + cheminStyle(s, 'dos') + '")'); }
+    montrerStyle();
+  }
+
+  function demanderStyle(s) {
+    var n = ++demandeStyle;
+    $('noteStyle').hidden = true;
+    if (s === 'classique') { appliquerStyle(s); return; }
+    /* pendant le chargement, la partie continue dans le style déjà appliqué */
+    prechargerStyle(s, function (ok, gardees) {
+      if (n !== demandeStyle) return;
+      if (ok) { imagesStyle = gardees; appliquerStyle(s); return; }
+      var t = 'Le style ' + NOMS_STYLE[s] + ' n’a pas pu être chargé, retour au style classique.';
+      if (style !== 'classique') appliquerStyle('classique'); else montrerStyle();
+      $('noteStyle').textContent = t;
+      $('noteStyle').hidden = false;
+      annoncer(t);
+    });
+  }
+
+  (function () {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var k = 0; k < radios.length; k++) {
+      radios[k].addEventListener('change', function () {
+        if (!this.checked) return;
+        var s = choixStyle(this.value);
+        memoriserStyle(s);
+        demanderStyle(s);
+      });
+    }
+  })();
+
   /* ---------------- Démarrage ---------------- */
 
   charger();
   $('selTaille').value = cleTaille;
   $('selJoueurs').value = String(nbJoueurs);
   nouvellePartie();
+  if (choixStyle() !== 'classique') demanderStyle(choixStyle());
 
   window.__memory = {
+    /* clé du style appliqué */
+    style: function () { return style; },
     etat: function () {
       return { taille: cleTaille, joueurs: nbJoueurs, paquet: paquet.slice(), vues: vues.slice(),
                trouvees: trouvees.slice(), scores: scores.slice(), actif: actif, essais: essais,
