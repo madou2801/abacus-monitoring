@@ -49,8 +49,12 @@ const jouerClic = async (p) => {
   return (await E(p)).coups === avant + 1;
 };
 const choisir = async (p, st) => {
+  await p.evaluate(() => { document.getElementById('stylePli').open = true; });
   await p.check('#styleChoix input[value="' + st + '"]');
   await p.waitForFunction((s) => window.__solitaire.style() === s, st, { timeout: 8000 }).catch(() => {});
+  /* le joueur referme le pli « Style » : ouvert, il prend une rangée de l'en-tête */
+  await p.evaluate(() => { document.getElementById('stylePli').open = false; });
+  await p.waitForTimeout(150);
 };
 
 (async () => {
@@ -149,6 +153,7 @@ const choisir = async (p, st) => {
   await p.setViewportSize({ width: 1280, height: 900 });
 
   /* clavier : les flèches parcourent les boutons radio */
+  await p.evaluate(() => { document.getElementById('stylePli').open = true; });
   await p.focus('#styleChoix input[value="classique"]');
   await p.keyboard.press('ArrowRight');
   await p.waitForFunction(() => window.__solitaire.style() === 'moderne', null, { timeout: 8000 }).catch(() => {});
@@ -200,6 +205,7 @@ const choisir = async (p, st) => {
   await p3.waitForTimeout(300);
   dire(await jouerClic(p3), 'échec : une partie entamée avant le choix');
   const e3 = await E(p3);
+  await p3.evaluate(() => { document.getElementById('stylePli').open = true; });
   await p3.check('#styleChoix input[value="moderne"]');
   await p3.waitForFunction(() => document.getElementById('verdict').getAttribute('data-show') === 'true', null, { timeout: 8000 }).catch(() => {});
   const msg = await p3.evaluate(() => document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim());

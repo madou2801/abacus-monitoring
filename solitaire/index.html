@@ -300,6 +300,21 @@
   /* ---------- Style (réglage commun au site, recre.style) ---------- */
   /* Quatre boutons radio en pastilles : la case reste dans la pastille,
      invisible mais focalisable, le clavier et le lecteur d'écran la trouvent. */
+  /* Replié derrière « Style ▾ » comme un champ : ouvert d'une ligne, il ne
+     ferait plus tenir l'en-tête sur une rangée et la page défilerait sur
+     tablette (1024 × 768). Ouvert, il prend sa propre rangée. */
+  .style-pli { display: inline-grid; }
+  .style-pli[open] { flex-basis: 100%; }
+  .style-pli > summary { list-style: none; cursor: pointer; display: inline-grid; gap: .16rem; }
+  .style-pli > summary::-webkit-details-marker { display: none; }
+  .style-pli .titre { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-faint); padding-left: .15rem; }
+  .style-pli .valeur { font-size: .84rem; font-weight: 500; color: var(--ink); background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 10px; padding: .4rem .68rem; }
+  .style-pli .valeur::after { content: " \25BE"; color: var(--ink-faint); }
+  .style-pli[open] .valeur::after { content: " \25B4"; }
+  .style-pli > summary:focus-visible { outline: none; }
+  .style-pli > summary:focus-visible .valeur { outline: 2.5px solid var(--brass); outline-offset: 2px; }
+  .style-pli[open] .style-choix { margin-top: .35rem; }
+  .style-choix legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .style-choix { border: 0; margin: 0; padding: 0; min-width: 0; display: inline-grid; gap: .16rem; }
   .style-choix legend {
     padding: 0 0 0 .15rem;
@@ -816,6 +831,8 @@
         <span class="track" aria-hidden="true"></span>
         Diagonales
       </label>
+      <details class="style-pli" id="stylePli">
+        <summary><span class="titre">Style</span><span class="valeur" id="styleValeur">Classique</span></summary>
       <fieldset class="style-choix" id="styleChoix">
         <legend>Style</legend>
         <div class="style-options">
@@ -825,6 +842,7 @@
           <label><input type="radio" name="style" value="annees50"><span>Ann&eacute;es 1950</span></label>
         </div>
       </fieldset>
+      </details>
     </div>
   </header>
 
@@ -2346,6 +2364,7 @@
   function cocherStyle(st) {
     var radios = document.querySelectorAll('#styleChoix input[name="style"]');
     for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === st;
+    $('styleValeur').textContent = STYLES[st] || STYLES.classique;
   }
 
   /* Changer de style ne touche pas la partie : on rhabille les pièces en place. */
