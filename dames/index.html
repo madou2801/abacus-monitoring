@@ -149,6 +149,40 @@
     transform: rotate(45deg); pointer-events: none;
   }
 
+  /* ---------- Style (classique ou images du site) ---------- */
+  /* Un bouton qui déplie quatre boutons radio ; ouvert, il prend toute la
+     ligne des réglages, sans jamais déborder sur les côtés. */
+  .style-choix { display: inline-grid; }
+  .style-choix[open] { flex-basis: 100%; }
+  .style-choix > summary {
+    list-style: none; cursor: pointer; display: inline-grid; gap: .16rem; justify-self: start;
+  }
+  .style-choix > summary::-webkit-details-marker { display: none; }
+  .style-choix .titre { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .style-choix .valeur {
+    font-size: .84rem; font-weight: 500; color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px; padding: .4rem .68rem; white-space: nowrap;
+  }
+  .style-choix .valeur::after { content: " \25BE"; color: var(--encre-pale); }
+  .style-choix[open] .valeur::after { content: " \25B4"; }
+  .style-choix > summary:focus-visible { outline: none; }
+  .style-choix > summary:focus-visible .valeur { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .style-choix fieldset {
+    margin: .3rem 0 0; padding: .45rem .55rem; min-width: 0;
+    border: 1px solid var(--trait); border-radius: 10px; background: var(--panneau);
+    display: flex; flex-wrap: wrap; gap: .3rem .9rem;
+  }
+  .style-choix label { display: inline-flex; align-items: center; gap: .35rem; font-size: .84rem; cursor: pointer; }
+  .style-choix input { accent-color: var(--accent); margin: 0; width: 1rem; height: 1rem; }
+  .style-choix input:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .trait-texte .note-style { display: block; font-size: .74rem; color: var(--alerte); font-weight: 600; }
+  /* Styles en images : la case sombre garde sa zone cliquable, transparente
+     au-dessus de la texture. */
+  svg.damier[data-style] .case .fond { fill: transparent; }
+  .piece .lisere { fill: none; stroke-width: 3; }
+  .piece.blanc .lisere { stroke: rgba(40, 28, 16, .55); }
+  .piece.noir .lisere { stroke: rgba(255, 246, 222, .62); }
+
   /* ---------- Le damier ---------- */
   .table { display: grid; gap: calc(var(--pas) * 1.1); grid-template-columns: 1fr; align-items: start; }
   @media (min-width: 900px) { .table { grid-template-columns: minmax(0, 1fr) 280px; } }
@@ -343,6 +377,16 @@
           <option value="-1">Noirs</option>
         </select>
       </label>
+      <details class="style-choix" id="styleChoix">
+        <summary><span class="titre">Style</span><span class="valeur" id="styleValeur">Classique</span></summary>
+        <fieldset>
+          <legend class="sr">Style du jeu</legend>
+          <label><input type="radio" name="style" value="classique" checked> Classique</label>
+          <label><input type="radio" name="style" value="moderne"> Moderne</label>
+          <label><input type="radio" name="style" value="realiste"> Mati&egrave;res r&eacute;alistes</label>
+          <label><input type="radio" name="style" value="annees50"> Ann&eacute;es 1950</label>
+        </fieldset>
+      </details>
     </div>
   </header>
 
@@ -362,6 +406,7 @@
         <span class="trait-texte">
           <b id="traitNom">Vous</b>
           <span id="traitIndice">&Agrave; vous de jouer</span>
+          <span class="note-style" id="noteStyle" hidden></span>
         </span>
       </div>
 
@@ -722,6 +767,13 @@
   var selection = null;           /* { de, prefixe: [cases déjà posées] } */
   var generation = 0, pense = false;
   var curseur = SOMBRES[32];
+  var CLE_STYLE = 'recre.style';
+  var NOMS_STYLE = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  var PIECES_STYLE = ['case-claire', 'case-sombre', 'pion-clair', 'pion-sombre', 'dame-clair', 'dame-sombre'];
+  var style = 'classique';          /* style appliqué au damier */
+  var demandeStyle = 0;             /* seule la dernière demande de style s'applique */
+  var imagesStyle = [];             /* les images préchargées, gardées en mémoire */
+  function cheminStyle(s, piece) { return '../styles/v1/' + s + '/dames/' + piece + '.webp'; }
 
   var $ = function (id) { return document.getElementById(id); };
   var svg = $('damier');
@@ -772,8 +824,13 @@
     var fond = el('g', {}, svg);
     for (var p = 0; p < 100; p++) {
       var o = xy(p);
-      if (!NUMERO[p]) { el('rect', { 'class': 'claire', x: o.x, y: o.y, width: 100, height: 100 }, fond); continue; }
+      if (!NUMERO[p]) {
+        if (style === 'classique') el('rect', { 'class': 'claire', x: o.x, y: o.y, width: 100, height: 100 }, fond);
+        else imageSvg(fond, 'case-claire', o.x, o.y, 100, 100);
+        continue;
+      }
       var g = el('g', { 'class': 'case', 'data-case': p, role: 'button', tabindex: '-1' }, fond);
+      if (style !== 'classique') imageSvg(g, 'case-sombre', o.x, o.y, 100, 100);
       el('rect', { 'class': 'fond', x: o.x, y: o.y, width: 100, height: 100 }, g);
     }
     el('g', { id: 'marques' }, svg);
@@ -782,10 +839,29 @@
     el('g', { id: 'cibles' }, svg);
   }
 
+  var XLINK = 'http://www.w3.org/1999/xlink';
+  /* Une pièce du style choisi, étirée sur le rectangle donné. */
+  function imageSvg(parent, piece, x, y, l, h) {
+    var url = cheminStyle(style, piece);
+    var im = el('image', { href: url, x: x, y: y, width: l, height: h, preserveAspectRatio: 'none' }, parent);
+    try { im.setAttributeNS(XLINK, 'xlink:href', url); } catch (e) {}
+    return im;
+  }
+
   function dessinerPiece(parent, p, v, classes) {
     var o = xy(p);
     var g = el('g', { transform: 'translate(' + (o.x + 50) + ',' + (o.y + 50) + ')' }, parent);
     var corps = el('g', { 'class': 'piece ' + (v > 0 ? 'blanc' : 'noir') + (classes ? ' ' + classes : ''), 'data-p': p }, g);
+    var dame = v === 2 || v === -2;
+    if (style !== 'classique') {
+      /* l'image de la pièce ; un liseré de la couleur opposée la détache de
+         la case sombre, et la dame (pile couronnée) reste plus haute que le
+         pion */
+      el('circle', { 'class': 'lisere', cx: 0, cy: dame ? 4 : 1, r: 38 }, corps);
+      imageSvg(corps, (dame ? 'dame-' : 'pion-') + (v > 0 ? 'clair' : 'sombre'), -48, -48, 96, 96);
+      el('circle', { 'class': 'halo', cx: 0, cy: dame ? 1 : 0, r: 45 }, corps);
+      return corps;
+    }
     if (v === 2 || v === -2) {
       el('circle', { 'class': 'disque', cx: 0, cy: 7, r: 38 }, corps);
       el('circle', { 'class': 'disque', cx: 0, cy: -5, r: 38 }, corps);
@@ -1190,6 +1266,85 @@
   });
 
   /* ====================================================================
+     Styles au choix (jeux-qualite/STYLES.md)
+     Classique est le dessin de la page : aucune image n'est demandée tant
+     que le joueur n'a pas choisi un autre style. Le choix est commun à tout
+     le site (localStorage « recre.style »). Les images d'un style sont
+     toutes préchargées avant d'être appliquées ; en cas d'échec, on revient
+     au classique sans effacer le choix mémorisé.
+     ==================================================================== */
+
+  function choixStyle(v) {
+    var x = null;
+    try { x = window.localStorage.getItem(CLE_STYLE); } catch (e) {}
+    if (arguments.length) x = v;
+    return typeof x === 'string' && Object.prototype.hasOwnProperty.call(NOMS_STYLE, x) ? x : 'classique';
+  }
+  function memoriserStyle(v) { try { window.localStorage.setItem(CLE_STYLE, v); } catch (e) {} }
+
+  function prechargerStyle(s, fin) {
+    var reste = PIECES_STYLE.length, rate = false, gardees = [];
+    PIECES_STYLE.forEach(function (piece) {
+      var img = new Image(), fait = false;
+      gardees.push(img);
+      function conclure(ok) {
+        if (fait) return;
+        fait = true;
+        if (!ok || !img.naturalWidth) rate = true;
+        if (--reste === 0) fin(!rate, gardees);
+      }
+      img.onload = function () {
+        if (typeof img.decode === 'function') img.decode().then(function () { conclure(true); }, function () { conclure(img.naturalWidth > 0); });
+        else conclure(true);
+      };
+      img.onerror = function () { conclure(false); };
+      img.src = cheminStyle(s, piece);
+    });
+  }
+
+  function montrerStyle() {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var k = 0; k < radios.length; k++) radios[k].checked = radios[k].value === style;
+    $('styleValeur').textContent = NOMS_STYLE[style];
+  }
+
+  function appliquerStyle(s) {
+    style = s;
+    if (s === 'classique') svg.removeAttribute('data-style'); else svg.setAttribute('data-style', s);
+    construire();
+    peindre();
+    montrerStyle();
+  }
+
+  function demanderStyle(s) {
+    var n = ++demandeStyle;
+    $('noteStyle').hidden = true;
+    if (s === 'classique') { appliquerStyle(s); return; }
+    /* pendant le chargement, la partie continue dans le style déjà appliqué */
+    prechargerStyle(s, function (ok, gardees) {
+      if (n !== demandeStyle) return;
+      if (ok) { imagesStyle = gardees; appliquerStyle(s); return; }
+      var t = 'Le style ' + NOMS_STYLE[s] + ' n’a pas pu être chargé, retour au style classique.';
+      if (style !== 'classique') appliquerStyle('classique'); else montrerStyle();
+      $('noteStyle').textContent = t;
+      $('noteStyle').hidden = false;
+      annoncer(t);
+    });
+  }
+
+  (function () {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var k = 0; k < radios.length; k++) {
+      radios[k].addEventListener('change', function () {
+        if (!this.checked) return;
+        var s = choixStyle(this.value);
+        memoriserStyle(s);
+        demanderStyle(s);
+      });
+    }
+  })();
+
+  /* ====================================================================
      Démarrage
      ==================================================================== */
 
@@ -1202,8 +1357,11 @@
   construire();
   peindre();
   if (!etat.fini && !humain(etat.trait)) tourMachine();
+  if (choixStyle() !== 'classique') demanderStyle(choixStyle());
 
   window.__dames = {
+    /* clé du style appliqué */
+    style: function () { return style; },
     etat: function () {
       return { p: etat.p.slice(), trait: etat.trait, fini: etat.fini, vainqueur: etat.vainqueur, raison: etat.raison,
                sansProgres: etat.sansProgres, finale: etat.finale, finaleClasse: etat.finaleClasse,
