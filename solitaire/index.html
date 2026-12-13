@@ -297,6 +297,52 @@
   .toggle input:focus-visible + .track { outline: 2.5px solid var(--brass); outline-offset: 3px; }
   .toggle:has(input:disabled) { opacity: .45; cursor: not-allowed; }
 
+  /* ---------- Style (réglage commun au site, recre.style) ---------- */
+  /* Quatre boutons radio en pastilles : la case reste dans la pastille,
+     invisible mais focalisable, le clavier et le lecteur d'écran la trouvent. */
+  .style-choix { border: 0; margin: 0; padding: 0; min-width: 0; display: inline-grid; gap: .16rem; }
+  .style-choix legend {
+    padding: 0 0 0 .15rem;
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .style-options { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .style-options label {
+    position: relative;
+    display: inline-flex; align-items: center;
+    font-size: .8rem; font-weight: 500; line-height: 1.2;
+    color: var(--ink-soft);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 999px;
+    padding: .36rem .62rem;
+    cursor: pointer;
+    user-select: none;
+  }
+  .style-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .style-options label:has(input:checked) { color: var(--ink); border-color: var(--brass); box-shadow: inset 0 0 0 1px var(--brass); font-weight: 600; }
+  .style-options label:has(input:focus-visible) { outline: 2.5px solid var(--brass); outline-offset: 2px; }
+  @media (pointer: coarse) { .style-options label { min-height: 46px; } }
+
+  /* Styles en image : le dessin du plateau s'efface derrière les pièces. Sur la
+     croix (33 trous), l'image complète du plateau sert de fond ; ailleurs le
+     contour dessiné reste, teint du bois de l'image, avec un trou par case. */
+  svg.board[data-style] #holeLayer { display: none; }
+  svg.board[data-fond="image"] #plateEdge,
+  svg.board[data-fond="image"] #plateBois,
+  svg.board[data-fond="image"] #plateLip { display: none; }
+  svg.board[data-style="moderne"] #plateFace { fill: #c9a372; stroke: #c9a372; }
+  svg.board[data-style="moderne"] #plateEdge { fill: #a7804d; stroke: #a7804d; }
+  svg.board[data-style="moderne"] .grain-plate { display: none; }
+  svg.board[data-style="realiste"] #plateFace { fill: #cba474; stroke: #cba474; }
+  svg.board[data-style="realiste"] #plateEdge { fill: #906936; stroke: #906936; }
+  svg.board[data-style="annees50"] #plateFace { fill: #c69753; stroke: #c69753; }
+  svg.board[data-style="annees50"] #plateEdge { fill: #9f7335; stroke: #9f7335; }
+  /* la bille sélectionnée a son image propre ; l'anneau de sélection reste dessous */
+  .peg .st-sel { display: none; }
+  .peg.selected .st-sel { display: inline; }
+  .peg.selected .st-bille { display: none; }
+
   /* ---------- Zone de jeu ---------- */
   .play {
     display: grid;
@@ -770,6 +816,15 @@
         <span class="track" aria-hidden="true"></span>
         Diagonales
       </label>
+      <fieldset class="style-choix" id="styleChoix">
+        <legend>Style</legend>
+        <div class="style-options">
+          <label><input type="radio" name="style" value="classique" checked><span>Classique</span></label>
+          <label><input type="radio" name="style" value="moderne"><span>Moderne</span></label>
+          <label><input type="radio" name="style" value="realiste"><span>Mati&egrave;res r&eacute;alistes</span></label>
+          <label><input type="radio" name="style" value="annees50"><span>Ann&eacute;es 1950</span></label>
+        </div>
+      </fieldset>
     </div>
   </header>
 
@@ -830,16 +885,18 @@
             <feDropShadow dx="0" dy="7" stdDeviation="6" flood-color="#1a0e05" flood-opacity=".45"/>
           </filter>
           <clipPath id="plateClip"><path id="plateClipPath" d=""/></clipPath>
+          <clipPath id="styleClip"><rect id="styleClipRect" x="-60" y="-60" width="820" height="840"/></clipPath>
         </defs>
 
         <path id="plateEdge" d="" fill="var(--wood-edge)" stroke="var(--wood-edge)" stroke-width="26" stroke-linejoin="round" transform="translate(0,14)"/>
-        <g clip-path="url(#plateClip)">
+        <g id="plateBois" clip-path="url(#plateClip)">
           <path id="plateFace" d="" fill="url(#woodFace)" stroke="url(#woodFace)" stroke-width="26" stroke-linejoin="round"/>
           <rect class="grain-plate" x="-120" y="-120" width="940" height="940" filter="url(#woodGrain)" style="mix-blend-mode:multiply" opacity="var(--grain)"/>
           
         </g>
         <path id="plateLip" d="" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="3" stroke-linejoin="round"/>
 
+        <g id="styleFond" clip-path="url(#styleClip)"></g>
         <g id="holeLayer"></g>
         <g id="markerLayer"></g>
         <g id="pegLayer"></g>
@@ -1257,7 +1314,21 @@
     var body = document.createElementNS(SVGNS, 'g');
     body.setAttribute('class', 'body');
     body.setAttribute('filter', 'url(#pegShadow)');
+    remplirPion(body);
+    g.appendChild(body);
+    pegLayer.appendChild(g);
+    pegEls.set(i, g);
+    return g;
+  }
 
+  /* Le corps d'un pion : le dessin de la page en classique, l'image du style sinon. */
+  function remplirPion(body) {
+    body.textContent = '';
+    if (styleActif !== 'classique') {
+      body.appendChild(imageStyle('bille', -48, -48, 96, 'st-bille'));
+      body.appendChild(imageStyle('bille-selectionnee', -48, -48, 96, 'st-sel'));
+      return;
+    }
     var disc = document.createElementNS(SVGNS, 'circle');
     disc.setAttribute('r', 32);
     disc.setAttribute('fill', 'url(#pegGrad)');
@@ -1275,10 +1346,6 @@
     shine.setAttribute('transform', 'rotate(-28,-8,-12)');
 
     body.appendChild(disc); body.appendChild(rim); body.appendChild(shine);
-    g.appendChild(body);
-    pegLayer.appendChild(g);
-    pegEls.set(i, g);
-    return g;
   }
 
   function arcPath(cx, cy, r, fromDeg, toDeg) {
@@ -1311,6 +1378,7 @@
       hit.setAttribute('role', 'button');
       hitLayer.appendChild(hit);
     }
+    peindreStyle();
   }
 
   function resetPegs() {
@@ -2198,6 +2266,124 @@
     }
   }
 
+  /* ---------------- Style ---------------- */
+  /* Réglage commun au site (jeux-qualite/STYLES.md) : localStorage['recre.style'].
+     Classique est le dessin de la page et ne charge rien. Les autres styles
+     chargent d'abord toutes leurs images, puis seulement s'appliquent : jusque-là
+     le jeu reste en classique, et une image qui manque y ramène. */
+  var STYLES = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  var PIECES = ['plateau-33-trous', 'trou-vide', 'bille', 'bille-selectionnee'];
+  var styleActif = 'classique';     /* le style dessiné */
+  var styleDemande = 'classique';   /* le dernier demandé : un chargement dépassé est ignoré */
+
+  /* L'image du plateau (768 px de côté) a ses 33 trous sur une grille de
+     88,3 px centrée en (384, 376), mesurée sur les trois styles : à l'échelle
+     100 / 88,3, chaque trou du dessin tombe sur sa case (pas de 100). */
+  var IMG_PAS = 88.3, IMG_CX = 384, IMG_CY = 376, IMG_COTE = 768;
+
+  function styleMemorise() {
+    var v = null;
+    try { v = window.localStorage.getItem('recre.style'); } catch (e) { v = null; }
+    return (typeof v === 'string' && sienne(STYLES, v)) ? v : 'classique';
+  }
+  function memoriserStyle(v) { try { window.localStorage.setItem('recre.style', v); } catch (e) {} }
+  function urlPiece(st, p) { return '../styles/v1/' + st + '/solitaire/' + p + '.webp'; }
+
+  function imageStyle(piece, x, y, cote, cls) {
+    var im = document.createElementNS(SVGNS, 'image');
+    im.setAttribute('href', urlPiece(styleActif, piece));
+    im.setAttribute('x', x); im.setAttribute('y', y);
+    im.setAttribute('width', cote); im.setAttribute('height', cote);
+    im.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    if (cls) im.setAttribute('class', cls);
+    return im;
+  }
+
+  /* Le fond du style : l'image du plateau sur la croix, sinon un trou par case. */
+  function peindreStyle() {
+    var fond = $('styleFond');
+    fond.textContent = '';
+    if (styleActif === 'classique') {
+      svg.removeAttribute('data-style');
+      svg.removeAttribute('data-fond');
+      return;
+    }
+    svg.setAttribute('data-style', styleActif);
+    var v = board.view;
+    var r = $('styleClipRect');
+    r.setAttribute('x', v[0]); r.setAttribute('y', v[1]);
+    r.setAttribute('width', v[2]); r.setAttribute('height', v[3] + 20);
+    if (variant === 'croix' || variant === 'decouverte') {
+      var k = CELL / IMG_PAS;
+      var milieu = 3 * CELL + CELL / 2;
+      svg.setAttribute('data-fond', 'image');
+      fond.appendChild(imageStyle('plateau-33-trous', milieu - IMG_CX * k, milieu - IMG_CY * k, IMG_COTE * k));
+    } else {
+      svg.removeAttribute('data-fond');
+      for (var i = 0; i < board.cells.length; i++) fond.appendChild(imageStyle('trou-vide', px(i) - 50, py(i) - 50, 100));
+    }
+  }
+
+  function prechargerStyle(st, fini) {
+    var reste = PIECES.length, rate = false;
+    PIECES.forEach(function (p) {
+      var img = new Image(), dit = false;
+      function rendu(ok) {
+        if (dit) return;
+        dit = true;
+        if (!ok) rate = true;
+        if (--reste === 0) fini(!rate);
+      }
+      img.onload = function () {
+        if (img.decode) img.decode().then(function () { rendu(true); }, function () { rendu(img.naturalWidth > 0); });
+        else rendu(img.naturalWidth > 0);
+      };
+      img.onerror = function () { rendu(false); };
+      img.src = urlPiece(st, p);
+    });
+  }
+
+  function cocherStyle(st) {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === st;
+  }
+
+  /* Changer de style ne touche pas la partie : on rhabille les pièces en place. */
+  function appliquerStyle(st) {
+    styleActif = st;
+    cocherStyle(st);
+    if (!board) return;
+    peindreStyle();
+    pegEls.forEach(function (g) { if (g.firstChild) remplirPion(g.firstChild); });
+  }
+
+  function signalerStyle(msg) {
+    var v = $('verdict');
+    if (finished && v.getAttribute('data-show') === 'true') $('verdictBody').textContent += ' ' + msg;
+    else show('info', 'Style indisponible', msg);
+  }
+
+  function choisirStyle(st) {
+    styleDemande = st;
+    if (st === 'classique') { appliquerStyle('classique'); return; }
+    prechargerStyle(st, function (ok) {
+      if (styleDemande !== st) return;
+      if (ok) { appliquerStyle(st); return; }
+      /* le choix mémorisé reste : il sera retenté à la prochaine ouverture */
+      styleDemande = 'classique';
+      appliquerStyle('classique');
+      signalerStyle('Le style ' + STYLES[st] + " n'a pas pu être chargé, retour au style classique.");
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('#styleChoix input[name="style"]'), function (radio) {
+    radio.addEventListener('change', function () {
+      if (!radio.checked || !sienne(STYLES, radio.value)) return;
+      memoriserStyle(radio.value);
+      choisirStyle(radio.value);
+    });
+  });
+
   /* ---------------- Sauvegarde ---------------- */
 
   function save() {
@@ -2361,6 +2547,12 @@
     paintClock();
   }
 
+  /* le style mémorisé se charge après le premier dessin, en classique */
+  (function () {
+    var st = styleMemorise();
+    if (st !== 'classique') { cocherStyle(st); choisirStyle(st); }
+  })();
+
   window.addEventListener('beforeunload', save);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
@@ -2376,6 +2568,8 @@
   /* ---------------- Crochet d'essai ---------------- */
   /* Lecture de l'état et pose de positions, pour les bancs de jeux-qualite/tests. */
   window.__solitaire = {
+    /* clé du style dessiné (classique tant qu'un autre n'est pas chargé) */
+    style: function () { return styleActif; },
     etat: function () {
       return {
         variant: variant, diagonals: diagonals, pace: pace, mode: mode,
