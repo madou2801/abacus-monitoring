@@ -18,7 +18,8 @@ node jeux-serveur/serveur.js
 | `JEUX_PORT` | `3860` | Port d'écoute |
 | `JEUX_RACINE` | le dépôt | Dossier servi en statique |
 
-Seuls `site/`, `solitaire/`, `puissance4/` et `morpion/` sont servis ; le
+Seuls les dossiers publics sont servis (`site/`, les dix jeux, `polices/` et
+`styles/`, liste `DOSSIERS_PUBLICS` de `serveur.js`) ; le
 reste du dépôt reste invisible, et une barrière empêche de remonter
 au-dessus de la racine.
 
@@ -34,8 +35,9 @@ depuis une page chargée en HTTPS.
 
 ## Les parties à distance
 
-Un salon porte un code de quatre lettres, tiré d'un alphabet sans
-caractères qu'on confond à l'oral — ni I, ni O, ni 0, ni 1.
+Un salon porte un code de six signes (lettres et chiffres), tiré d'un
+alphabet sans caractères qu'on confond à l'oral — ni I, ni O, ni 0, ni 1.
+Les anciens codes de quatre signes, repris d'une sauvegarde, restent acceptés.
 
 Le serveur arbitre : il tient la grille, le tour et le score, et refuse un
 coup hors tour ou sur une case prise. Le client n'est jamais cru.

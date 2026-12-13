@@ -75,5 +75,5 @@ Le triangle à 15 trous est le plateau conseillé, les parties y sont courtes.
 | `sw.js` | Cache hors ligne |
 | `icon.svg` | Icône de l'application |
 
-Aucune dépendance, aucun outil de compilation, aucun appel réseau hormis les polices
-Google Fonts (la page reste lisible sans elles).
+Aucune dépendance, aucun outil de compilation, aucun appel réseau : les polices sont servies par le
+site lui-même (`/polices/`), et la page reste lisible sans elles.
