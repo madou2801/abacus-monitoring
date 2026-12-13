@@ -1133,6 +1133,7 @@
     $('turnName').textContent = winner ? (winner === 3 ? 'Match nul' : name(winner)) : name(turn);
     $('turnHint').textContent = winner
       ? (winner === 3 ? 'Grille pleine, personne ne gagne' : 'gagne la manche')
+      : (mode === 'ligne' && salon && !presents[3 - salon.place]) ? 'attend son adversaire'
       : (isHuman(turn) ? 'À vous de jouer' : (mode === 'ligne' ? 'joue en ce moment' : 'réfléchit…'));
 
     $('scoreXLabel').textContent = name(1);
