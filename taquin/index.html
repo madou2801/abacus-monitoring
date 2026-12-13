@@ -616,12 +616,12 @@
       if (mieuxTemps) r.temps = secondes;
       records[cle] = r;
       $('verdictTitre').textContent = 'Tout est en ordre';
-      $('verdictTexte').textContent = coups + ' coups en ' + duree(secondes) + '.' +
+      $('verdictTexte').textContent = coups + (coups > 1 ? ' coups en ' : ' coup en ') + duree(secondes) + '.' +
         (mieuxCoups && mieuxTemps ? ' Deux records battus.'
           : mieuxCoups ? ' Record de coups battu.'
           : mieuxTemps ? ' Record de temps battu.' : '');
       $('verdict').setAttribute('data-montre', 'true');
-      annoncer('Résolu en ' + coups + ' coups.');
+      annoncer('Résolu en ' + coups + (coups > 1 ? ' coups.' : ' coup.'));
       vibrer([30, 50, 90]);
     }
     peindre();
