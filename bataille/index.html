@@ -253,6 +253,9 @@
     background: var(--panneau); border: 1px solid var(--trait);
     border-radius: 12px; padding: .65rem .75rem; box-shadow: var(--ombre);
   }
+  /* Fermé, le panneau n'a aucune boîte (sans cela Chromium lui en garde une,
+     hors de l'écran, sous content-visibility). */
+  #apparence:not([open]) .apparence-corps { display: none; }
   .apparence fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: .2rem; min-width: 0; }
   .apparence legend {
     font-size: .63rem; font-weight: 600; letter-spacing: .09em;
@@ -1329,11 +1332,20 @@
   }
 
   /* Gerbe, éclat ou explosion en image, centré sur la case. */
-  var TAILLE_MARQUE = { 'a-leau': 84, touche: 94, coule: 100 };
+  var TAILLE_MARQUE = { 'a-leau': 84, touche: 96, coule: 84 };
   function marqueImage(piece, i, anim) {
     var g = document.createElementNS(SVGNS, 'g');
     g.setAttribute('class', 'marque-img' + (anim ? ' anim-tir' : ''));
     var t = TAILLE_MARQUE[piece];
+    if (piece === 'touche') {
+      /* Le halo rouge du classique sous l'éclat : un coup au but se lit même
+         quand l'image est petite ou posée sur une coque de même teinte. */
+      var h = document.createElementNS(SVGNS, 'circle');
+      h.setAttribute('cx', col(i) * CASE + CASE / 2); h.setAttribute('cy', lig(i) * CASE + CASE / 2);
+      h.setAttribute('r', 34);
+      h.setAttribute('class', 'halo');
+      g.appendChild(h);
+    }
     var im = imageSvg(cheminPiece(styleApplique, piece),
       col(i) * CASE + (CASE - t) / 2, lig(i) * CASE + (CASE - t) / 2, t, t, 'img-marque');
     im.setAttribute('data-piece', piece);
