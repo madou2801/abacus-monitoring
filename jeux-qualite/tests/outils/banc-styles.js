@@ -50,6 +50,8 @@ module.exports = function banc(jeu) {
     if (!(await page.evaluate(() => document.getElementById('styleChoix').open))) await page.click('#styleChoix > summary');
     await page.check('#styleChoix input[value="' + s + '"]');
   };
+  /* la page peut recadrer son plateau sur l'événement resize : on lui laisse deux images */
+  const fenetre = async (page, l, h) => { await page.setViewportSize({ width: l, height: h }); await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await page.waitForTimeout(50); };
   const charger = async (page, url) => {
     await page.goto(url || BASE + '/' + jeu.nom + '/');
     await page.waitForFunction((c) => !!window[c], crochet);
@@ -79,10 +81,10 @@ module.exports = function banc(jeu) {
       const radios = await page.evaluate(() => Array.prototype.map.call(document.querySelectorAll('#styleChoix input[type="radio"][name="style"]'), (r) => r.value + '=' + r.parentNode.textContent.trim() + (r.checked ? '*' : '')).join(', '));
       dire(radios === 'classique=Classique*, moderne=Moderne, realiste=Matières réalistes, annees50=Années 1950', '1 réglage Style : ' + radios);
       const ref = { 1280: await taille(page) };
-      await page.setViewportSize({ width: 320, height: 760 });
+      await fenetre(page, 320, 760);
       ref[320] = await taille(page);
       const deb0 = await debord(page);
-      await page.setViewportSize({ width: 1280, height: 900 });
+      await fenetre(page, 1280, 900);
       const libelles0 = await jeu.libelles(page), partie0 = await jeu.partie(page);
 
       /* clavier : la flèche passe d'un style au suivant (l'essai se fait sur la page, puis on revient) */
@@ -112,12 +114,12 @@ module.exports = function banc(jeu) {
         const t1280 = await taille(page);
         const lib = await jeu.libelles(page), par = await jeu.partie(page);
         dire(lib === libAvant && par === parAvant && lib === (s === 'moderne' ? libelles0 : lib) && par === (s === 'moderne' ? partie0 : par), '2 ' + s + ' : libellés accessibles et partie inchangés par le changement de style');
-        await page.setViewportSize({ width: 320, height: 760 });
+        await fenetre(page, 320, 760);
         const t320 = await taille(page), deb = await debord(page);
         await page.click('#styleChoix > summary');
         const debOuvert = await debord(page);
         await page.click('#styleChoix > summary');
-        await page.setViewportSize({ width: 1280, height: 900 });
+        await fenetre(page, 1280, 900);
         dire(proche(t1280, ref[1280]) && proche(t320, ref[320]) && deb <= 0 && debOuvert <= 0,
           '2 ' + s + ' : plateau ' + Math.round(t1280.l) + '×' + Math.round(t1280.h) + ' à 1280 px, ' + Math.round(t320.l) + '×' + Math.round(t320.h) + ' à 320 px (classique ' + Math.round(ref[1280].l) + '×' + Math.round(ref[1280].h) + ', ' + Math.round(ref[320].l) + '×' + Math.round(ref[320].h) + ') ; débordement à 320 px : ' + deb + ' (réglage ouvert : ' + debOuvert + ', classique : ' + deb0 + ')');
         const n = await jeu.jouer(page);

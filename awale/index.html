@@ -175,6 +175,44 @@
   .grenier-compte { font-family: var(--display); font-weight: 800; font-size: 52px; fill: #F3E3BE; text-anchor: middle; }
   .grenier-nom { font-family: var(--texte); font-weight: 600; font-size: 19px; letter-spacing: 2px; fill: rgba(243,227,190,.62); text-anchor: middle; }
 
+  /* ---------- Style (classique ou images du site) ---------- */
+  /* Un bouton qui déplie quatre boutons radio ; ouvert, il prend toute la
+     ligne des réglages, sans jamais déborder sur les côtés. */
+  .style-choix { display: inline-grid; }
+  .style-choix[open] { flex-basis: 100%; }
+  .style-choix > summary {
+    list-style: none; cursor: pointer; display: inline-grid; gap: .16rem; justify-self: start;
+  }
+  .style-choix > summary::-webkit-details-marker { display: none; }
+  .style-choix .titre { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .style-choix .valeur {
+    font-size: .84rem; font-weight: 500; color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px; padding: .4rem .68rem; white-space: nowrap;
+  }
+  .style-choix .valeur::after { content: " \25BE"; color: var(--encre-pale); }
+  .style-choix[open] .valeur::after { content: " \25B4"; }
+  .style-choix > summary:focus-visible { outline: none; }
+  .style-choix > summary:focus-visible .valeur { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .style-choix fieldset {
+    margin: .3rem 0 0; padding: .45rem .55rem; min-width: 0;
+    border: 1px solid var(--trait); border-radius: 10px; background: var(--panneau);
+    display: flex; flex-wrap: wrap; gap: .3rem .9rem;
+  }
+  .style-choix label { display: inline-flex; align-items: center; gap: .35rem; font-size: .84rem; cursor: pointer; }
+  .style-choix input { accent-color: var(--accent); margin: 0; width: 1rem; height: 1rem; }
+  .style-choix input:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .trait-texte .note-style { display: block; font-size: .74rem; color: var(--alerte); font-weight: 600; }
+  /* Styles en images : l'image porte les creux ; le cercle de chaque case ne
+     garde que son liseré d'état (jouable, départ, arrivée, prise). */
+  svg.plateau[data-style] .case .fond { fill: transparent; stroke: transparent; }
+  svg.plateau[data-style] .case[data-jouable="true"]:hover .fond, svg.plateau[data-style] .case:focus-visible .fond,
+  svg.plateau[data-style] .case[data-origine="true"] .fond { stroke: #F3E3BE; stroke-width: 6; }
+  svg.plateau[data-style] .case[data-arrivee="true"] .fond { stroke: var(--vert); stroke-width: 7; }
+  svg.plateau[data-style] .case[data-prise="true"] .fond { stroke: var(--alerte); stroke-width: 7; }
+  svg.plateau[data-style] .compte, svg.plateau[data-style] .grenier-compte, svg.plateau[data-style] .grenier-nom {
+    paint-order: stroke; stroke: rgba(28, 16, 6, .6); stroke-width: 5px; stroke-linejoin: round;
+  }
+
   /* ---------- Tableau de bord ---------- */
   .rail { display: grid; gap: calc(var(--pas) * .9); grid-template-columns: 1fr; }
   @media (min-width: 760px) { .rail { grid-template-columns: 1fr 1fr 1.1fr; align-items: start; } }
@@ -317,6 +355,16 @@
           <option value="fort">Ancien</option>
         </select>
       </label>
+      <details class="style-choix" id="styleChoix">
+        <summary><span class="titre">Style</span><span class="valeur" id="styleValeur">Classique</span></summary>
+        <fieldset>
+          <legend class="sr">Style du jeu</legend>
+          <label><input type="radio" name="style" value="classique" checked> Classique</label>
+          <label><input type="radio" name="style" value="moderne"> Moderne</label>
+          <label><input type="radio" name="style" value="realiste"> Mati&egrave;res r&eacute;alistes</label>
+          <label><input type="radio" name="style" value="annees50"> Ann&eacute;es 1950</label>
+        </fieldset>
+      </details>
     </div>
   </header>
 
@@ -333,6 +381,7 @@
       <span class="trait-texte">
         <b id="traitNom">Vous</b>
         <span id="traitIndice">&Agrave; vous de semer</span>
+        <span class="note-style" id="noteStyle" hidden></span>
       </span>
     </div>
 
@@ -560,6 +609,16 @@
   var curseur = 0;
   var affiche = null;             /* ce que montre le plateau pendant une animation */
   var marques = { origine: -1, arrivee: -1, prises: [] };
+  var CLE_STYLE = 'recre.style';
+  var NOMS_STYLE = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  /* tas-4 n'est pas utilisé : quatre graines se dessinent une à une */
+  var PIECES_STYLE = ['plateau', 'graine', 'tas-12'];
+  var style = 'classique';          /* style appliqué au plateau */
+  var demandeStyle = 0;             /* seule la dernière demande de style s'applique */
+  var imagesStyle = [];             /* les images préchargées, gardées en mémoire */
+  function cheminStyle(s, piece) { return '../styles/v1/' + s + '/awale/' + piece + '.webp'; }
+  /* Au-delà, une case montre un tas et son nombre plutôt que chaque graine. */
+  var GRAINES_MAX = 22;
 
   var $ = function (id) { return document.getElementById(id); };
   var svg = $('plateau');
@@ -603,16 +662,28 @@
     corps.setAttribute('x', 6); corps.setAttribute('y', 14);
     corps.setAttribute('width', 1228); corps.setAttribute('height', 442);
     corps.setAttribute('rx', 110); corps.setAttribute('fill', 'url(#bois)');
-    svg.appendChild(corps);
+    if (style !== 'classique') {
+      /* L'image du plateau est calée pour que ses douze creux tombent sur
+         ceux du dessin (x = 235 + 154 k, y = 130 et 340) : les zones à
+         toucher ne bougent pas. Elle déborde un peu, et le contour du plateau
+         classique la découpe. */
+      var clip = document.createElementNS(SVGNS, 'clipPath');
+      clip.setAttribute('id', 'contourPlateau');
+      clip.appendChild(corps);
+      defs.appendChild(clip);
+      imageSvg(svg, 'plateau', -40, -39, 1320, 570).setAttribute('clip-path', 'url(#contourPlateau)');
+    } else svg.appendChild(corps);
 
-    /* les deux greniers : celui du nord à gauche, celui du sud à droite */
-    [[2, 92], [1, 1148]].forEach(function (g) {
+    /* les deux greniers : celui du nord à gauche, celui du sud à droite
+       (dans l'image, leurs creux sont un peu plus près des bords) */
+    [[2, 92, 81], [1, 1148, 1167]].forEach(function (g) {
+      if (style !== 'classique') g[1] = g[2];
       var r = document.createElementNS(SVGNS, 'rect');
       r.setAttribute('x', g[1] - 56); r.setAttribute('y', 70);
       r.setAttribute('width', 112); r.setAttribute('height', 330);
       r.setAttribute('rx', 56);
       r.setAttribute('fill', 'var(--creux)'); r.setAttribute('stroke', 'var(--creux-bord)'); r.setAttribute('stroke-width', 4);
-      svg.appendChild(r);
+      if (style === 'classique') svg.appendChild(r);
       var n = document.createElementNS(SVGNS, 'text');
       n.setAttribute('class', 'grenier-compte'); n.setAttribute('x', g[1]); n.setAttribute('y', 254);
       n.setAttribute('id', 'grenier' + g[0]);
@@ -653,11 +724,37 @@
 
   /* Les graines d'une case se rangent en spirale, toujours aux mêmes places :
      elles ne sautent pas d'un rafraîchissement à l'autre. */
+  var XLINK = 'http://www.w3.org/1999/xlink';
+  /* Une pièce du style choisi, étirée sur le rectangle donné. */
+  function imageSvg(parent, piece, x, y, l, h) {
+    var url = cheminStyle(style, piece);
+    var im = document.createElementNS(SVGNS, 'image');
+    im.setAttribute('href', url);
+    try { im.setAttributeNS(XLINK, 'xlink:href', url); } catch (e) {}
+    im.setAttribute('x', x); im.setAttribute('y', y);
+    im.setAttribute('width', l); im.setAttribute('height', h);
+    im.setAttribute('preserveAspectRatio', 'none');
+    parent.appendChild(im);
+    return im;
+  }
+
   function dessinerTas(tas, p, n) {
     tas.textContent = '';
-    var c = centre(p), max = Math.min(n, 22);
-    for (var k = 0; k < max; k++) {
-      var angle = k * 2.399963 + p, rayon = 11.5 * Math.sqrt(k + 0.35);
+    var c = centre(p), max = Math.min(n, GRAINES_MAX), k, angle, rayon;
+    if (style !== 'classique') {
+      /* Une image par graine, aux mêmes places que le dessin classique ;
+         au-delà de GRAINES_MAX, un tas (le nombre exact est écrit sous la
+         case, comme toujours). Le fond du creux de l'image est un peu plus
+         bas que son bord : les graines descendent de 6. */
+      if (n > GRAINES_MAX) { imageSvg(tas, 'tas-12', c.x - 62, c.y - 56, 124, 124); return; }
+      for (k = 0; k < max; k++) {
+        angle = k * 2.399963 + p; rayon = 11.5 * Math.sqrt(k + 0.35);
+        imageSvg(tas, 'graine', +(c.x + Math.cos(angle) * rayon - 22).toFixed(1), +(c.y + 6 + Math.sin(angle) * rayon - 22).toFixed(1), 44, 44);
+      }
+      return;
+    }
+    for (k = 0; k < max; k++) {
+      angle = k * 2.399963 + p; rayon = 11.5 * Math.sqrt(k + 0.35);
       var g = document.createElementNS(SVGNS, 'circle');
       g.setAttribute('class', 'graine');
       g.setAttribute('cx', (c.x + Math.cos(angle) * rayon).toFixed(1));
@@ -941,6 +1038,83 @@
 
   window.addEventListener('resize', cadrer);
 
+  /* ---------------- Styles au choix (jeux-qualite/STYLES.md) ----------------
+     Classique est le dessin de la page : aucune image n'est demandée tant
+     que le joueur n'a pas choisi un autre style. Le choix est commun à tout
+     le site (localStorage « recre.style »). Les images d'un style sont
+     toutes préchargées avant d'être appliquées ; en cas d'échec, on revient
+     au classique sans effacer le choix mémorisé. */
+
+  function choixStyle(v) {
+    var x = null;
+    try { x = window.localStorage.getItem(CLE_STYLE); } catch (e) {}
+    if (arguments.length) x = v;
+    return typeof x === 'string' && Object.prototype.hasOwnProperty.call(NOMS_STYLE, x) ? x : 'classique';
+  }
+  function memoriserStyle(v) { try { window.localStorage.setItem(CLE_STYLE, v); } catch (e) {} }
+
+  function prechargerStyle(s, fin) {
+    var reste = PIECES_STYLE.length, rate = false, gardees = [];
+    PIECES_STYLE.forEach(function (piece) {
+      var img = new Image(), fait = false;
+      gardees.push(img);
+      function conclure(ok) {
+        if (fait) return;
+        fait = true;
+        if (!ok || !img.naturalWidth) rate = true;
+        if (--reste === 0) fin(!rate, gardees);
+      }
+      img.onload = function () {
+        if (typeof img.decode === 'function') img.decode().then(function () { conclure(true); }, function () { conclure(img.naturalWidth > 0); });
+        else conclure(true);
+      };
+      img.onerror = function () { conclure(false); };
+      img.src = cheminStyle(s, piece);
+    });
+  }
+
+  function montrerStyle() {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var k = 0; k < radios.length; k++) radios[k].checked = radios[k].value === style;
+    $('styleValeur').textContent = NOMS_STYLE[style];
+  }
+
+  function appliquerStyle(s) {
+    style = s;
+    if (s === 'classique') svg.removeAttribute('data-style'); else svg.setAttribute('data-style', s);
+    construire();
+    peindre();
+    montrerStyle();
+  }
+
+  function demanderStyle(s) {
+    var n = ++demandeStyle;
+    $('noteStyle').hidden = true;
+    if (s === 'classique') { appliquerStyle(s); return; }
+    /* pendant le chargement, la partie continue dans le style déjà appliqué */
+    prechargerStyle(s, function (ok, gardees) {
+      if (n !== demandeStyle) return;
+      if (ok) { imagesStyle = gardees; appliquerStyle(s); return; }
+      var t = 'Le style ' + NOMS_STYLE[s] + ' n’a pas pu être chargé, retour au style classique.';
+      if (style !== 'classique') appliquerStyle('classique'); else montrerStyle();
+      $('noteStyle').textContent = t;
+      $('noteStyle').hidden = false;
+      annoncer(t);
+    });
+  }
+
+  (function () {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var k = 0; k < radios.length; k++) {
+      radios[k].addEventListener('change', function () {
+        if (!this.checked) return;
+        var s = choixStyle(this.value);
+        memoriserStyle(s);
+        demanderStyle(s);
+      });
+    }
+  })();
+
   /* ---------------- Démarrage ---------------- */
 
   charger();
@@ -948,8 +1122,11 @@
   $('selNiveau').value = niveau;
   construire();
   nouvelleManche();
+  if (choixStyle() !== 'classique') demanderStyle(choixStyle());
 
   window.__awale = {
+    /* clé du style appliqué */
+    style: function () { return style; },
     etat: function () { return JSON.parse(JSON.stringify({ etat: etat, score: score, mode: mode, niveau: niveau, occupe: occupe, coups: historique.length })); },
     semer: semer,
     coupsLegaux: coupsLegaux,
