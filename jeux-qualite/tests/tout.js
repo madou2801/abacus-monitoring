@@ -29,6 +29,9 @@ const COURANTS = [
   'dames/regles.js', 'dames/interface.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js', 'taquin/j2-record-zero.js', 'taquin/j3-fleches-focus.js',
   'ecrans/mise-en-page.js',
+  /* styles au choix (moderne, réaliste, années 1950) */
+  'styles/fichiers.js', 'bataille/styles.js', 'solitaire/styles.js', 'taquin/styles.js',
+  'dames/styles.js', 'awale/styles.js', 'memory/styles.js', 'puissance4/styles.js', 'morpion/styles.js',
   /* ces trois-là sont eux-mêmes des lanceurs : ils enchaînent les bancs de leur jeu */
   'taupes/tout.js', 'morpion/tout.js', 'puissance4/tout.js'
 ];
@@ -44,8 +47,12 @@ function lancer(fichier) {
     const t0 = Date.now();
     const p = spawn(process.execPath, [path.join(ICI, fichier)], { cwd: RACINE, env: Object.assign({}, process.env, { JEUX_ESSAI_PORT: String(PORT) }) });
     let sortie = '';
+    /* Un banc qui ne rend pas la main (navigateur figé) ne doit pas bloquer
+       la recette entière : au bout de 20 minutes, il est arrêté et compté en échec. */
+    const garde = setTimeout(() => { sortie += '\nECHEC banc arrêté au bout de 20 minutes sans réponse'; p.kill('SIGKILL'); }, 20 * 60 * 1000);
     p.stdout.on('data', d => { sortie += d; }); p.stderr.on('data', d => { sortie += d; });
     p.on('exit', (code) => {
+      clearTimeout(garde);
       const lignes = sortie.split('\n');
       const echecs = lignes.filter(l => /^ECHEC|^\s*✗|BANC EN ÉCHEC/.test(l));
       res({ fichier, ok: code === 0 && echecs.length === 0, code, echecs, controles: lignes.filter(l => /^ok /.test(l)).length, s: Math.round((Date.now() - t0) / 1000) });
