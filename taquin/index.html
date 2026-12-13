@@ -156,6 +156,45 @@
     transform: rotate(45deg); pointer-events: none;
   }
 
+  /* ---------- Style (réglage commun au site, recre.style) ---------- */
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .6rem; flex-wrap: wrap; }
+  /* Quatre boutons radio en pastilles : la case reste dans la pastille,
+     invisible mais focalisable, le clavier et le lecteur d'écran la trouvent. */
+  .style-choix { border: 0; margin: 0; padding: 0; min-width: 0; display: inline-grid; gap: .16rem; }
+  .style-choix legend {
+    padding: 0 0 0 .15rem;
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--encre-pale);
+  }
+  .style-options { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .style-options label {
+    position: relative; display: inline-flex; align-items: center;
+    font-size: .8rem; font-weight: 500; line-height: 1.2;
+    color: var(--encre-douce); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 999px;
+    padding: .36rem .62rem; cursor: pointer; user-select: none;
+  }
+  .style-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .style-options label:has(input:checked) { color: var(--encre); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+  .style-options label:has(input:focus-visible) { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+
+  /* Styles en image : le fond du bac reçoit case-vide, une case par cellule
+     (taille posée par le script), chaque tuile reçoit l'image tuile. L'image a
+     sa propre marge transparente (2,6 %) : la tuile visible garde la taille du
+     dessin classique. Le liseré « à sa place » devient un trait sous le chiffre. */
+  .bac[data-style] { background-color: var(--fond-bac); background-repeat: repeat; background-position: 0 0; }
+  .bac[data-style] .tuile span {
+    inset: .6%;
+    border-radius: 0;
+    background: var(--img-tuile) center / 100% 100% no-repeat;
+    box-shadow: none;
+  }
+  .bac[data-style] .tuile[data-juste="true"] span { box-shadow: none; }
+  .bac[data-style] .tuile[data-juste="true"] span::after {
+    content: ""; position: absolute; left: 16%; right: 16%; bottom: 10%;
+    height: max(3px, 4%); border-radius: 3px; background: var(--en-place);
+  }
+
   .etabli {
     display: grid; gap: calc(var(--pas) * 1.1);
     grid-template-columns: 1fr; align-items: start; flex: 1; align-content: start;
@@ -273,6 +312,7 @@
   @media (pointer: coarse) {
     .btn { min-height: 46px; }
     .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .style-options label { min-height: 46px; }
     .champ::after { bottom: 1.12rem; }
   }
 
@@ -311,14 +351,25 @@
       <h1>Taquin</h1>
       <span class="sourcil" id="libelleTaille">4 &times; 4 &middot; quinze tuiles</span>
     </div>
-    <label class="champ">
-      <span>Taille</span>
-      <select id="selTaille">
-        <option value="3">3 &times; 3 &mdash; huit tuiles</option>
-        <option value="4" selected>4 &times; 4 &mdash; quinze tuiles</option>
-        <option value="5">5 &times; 5 &mdash; vingt-quatre tuiles</option>
-      </select>
-    </label>
+    <div class="reglages">
+      <label class="champ">
+        <span>Taille</span>
+        <select id="selTaille">
+          <option value="3">3 &times; 3 &mdash; huit tuiles</option>
+          <option value="4" selected>4 &times; 4 &mdash; quinze tuiles</option>
+          <option value="5">5 &times; 5 &mdash; vingt-quatre tuiles</option>
+        </select>
+      </label>
+      <fieldset class="style-choix" id="styleChoix">
+        <legend>Style</legend>
+        <div class="style-options">
+          <label><input type="radio" name="style" value="classique" checked><span>Classique</span></label>
+          <label><input type="radio" name="style" value="moderne"><span>Moderne</span></label>
+          <label><input type="radio" name="style" value="realiste"><span>Mati&egrave;res r&eacute;alistes</span></label>
+          <label><input type="radio" name="style" value="annees50"><span>Ann&eacute;es 1950</span></label>
+        </div>
+      </fieldset>
+    </div>
   </header>
 
   <div class="etabli">
@@ -480,6 +531,7 @@
       bac.appendChild(b);
       noeuds[t] = b;
     }
+    peindreStyle();
   }
 
   function peindre() {
@@ -689,6 +741,103 @@
   });
   window.addEventListener('beforeunload', sauver);
 
+  /* ---------------- Style ---------------- */
+  /* Réglage commun au site (jeux-qualite/STYLES.md) : localStorage['recre.style'].
+     Classique est le dessin de la page et ne charge rien. Les autres styles
+     chargent d'abord leurs deux images, puis seulement s'appliquent : jusque-là
+     le jeu reste en classique, et une image qui manque y ramène. */
+  var STYLES = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  var PIECES = ['tuile', 'case-vide'];
+  var styleActif = 'classique';     /* le style dessiné */
+  var styleDemande = 'classique';   /* le dernier demandé : un chargement dépassé est ignoré */
+
+  function styleMemorise() {
+    var v = null;
+    try { v = window.localStorage.getItem('recre.style'); } catch (e) { v = null; }
+    return (typeof v === 'string' && sienne(STYLES, v)) ? v : 'classique';
+  }
+  function memoriserStyle(v) { try { window.localStorage.setItem('recre.style', v); } catch (e) {} }
+  function urlPiece(st, p) { return '../styles/v1/' + st + '/taquin/' + p + '.webp'; }
+
+  /* Le bac : case-vide répétée une fois par cellule, l'image des tuiles en variable. */
+  function peindreStyle() {
+    if (styleActif === 'classique') {
+      bac.removeAttribute('data-style');
+      bac.style.removeProperty('background-image');
+      bac.style.removeProperty('background-size');
+      bac.style.removeProperty('--img-tuile');
+      return;
+    }
+    bac.setAttribute('data-style', styleActif);
+    bac.style.backgroundImage = 'url("' + urlPiece(styleActif, 'case-vide') + '")';
+    bac.style.backgroundSize = (100 / N) + '% ' + (100 / N) + '%';
+    bac.style.setProperty('--img-tuile', 'url("' + urlPiece(styleActif, 'tuile') + '")');
+  }
+
+  function prechargerStyle(st, fini) {
+    var reste = PIECES.length, rate = false;
+    PIECES.forEach(function (p) {
+      var img = new Image(), dit = false;
+      function rendu(ok) {
+        if (dit) return;
+        dit = true;
+        if (!ok) rate = true;
+        if (--reste === 0) fini(!rate);
+      }
+      img.onload = function () {
+        if (img.decode) img.decode().then(function () { rendu(true); }, function () { rendu(img.naturalWidth > 0); });
+        else rendu(img.naturalWidth > 0);
+      };
+      img.onerror = function () { rendu(false); };
+      img.src = urlPiece(st, p);
+    });
+  }
+
+  function cocherStyle(st) {
+    var radios = document.querySelectorAll('#styleChoix input[name="style"]');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === st;
+  }
+
+  /* Changer de style ne touche pas la partie : seul l'habillage du bac change. */
+  function appliquerStyle(st) {
+    styleActif = st;
+    cocherStyle(st);
+    peindreStyle();
+  }
+
+  /* Le message va dans la zone d'état existante ; après une victoire, il
+     s'ajoute au bilan au lieu de le remplacer. */
+  function signalerStyle(msg) {
+    if (resolu && $('verdict').getAttribute('data-montre') === 'true') {
+      $('verdictTexte').textContent += ' ' + msg;
+    } else {
+      $('verdictTitre').textContent = 'Style indisponible';
+      $('verdictTexte').textContent = msg;
+      $('verdict').setAttribute('data-montre', 'true');
+    }
+  }
+
+  function choisirStyle(st) {
+    styleDemande = st;
+    if (st === 'classique') { appliquerStyle('classique'); return; }
+    prechargerStyle(st, function (ok) {
+      if (styleDemande !== st) return;
+      if (ok) { appliquerStyle(st); return; }
+      /* le choix mémorisé reste : il sera retenté à la prochaine ouverture */
+      styleDemande = 'classique';
+      appliquerStyle('classique');
+      signalerStyle('Le style ' + STYLES[st] + " n'a pas pu être chargé, retour au style classique.");
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('#styleChoix input[name="style"]'), function (radio) {
+    radio.addEventListener('change', function () {
+      if (!radio.checked || !sienne(STYLES, radio.value)) return;
+      memoriserStyle(radio.value);
+      choisirStyle(radio.value);
+    });
+  });
+
   /* ---------------- Démarrage ---------------- */
 
   if (charger()) {
@@ -700,8 +849,16 @@
     nouvellePartie();
   }
 
+  /* le style mémorisé se charge après le premier dessin, en classique */
+  (function () {
+    var st = styleMemorise();
+    if (st !== 'classique') { cocherStyle(st); choisirStyle(st); }
+  })();
+
   /* exposé pour les essais automatisés */
   window.__taquin = {
+    /* clé du style dessiné (classique tant qu'un autre n'est pas chargé) */
+    style: function () { return styleActif; },
     etat: function () { return { n: N, cases: cases.slice(), coups: coups, secondes: secondes, resolu: resolu, records: JSON.parse(JSON.stringify(records)) }; },
     resoluble: resoluble,
     estResolu: estResolu,
