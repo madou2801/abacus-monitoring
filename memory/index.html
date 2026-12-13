@@ -602,7 +602,7 @@
         d.setAttribute('data-actif', (!fini && p === actif) ? 'true' : 'false');
         d.innerHTML = '<span><span class="nom"></span><br><span class="tour"></span></span><span class="paires"></span>';
         d.querySelector('.nom').textContent = 'Joueur ' + (p + 1);
-        d.querySelector('.tour').textContent = (!fini && p === actif) ? 'à vous de jouer' : (scores[p] > 1 ? 'paires' : 'paire');
+        d.querySelector('.tour').textContent = (!fini && p === actif) ? 'à vous de jouer' : (scores[p] > 1 ? 'paires trouvées' : 'paire trouvée');
         d.querySelector('.paires').textContent = scores[p];
         l.appendChild(d);
       }
