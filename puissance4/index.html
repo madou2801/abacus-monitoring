@@ -471,6 +471,62 @@
     /* Autant de boutons par ligne que la colonne de droite en contient. */
     .controls { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
   }
+
+  /* ---------- Style au choix (commun au site : localStorage « recre.style ») ----------
+     Classique est le dessin ci-dessus, inchangé. Les trois autres posent des
+     images sur les mêmes formes SVG (motifs <pattern>) : le plateau garde ses
+     dimensions et ses zones cliquables, la chute des jetons et l'anneau de
+     l'alignement gagnant restent ceux du jeu. */
+  .reglage-style { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .16rem; }
+  .reglage-style legend {
+    padding: 0 0 0 .15rem; margin-bottom: .16rem;
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .style-choix { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .style-choix label { position: relative; display: inline-flex; }
+  /* Le bouton radio reste un vrai bouton radio (clavier, lecteur d'écran) ;
+     seule sa pastille est remplacée par l'étiquette dessinée. */
+  .style-choix input {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    margin: 0; opacity: 0; cursor: pointer;
+  }
+  .style-choix span {
+    font-size: .8rem; font-weight: 500; line-height: 1.2;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 999px;
+    padding: .38rem .68rem;
+    white-space: nowrap;
+    transition: border-color .18s ease, background-color .18s ease;
+  }
+  .style-choix input:hover + span { border-color: var(--ink-faint); }
+  /* Encre sur fond de panneau, inversées : lisible dans les deux thèmes. */
+  .style-choix input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+  .style-choix input:focus-visible + span { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .style-note { margin: .2rem 0 0; font-size: .78rem; color: var(--alert); max-width: 40ch; }
+  @media (pointer: coarse) { .style-choix span { display: inline-flex; align-items: center; min-height: 46px; } }
+  @media (prefers-reduced-motion: reduce) { .style-choix span { transition: none; } }
+
+  /* Plateau en image : les cases viennent de « case-percee » (trou
+     transparent), posées par-dessus la face classique ; les reflets des trous
+     dessinés s'effacent, les jetons et le jeton fantôme prennent l'image de
+     leur camp. */
+  #plateCases { display: none; }
+  svg.board[data-style] #plateCases { display: inline; }
+  /* Le bord du cadre, hors des cases, prend la teinte du bord de l'image ; ses trous
+     (masque) restent plus larges que ceux de l'image, qui les recouvre. */
+  svg.board[data-style="moderne"] #plateFace { fill: #21445B; }
+  svg.board[data-style="realiste"] #plateFace { fill: #1D4056; }
+  svg.board[data-style="annees50"] #plateFace { fill: #224C49; }
+  svg.board[data-style] #rimLayer { display: none; }
+  svg.board[data-style] .disc-lip { display: none; }
+  svg.board[data-style] .disc-face.j1, svg.board[data-style] .ghost.j1 { fill: url(#motifJeton1); }
+  svg.board[data-style] .disc-face.j2, svg.board[data-style] .ghost.j2 { fill: url(#motifJeton2); }
+  /* L'anneau blanc reste par-dessus la ligne de victoire : un liseré sombre
+     le détache aussi des jetons jaunes clairs. */
+  svg.board[data-style] .win-ring { stroke: #fff; filter: drop-shadow(0 0 2px rgba(0,0,0,.75)); }
 </style>
 
 <div class="shell">
@@ -515,6 +571,16 @@
           <option value="pro">Pro &mdash; 3 s</option>
         </select>
       </label>
+      <fieldset class="reglage-style" id="styleField">
+        <legend>Style</legend>
+        <div class="style-choix">
+          <label><input type="radio" name="style" value="classique" checked><span>Classique</span></label>
+          <label><input type="radio" name="style" value="moderne"><span>Moderne</span></label>
+          <label><input type="radio" name="style" value="realiste"><span>Mati&egrave;res r&eacute;alistes</span></label>
+          <label><input type="radio" name="style" value="annees50"><span>Ann&eacute;es 1950</span></label>
+        </div>
+        <p class="style-note" id="styleNote" hidden></p>
+      </fieldset>
     </div>
   </header>
 
@@ -560,6 +626,19 @@
             <filter id="discShadow" x="-40%" y="-40%" width="180%" height="190%">
               <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#03121a" flood-opacity=".38"/>
             </filter>
+            <!-- Motifs des styles en image : sans adresse tant que le style
+                 classique est appliqué, donc aucune requête. Une case du
+                 plateau mesure CELL = 100 unités ; le jeton occupe 166 px sur
+                 192 de son image, d'où l'agrandissement de 1,158. -->
+            <pattern id="motifCase" patternUnits="userSpaceOnUse" width="100" height="100">
+              <image id="imgCase" width="100" height="100" preserveAspectRatio="none"/>
+            </pattern>
+            <pattern id="motifJeton1" width="1" height="1" patternContentUnits="objectBoundingBox">
+              <image id="imgJeton1" x="-.079" y="-.079" width="1.158" height="1.158" preserveAspectRatio="none"/>
+            </pattern>
+            <pattern id="motifJeton2" width="1" height="1" patternContentUnits="objectBoundingBox">
+              <image id="imgJeton2" x="-.079" y="-.079" width="1.158" height="1.158" preserveAspectRatio="none"/>
+            </pattern>
             <mask id="holes" maskUnits="userSpaceOnUse">
               <rect id="maskBase" fill="#fff"/>
               <g id="maskHoles"></g>
@@ -569,6 +648,7 @@
           <rect id="plateEdge" fill="var(--board-edge)" rx="20"/>
           <g id="discLayer"></g>
           <rect id="plateFace" fill="url(#boardFace)" rx="18" mask="url(#holes)"/>
+          <rect id="plateCases" fill="url(#motifCase)" x="0" y="0"/>
           <g id="rimLayer"></g>
           <g id="ghostLayer"></g>
           <g id="winLayer"></g>
@@ -975,6 +1055,7 @@
     $('plateEdge').setAttribute('width', W * CELL + 24); $('plateEdge').setAttribute('height', H * CELL + 20);
     $('plateFace').setAttribute('x', -12); $('plateFace').setAttribute('y', -12);
     $('plateFace').setAttribute('width', W * CELL + 24); $('plateFace').setAttribute('height', H * CELL + 24);
+    $('plateCases').setAttribute('width', W * CELL); $('plateCases').setAttribute('height', H * CELL);
 
     var base = $('maskBase');
     base.setAttribute('x', -30); base.setAttribute('y', -30);
@@ -1030,11 +1111,14 @@
 
     var d = document.createElementNS(SVGNS, 'circle');
     d.setAttribute('r', DISC);
+    /* classes lues par les styles en image ; le dessin classique les ignore */
+    d.setAttribute('class', 'disc-face j' + p);
     d.setAttribute('fill', p === 1 ? 'url(#disc1)' : 'url(#disc2)');
     d.setAttribute('filter', 'url(#discShadow)');
     g.appendChild(d);
 
     var lip = document.createElementNS(SVGNS, 'circle');
+    lip.setAttribute('class', 'disc-lip');
     lip.setAttribute('r', DISC - 9);
     lip.setAttribute('fill', 'none');
     lip.setAttribute('stroke', 'rgba(0,0,0,.16)');
@@ -1056,6 +1140,24 @@
 
   function paintWin() {
     winLayer.textContent = '';
+    /* Style en image : la pièce « ligne-victoire » barre l'alignement, d'un
+       bout à l'autre (les cases rendues par lineAt se suivent dans l'ordre).
+       Les anneaux, dessinés après, restent par-dessus. */
+    if (styleApplique !== 'classique' && winCells.length >= 2) {
+      var a = winCells[0], b = winCells[winCells.length - 1];
+      var x1 = cx(a % W), y1 = cy(Math.floor(a / W)), x2 = cx(b % W), y2 = cy(Math.floor(b / W));
+      var long = Math.sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) + CELL * .7;
+      var haut = Math.max(12, long * 32 / 768);
+      var trait = document.createElementNS(SVGNS, 'image');
+      trait.setAttribute('class', 'win-line');
+      poserAdresse(trait, cheminPiece(styleApplique, 'ligne-victoire'));
+      trait.setAttribute('x', -long / 2); trait.setAttribute('y', -haut / 2);
+      trait.setAttribute('width', long); trait.setAttribute('height', haut);
+      trait.setAttribute('preserveAspectRatio', 'none');
+      trait.setAttribute('transform', 'translate(' + (x1 + x2) / 2 + ' ' + (y1 + y2) / 2 + ') rotate(' +
+        (Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI) + ')');
+      winLayer.appendChild(trait);
+    }
     winCells.forEach(function (i) {
       var ring = document.createElementNS(SVGNS, 'circle');
       ring.setAttribute('class', 'win-ring');
@@ -1073,6 +1175,7 @@
       return;
     }
     g.setAttribute('data-off', 'false');
+    g.setAttribute('class', 'ghost j' + turn);
     g.setAttribute('fill', turn === 1 ? 'url(#disc1)' : 'url(#disc2)');
     g.style.transform = 'translate(' + cx(col) + 'px,-72px)';
   }
@@ -1088,6 +1191,9 @@
     dot.style.setProperty('--dot-hi', 'var(' + P[who].hi + ')');
     dot.style.setProperty('--dot', 'var(' + P[who].mid + ')');
     dot.style.setProperty('--dot-lo', 'var(' + P[who].lo + ')');
+    /* En style image, la pastille du tour montre le jeton du camp. */
+    dot.style.background = styleApplique === 'classique' ? '' :
+      'center / 116% no-repeat url("' + cheminPiece(styleApplique, who === 1 ? 'jeton-rouge' : 'jeton-jaune') + '")';
 
     $('turnName').textContent = winner ? (winner === 3 ? 'Match nul' : name(winner)) : name(turn);
     $('turnHint').textContent = winner
@@ -2247,6 +2353,113 @@
     save();
   });
 
+  /* ---------------- Style au choix ----------------
+     Un seul réglage pour tout le site, localStorage['recre.style'] ; il ne
+     part jamais au serveur (en ligne, chacun garde le sien). Classique est le
+     défaut et ne charge rien. Pour un style en image, les pièces sont
+     préchargées (et décodées) avant d'être appliquées : jamais de plateau à
+     moitié dessiné ; en attendant, le jeu reste jouable dans le style en
+     cours. Une pièce introuvable (hors ligne, 404) ramène au classique, sans
+     effacer le choix mémorisé : il sera retenté à la prochaine ouverture. */
+
+  var CLE_STYLE = 'recre.style';
+  var STYLES = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  var PIECES = ['case-percee', 'jeton-rouge', 'jeton-jaune', 'ligne-victoire'];
+  var styleApplique = 'classique';
+  var styleDemande = 0;        /* numéro du dernier choix : un préchargement dépassé s'abandonne */
+  var styleImages = [];        /* pièces préchargées du style appliqué (lues par les essais) */
+  var XLINK = 'http://www.w3.org/1999/xlink';
+
+  /* Chemin relatif : le jeu marche servi par le site comme ouvert en fichier. */
+  function cheminPiece(style, piece) { return '../styles/v1/' + style + '/puissance4/' + piece + '.webp'; }
+
+  function poserAdresse(el, adresse) {
+    if (adresse) { el.setAttribute('href', adresse); el.setAttributeNS(XLINK, 'xlink:href', adresse); }
+    else { el.removeAttribute('href'); el.removeAttributeNS(XLINK, 'href'); }
+  }
+
+  function styleMemorise() {
+    var v = null;
+    try { v = window.localStorage.getItem(CLE_STYLE); } catch (e) { return 'classique'; }
+    return sienne(STYLES, v) ? v : 'classique';
+  }
+
+  function memoriserStyle(v) { try { window.localStorage.setItem(CLE_STYLE, v); } catch (e) {} }
+
+  function cocherStyle(v) {
+    var radios = document.getElementsByName('style');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === v;
+  }
+
+  function noteStyle(texte) {
+    var n = $('styleNote');
+    n.textContent = texte;
+    n.hidden = !texte;
+  }
+
+  /* fini(vrai, images) quand toutes les pièces sont prêtes, fini(faux) dès qu'une manque. */
+  function prechargerStyle(style, fini) {
+    var reste = PIECES.length, rate = false, images = [];
+    PIECES.forEach(function (piece) {
+      var img = new Image(), compte = false;
+      function prete(bon) {
+        if (compte) return;
+        compte = true;
+        if (!bon) rate = true;
+        reste--;
+        if (reste === 0) fini(!rate, images);
+      }
+      img.onload = function () {
+        if (typeof img.decode === 'function') img.decode().then(function () { prete(true); }, function () { prete(img.naturalWidth > 0); });
+        else prete(img.naturalWidth > 0);
+      };
+      img.onerror = function () { prete(false); };
+      images.push(img);
+      img.src = cheminPiece(style, piece);
+    });
+  }
+
+  /* Pose le style sur le plateau. La partie n'est pas touchée : seules les
+     images changent, les jetons posés suivent par la feuille de style. */
+  function appliquerStyle(v, images) {
+    styleApplique = v;
+    styleImages = images || [];
+    var image = v !== 'classique';
+    poserAdresse($('imgCase'), image ? cheminPiece(v, 'case-percee') : null);
+    poserAdresse($('imgJeton1'), image ? cheminPiece(v, 'jeton-rouge') : null);
+    poserAdresse($('imgJeton2'), image ? cheminPiece(v, 'jeton-jaune') : null);
+    if (image) svg.setAttribute('data-style', v); else svg.removeAttribute('data-style');
+    cocherStyle(v);
+    paintWin();
+    refresh();
+  }
+
+  function choisirStyle(v) {
+    if (!sienne(STYLES, v)) v = 'classique';
+    var n = ++styleDemande;
+    noteStyle('');
+    if (v === 'classique') { appliquerStyle('classique', []); return; }
+    prechargerStyle(v, function (bon, images) {
+      if (n !== styleDemande) return;
+      if (bon) { appliquerStyle(v, images); return; }
+      appliquerStyle('classique', []);
+      var msg = 'Le style ' + STYLES[v] + ' n’a pas pu être chargé, retour au style classique.';
+      noteStyle(msg);
+      announce(msg);
+    });
+  }
+
+  (function () {
+    var radios = document.getElementsByName('style');
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', function () {
+        if (!this.checked) return;
+        memoriserStyle(this.value);
+        choisirStyle(this.value);
+      });
+    }
+  })();
+
   /* ---------------- Sauvegarde ---------------- */
 
   function save() {
@@ -2303,6 +2516,16 @@
   $('levelField').hidden = mode !== 'ia';
   syncLigne();
   newRound();
+  /* Style mémorisé : préchargé maintenant, appliqué une fois prêt. */
+  if (styleMemorise() !== 'classique') choisirStyle(styleMemorise());
+
+  /* Crochet d'essai : clé du style appliqué, et pièces préchargées. */
+  window.__puissance4 = {
+    style: function () { return styleApplique; },
+    imagesStyle: function () {
+      return styleImages.map(function (img) { return { src: img.src, largeur: img.naturalWidth, complet: img.complete }; });
+    }
+  };
 
   /* Lien d'invitation : « ?salon=CODE » dans l'adresse. Le parametre est retire
      aussitot lu, pour qu'un rechargement reprenne la place obtenue (ci-dessous)

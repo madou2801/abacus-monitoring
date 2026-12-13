@@ -427,6 +427,62 @@
     /* Autant de boutons par ligne que la colonne de droite en contient. */
     .controls { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
   }
+
+  /* ---------- Style au choix (commun au site : localStorage « recre.style ») ----------
+     Classique est l'ardoise ci-dessus, inchangée. Les trois autres posent des
+     images sur le même plateau : mêmes dimensions, mêmes zones cliquables, le
+     trait de l'alignement gagnant reste celui du jeu. */
+  .reglage-style { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: .16rem; }
+  .reglage-style legend {
+    padding: 0 0 0 .15rem; margin-bottom: .16rem;
+    font-size: .63rem; font-weight: 600; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--ink-faint);
+  }
+  .style-choix { display: flex; flex-wrap: wrap; gap: .3rem; }
+  .style-choix label { position: relative; display: inline-flex; }
+  /* Le bouton radio reste un vrai bouton radio (clavier, lecteur d'écran) ;
+     seule sa pastille est remplacée par l'étiquette dessinée. */
+  .style-choix input {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    margin: 0; opacity: 0; cursor: pointer;
+  }
+  .style-choix span {
+    font-size: .8rem; font-weight: 500; line-height: 1.2;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 999px;
+    padding: .38rem .68rem;
+    white-space: nowrap;
+    transition: border-color .18s ease, background-color .18s ease;
+  }
+  .style-choix input:hover + span { border-color: var(--ink-faint); }
+  /* Encre sur fond de panneau, inversées : lisible dans les deux thèmes. */
+  .style-choix input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--panel); }
+  .style-choix input:focus-visible + span { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .style-note { margin: .2rem 0 0; font-size: .78rem; color: var(--alert); max-width: 40ch; }
+  @media (pointer: coarse) { .style-choix span { display: inline-flex; align-items: center; min-height: 46px; } }
+
+  /* Plateau en image : le papier (« case-papier », une image par case)
+     remplace l'ardoise, le quadrillage passe à l'encre ; les signes à la craie
+     cèdent la place aux pièces (posée, gagnante, neutre pour l'aperçu et le
+     tour). */
+  .mark-img { display: none; }
+  svg[data-style] .mark-img { display: inline; }
+  svg[data-style] .mark { display: none; }
+  svg.board[data-style] #slateRect { fill: url(#motifPapier); }
+  svg.board[data-style] #dustRect { display: none; }
+  svg.board[data-style] #gridLayer line { stroke: rgba(27,34,29,.62); }
+  svg.board[data-style] .cell-hit:focus-visible { fill: rgba(63,122,99,.22); }
+  /* Le trait de victoire, à la craie sur l'ardoise, passe au vert sur le papier. */
+  svg.board[data-style] .strike { stroke: #2F7A5A; opacity: .85; }
+  /* Une pièce posée apparaît d'un léger mouvement (le signe à la craie, lui, s'écrit). */
+  .mark-img.pose { transform-box: fill-box; transform-origin: center; animation: poser .24s ease-out both; }
+  @keyframes poser { from { transform: scale(.6); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .style-choix span { transition: none; }
+    .mark-img.pose { animation: none; }
+  }
 </style>
 
 <div class="shell">
@@ -469,6 +525,16 @@
           <option value="pro">Pro &mdash; 3 s</option>
         </select>
       </label>
+      <fieldset class="reglage-style" id="styleField">
+        <legend>Style</legend>
+        <div class="style-choix">
+          <label><input type="radio" name="style" value="classique" checked><span>Classique</span></label>
+          <label><input type="radio" name="style" value="moderne"><span>Moderne</span></label>
+          <label><input type="radio" name="style" value="realiste"><span>Mati&egrave;res r&eacute;alistes</span></label>
+          <label><input type="radio" name="style" value="annees50"><span>Ann&eacute;es 1950</span></label>
+        </div>
+        <p class="style-note" id="styleNote" hidden></p>
+      </fieldset>
     </div>
   </header>
 
@@ -509,6 +575,18 @@
               <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="4" result="n"/>
               <feDisplacementMap in="SourceGraphic" in2="n" scale="3.2" xChannelSelector="R" yChannelSelector="G"/>
             </filter>
+            <!-- Pièces des styles en image : sans adresse tant que le style
+                 classique est appliqué, donc aucune requête. Les signes
+                 (<use>) y renvoient ; une case mesure CELL = 100 unités. -->
+            <pattern id="motifPapier" patternUnits="userSpaceOnUse" width="100" height="100">
+              <image id="imgPapier" width="100" height="100" preserveAspectRatio="none"/>
+            </pattern>
+            <image id="piece-croix-posee" x="-44" y="-44" width="88" height="88"/>
+            <image id="piece-croix-gagnante" x="-44" y="-44" width="88" height="88"/>
+            <image id="piece-croix-neutre" x="-44" y="-44" width="88" height="88"/>
+            <image id="piece-rond-posee" x="-44" y="-44" width="88" height="88"/>
+            <image id="piece-rond-gagnante" x="-44" y="-44" width="88" height="88"/>
+            <image id="piece-rond-neutre" x="-44" y="-44" width="88" height="88"/>
             <filter id="dust" x="0%" y="0%" width="100%" height="100%">
               <feTurbulence type="fractalNoise" baseFrequency="0.02 0.06" numOctaves="3" seed="11" result="n"/>
               <feColorMatrix in="n" type="saturate" values="0"/>
@@ -956,7 +1034,9 @@
     return l;
   }
 
-  function markShape(p) {
+  /* variante : « posee » (défaut), « gagnante » ou « neutre » ; ne sert
+     qu'aux styles en image, le dessin à la craie l'ignore. */
+  function markShape(p, variante) {
     var g = document.createElementNS(SVGNS, 'g');
     var s = N === 3 ? 30 : 28;
     var sw = N === 3 ? 10 : 9;
@@ -978,7 +1058,23 @@
       arc.setAttribute('stroke-width', sw);
       g.appendChild(arc);
     }
+    var piece = document.createElementNS(SVGNS, 'use');
+    piece.setAttribute('class', 'mark-img');
+    poserAdresse(piece, '#piece-' + (p === 1 ? 'croix' : 'rond') + '-' + (variante || 'posee'));
+    g.appendChild(piece);
     return g;
+  }
+
+  /* Les signes de l'alignement gagnant prennent la pièce « gagnante ». */
+  function peindreGagnants() {
+    var gagnant = {};
+    if (winner === 1 || winner === 2) winCells.forEach(function (i) { gagnant[i] = true; });
+    var signes = markLayer.children;
+    for (var k = 0; k < signes.length; k++) {
+      var i = +signes[k].getAttribute('data-idx');
+      var piece = signes[k].querySelector('.mark-img');
+      if (piece) poserAdresse(piece, '#piece-' + (cells[i] === 1 ? 'croix' : 'rond') + '-' + (gagnant[i] ? 'gagnante' : 'posee'));
+    }
   }
 
   function drawMark(idx, p, animate) {
@@ -986,7 +1082,8 @@
     g.setAttribute('transform', 'translate(' + cx(idx % N) + ',' + cx(Math.floor(idx / N)) + ')');
     g.setAttribute('data-idx', idx);
     markLayer.appendChild(g);
-    Array.prototype.forEach.call(g.children, function (path, k) {
+    if (animate && !reduceMotion) g.querySelector('.mark-img').classList.add('pose');
+    Array.prototype.forEach.call(g.querySelectorAll('.mark'), function (path, k) {
       var len = path.getTotalLength ? path.getTotalLength() : 100;
       path.style.setProperty('--len', len);
       if (animate && !reduceMotion) {
@@ -1015,7 +1112,7 @@
   function paintPreview(idx) {
     previewLayer.textContent = '';
     if (idx === null || winner || busy || cells[idx] || !isHuman(turn)) return;
-    var g = markShape(turn);
+    var g = markShape(turn, 'neutre');
     g.setAttribute('transform', 'translate(' + cx(idx % N) + ',' + cx(Math.floor(idx / N)) + ')');
     g.setAttribute('class', 'preview');
     previewLayer.appendChild(g);
@@ -1025,13 +1122,14 @@
     var m = $('turnMark');
     m.textContent = '';
     var who = winner === 1 || winner === 2 ? winner : turn;
-    var g = markShape(who);
-    Array.prototype.forEach.call(g.children, function (path) { path.setAttribute('filter', 'none'); });
+    var g = markShape(who, 'neutre');
+    Array.prototype.forEach.call(g.querySelectorAll('.mark'), function (path) { path.setAttribute('filter', 'none'); });
     m.appendChild(g);
   }
 
   function refresh() {
     paintTurnMark();
+    peindreGagnants();
     $('turnName').textContent = winner ? (winner === 3 ? 'Match nul' : name(winner)) : name(turn);
     $('turnHint').textContent = winner
       ? (winner === 3 ? 'Grille pleine, personne ne gagne' : 'gagne la manche')
@@ -2243,6 +2341,113 @@
     save();
   });
 
+  /* ---------------- Style au choix ----------------
+     Un seul réglage pour tout le site, localStorage['recre.style'] ; il ne
+     part jamais au serveur (en ligne, chacun garde le sien). Classique est le
+     défaut et ne charge rien. Pour un style en image, les pièces sont
+     préchargées (et décodées) avant d'être appliquées : jamais de plateau à
+     moitié dessiné ; en attendant, le jeu reste jouable dans le style en
+     cours. Une pièce introuvable (hors ligne, 404) ramène au classique, sans
+     effacer le choix mémorisé : il sera retenté à la prochaine ouverture. */
+
+  var CLE_STYLE = 'recre.style';
+  var STYLES = { classique: 'Classique', moderne: 'Moderne', realiste: 'Matières réalistes', annees50: 'Années 1950' };
+  var PIECES = ['case-papier', 'croix-posee', 'croix-gagnante', 'croix-neutre', 'rond-posee', 'rond-gagnante', 'rond-neutre'];
+  var styleApplique = 'classique';
+  var styleDemande = 0;        /* numéro du dernier choix : un préchargement dépassé s'abandonne */
+  var styleImages = [];        /* pièces préchargées du style appliqué (lues par les essais) */
+  var XLINK = 'http://www.w3.org/1999/xlink';
+
+  /* Chemin relatif : le jeu marche servi par le site comme ouvert en fichier. */
+  function cheminPiece(style, piece) { return '../styles/v1/' + style + '/morpion/' + piece + '.webp'; }
+
+  function poserAdresse(el, adresse) {
+    if (adresse) { el.setAttribute('href', adresse); el.setAttributeNS(XLINK, 'xlink:href', adresse); }
+    else { el.removeAttribute('href'); el.removeAttributeNS(XLINK, 'href'); }
+  }
+
+  function styleMemorise() {
+    var v = null;
+    try { v = window.localStorage.getItem(CLE_STYLE); } catch (e) { return 'classique'; }
+    return sienne(STYLES, v) ? v : 'classique';
+  }
+
+  function memoriserStyle(v) { try { window.localStorage.setItem(CLE_STYLE, v); } catch (e) {} }
+
+  function cocherStyle(v) {
+    var radios = document.getElementsByName('style');
+    for (var i = 0; i < radios.length; i++) radios[i].checked = radios[i].value === v;
+  }
+
+  function noteStyle(texte) {
+    var n = $('styleNote');
+    n.textContent = texte;
+    n.hidden = !texte;
+  }
+
+  /* fini(vrai, images) quand toutes les pièces sont prêtes, fini(faux) dès qu'une manque. */
+  function prechargerStyle(style, fini) {
+    var reste = PIECES.length, rate = false, images = [];
+    PIECES.forEach(function (piece) {
+      var img = new Image(), compte = false;
+      function prete(bon) {
+        if (compte) return;
+        compte = true;
+        if (!bon) rate = true;
+        reste--;
+        if (reste === 0) fini(!rate, images);
+      }
+      img.onload = function () {
+        if (typeof img.decode === 'function') img.decode().then(function () { prete(true); }, function () { prete(img.naturalWidth > 0); });
+        else prete(img.naturalWidth > 0);
+      };
+      img.onerror = function () { prete(false); };
+      images.push(img);
+      img.src = cheminPiece(style, piece);
+    });
+  }
+
+  /* Pose le style sur le plateau. La partie n'est pas touchée : les signes
+     posés renvoient aux pièces de <defs>, il suffit d'en changer l'adresse. */
+  function appliquerStyle(v, images) {
+    styleApplique = v;
+    styleImages = images || [];
+    var image = v !== 'classique';
+    poserAdresse($('imgPapier'), image ? cheminPiece(v, 'case-papier') : null);
+    for (var i = 1; i < PIECES.length; i++) poserAdresse($('piece-' + PIECES[i]), image ? cheminPiece(v, PIECES[i]) : null);
+    [svg, $('turnMark')].forEach(function (el) {
+      if (image) el.setAttribute('data-style', v); else el.removeAttribute('data-style');
+    });
+    cocherStyle(v);
+    refresh();
+  }
+
+  function choisirStyle(v) {
+    if (!sienne(STYLES, v)) v = 'classique';
+    var n = ++styleDemande;
+    noteStyle('');
+    if (v === 'classique') { appliquerStyle('classique', []); return; }
+    prechargerStyle(v, function (bon, images) {
+      if (n !== styleDemande) return;
+      if (bon) { appliquerStyle(v, images); return; }
+      appliquerStyle('classique', []);
+      var msg = 'Le style ' + STYLES[v] + ' n’a pas pu être chargé, retour au style classique.';
+      noteStyle(msg);
+      announce(msg);
+    });
+  }
+
+  (function () {
+    var radios = document.getElementsByName('style');
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', function () {
+        if (!this.checked) return;
+        memoriserStyle(this.value);
+        choisirStyle(this.value);
+      });
+    }
+  })();
+
   /* ---------------- Sauvegarde ---------------- */
 
   function save() {
@@ -2299,6 +2504,16 @@
   $('levelField').hidden = mode !== 'ia';
   syncLigne();
   newRound();
+  /* Style mémorisé : préchargé maintenant, appliqué une fois prêt. */
+  if (styleMemorise() !== 'classique') choisirStyle(styleMemorise());
+
+  /* Crochet d'essai : clé du style appliqué, et pièces préchargées. */
+  window.__morpion = {
+    style: function () { return styleApplique; },
+    imagesStyle: function () {
+      return styleImages.map(function (img) { return { src: img.src, largeur: img.naturalWidth, complet: img.complete }; });
+    }
+  };
 
   /* Lien d'invitation : « ?salon=CODE » dans l'adresse. Le parametre est retire
      aussitot lu, pour qu'un rechargement reprenne la place obtenue (ci-dessous)
