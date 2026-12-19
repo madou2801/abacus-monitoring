@@ -1,0 +1,15 @@
+{
+  "name": "Dames",
+  "short_name": "Dames",
+  "description": "Jeu de dames international sur le damier à cent cases : prise obligatoire, rafle majoritaire, dames volantes. À deux ou contre la machine.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16130F",
+  "theme_color": "#5A3A22",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
