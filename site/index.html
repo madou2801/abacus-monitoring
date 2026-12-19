@@ -778,12 +778,17 @@
      ==================================================================== */
 
   var etagere = document.getElementById('etagere');
+  var dansCadre = false;
+  try { dansCadre = window.top !== window.self; } catch (e) { dansCadre = true; }
   var filtreActif = 'tous';
 
   function carte(jeu) {
     var a = document.createElement('a');
     a.className = 'jeu';
     a.href = jeu.publie;
+    /* Page publiée : elle vit dans un cadre, et le jeu publié ne s'ouvre pas
+       dedans. On sort du cadre. */
+    if (dansCadre) a.target = '_top';
     a.setAttribute('data-cle', jeu.cle);
     a.setAttribute('data-etiquettes', jeu.etiquettes.join(' '));
 

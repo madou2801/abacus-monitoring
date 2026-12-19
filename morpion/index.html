@@ -486,7 +486,29 @@
 </style>
 
 <div class="shell">
+  <style>
+    /* Retour à la liste des jeux : premier élément de l'en-tête, à gauche du titre. */
+    .retour-jeux { display: inline-flex; align-items: center; gap: .3rem; align-self: center; flex: none;
+      padding: .3rem .75rem; border: 1px solid currentColor; border-radius: 999px;
+      font: inherit; font-size: .8rem; font-weight: 600; line-height: 1.2; white-space: nowrap;
+      color: inherit; text-decoration: none; opacity: .78; }
+    .retour-jeux:hover { opacity: 1; }
+    .retour-jeux:focus-visible { outline: 2.5px solid currentColor; outline-offset: 2px; opacity: 1; }
+    /* le titre se colle au bouton, les réglages restent à droite */
+    .retour-jeux + script + * { margin-right: auto; }
+    @media (pointer: coarse) { .retour-jeux { min-height: 46px; padding-left: .95rem; padding-right: .95rem; } }
+  </style>
   <header>
+    <a class="retour-jeux" id="retourJeux" href="/site/" aria-label="Retour &agrave; la liste des jeux" title="Tous les jeux"><span aria-hidden="true">&larr;</span> Jeux</a>
+    <script>
+      /* Sur le serveur, la liste est /site/. Dans une page publiée (ouverte
+         dans un cadre), on renvoie vers la liste publiée, hors du cadre. */
+      (function () {
+        var a = document.getElementById('retourJeux'), cadre = false;
+        try { cadre = window.top !== window.self; } catch (e) { cadre = true; }
+        if (a && cadre) { a.href = 'https://claude.ai/artifact/MSvRjhwZ4zMXwUsKjGdsuZ'; a.target = '_top'; }
+      })();
+    </script>
     <div class="wordmark">
       <h1>Morpion</h1>
       <span class="eyebrow" id="setupLabel">3 &times; 3 &middot; align&eacute; 3</span>
