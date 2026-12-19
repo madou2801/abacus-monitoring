@@ -1,5 +1,5 @@
 /*
- * Accueil — dix cartes, liens, fichiers PWA servis, aucune erreur de script.
+ * Accueil — onze cartes, liens, fichiers PWA servis, aucune erreur de script.
  *
  *   node jeux-qualite/tests/site/accueil.js
  *

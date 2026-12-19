@@ -489,6 +489,16 @@
       joueurs: '1 ou 2 joueurs',
       duree: '10 à 30 min',
       etiquettes: ['solo', 'duo']
+    },
+    {
+      cle: 'echecs',
+      nom: 'Échecs',
+      accroche: 'Le roi, la dame et leur cour sur soixante-quatre cases. Roque, prise en passant, promotion : toutes les règles, contre une machine à trois niveaux ou à deux sur le même écran.',
+      dossier: 'echecs',
+      publie: 'https://claude.ai/artifact/1YT5p6Jqd3mGo1wCxEWdx8',
+      joueurs: '1 ou 2 joueurs',
+      duree: '10 à 40 min',
+      etiquettes: ['solo', 'duo']
     }
   ];
 
@@ -758,6 +768,33 @@
       '<rect x="68" y="18" width="264" height="264" rx="10" fill="url(#cadreD)"/>' + out + '</svg>';
   }
 
+  function vignetteEchecs() {
+    var out = '', l, c;
+    for (l = 0; l < 6; l++) for (c = 0; c < 6; c++) {
+      out += '<rect x="' + (80 + c * 40) + '" y="' + (30 + l * 40) + '" width="40" height="40" fill="' + ((l + c) % 2 ? '#A97548' : '#EEDCB8') + '"/>';
+    }
+    /* un cavalier blanc face à un roi noir, dessinés comme dans le jeu */
+    function cavalier(x, y) {
+      return '<g transform="translate(' + x + ',' + y + ') scale(.82)" stroke="#4A3A28" stroke-width="3" stroke-linejoin="round" fill="#FBF5E6">' +
+        '<path d="M-27 38 L27 38 Q29 29 21 26 L-21 26 Q-29 29 -27 38 Z"/>' +
+        '<path d="M-18 26 C-18 12 -9 4 -5 -3 C-12 -1 -20 1 -25 -5 C-28 -11 -19 -19 -12 -26 C-10 -33 -3 -38 4 -38 C19 -36 26 -19 24 0 C23 11 20 19 20 26 Z"/>' +
+        '<circle cx="-6" cy="-24" r="3.2" fill="#4A3A28" stroke="none"/></g>';
+    }
+    function roi(x, y) {
+      return '<g transform="translate(' + x + ',' + y + ') scale(.82)" stroke="#0A0807" stroke-width="3" stroke-linejoin="round" fill="#2A2420">' +
+        '<path d="M-27 38 L27 38 Q29 29 21 26 L-21 26 Q-29 29 -27 38 Z"/>' +
+        '<path d="M-16 26 Q-11 8 -9 -4 L9 -4 Q11 8 16 26 Z"/>' +
+        '<path d="M-18 -3 Q-24 -22 -10 -23 Q0 -18 10 -23 Q24 -22 18 -3 Z"/>' +
+        '<path d="M-3.5 -43 L3.5 -43 L3.5 -36 L10 -36 L10 -30 L3.5 -30 L3.5 -23 L-3.5 -23 L-3.5 -30 L-10 -30 L-10 -36 L-3.5 -36 Z"/></g>';
+    }
+    return '<svg class="vitrine" viewBox="0 0 400 300" role="img" aria-label="Un coin d’échiquier de bois, un cavalier blanc menace le roi noir">' +
+      '<defs><linearGradient id="cadreE" x1="0" y1="0" x2=".5" y2="1"><stop offset="0%" stop-color="#5E3F26"/><stop offset="100%" stop-color="#331F10"/></linearGradient></defs>' +
+      '<rect width="400" height="300" fill="#D6D0C6"/>' +
+      '<rect x="68" y="18" width="264" height="264" rx="10" fill="url(#cadreE)"/>' + out +
+      '<rect x="200" y="70" width="40" height="40" fill="rgba(220,40,20,.45)"/>' +
+      roi(220, 88) + cavalier(180, 168) + '</svg>';
+  }
+
   var VIGNETTES = {
     solitaire: vignetteSolitaire,
     puissance4: vignettePuissance4,
@@ -768,7 +805,8 @@
     memory: vignetteMemory,
     awale: vignetteAwale,
     mots: vignetteMots,
-    dames: vignetteDames
+    dames: vignetteDames,
+    echecs: vignetteEchecs
   };
 
   var NOMS_ETIQUETTES = { solo: 'Seul', duo: 'À deux', ligne: 'En ligne' };

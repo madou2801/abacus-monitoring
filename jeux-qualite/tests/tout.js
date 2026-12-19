@@ -27,6 +27,7 @@ const COURANTS = [
   'bataille/arbitrages-q1.js', 'bataille/arbitrages-p1.js', 'bataille/arbitrages-p2.js', 'bataille/arbitrages-p3.js',
   'bataille/arbitrages-p5.js', 'bataille/arbitrages-p6.js', 'bataille/arbitrages-trop.js', 'bataille/arbitrages-reprise.js',
   'dames/regles.js', 'dames/interface.js',
+  'echecs/regles.js', 'echecs/interface.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js', 'taquin/j2-record-zero.js', 'taquin/j3-fleches-focus.js',
   'ecrans/mise-en-page.js',
   /* styles au choix (moderne, réaliste, années 1950) */

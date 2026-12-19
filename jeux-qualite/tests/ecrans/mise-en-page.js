@@ -1,6 +1,6 @@
 /*
- * Mise en page — revue n° 5, constats E1, E2 et E3, pour les sept jeux sans serveur
- * (solitaire, taquin, taupes, memory, dames, mots, awale).
+ * Mise en page — revue n° 5, constats E1, E2 et E3, pour les huit jeux sans serveur
+ * (solitaire, taquin, taupes, memory, dames, échecs, mots, awale).
  *
  *   node jeux-qualite/tests/ecrans/mise-en-page.js <jeu> [e1] [e2] [e3] [--detail]
  *   node jeux-qualite/tests/ecrans/mise-en-page.js tous
@@ -103,6 +103,11 @@ const JEUX = {
       return out;
     },
     appliquer: async (page, c) => { await choisir(page, '#selTheme', c.th); await choisir(page, '#selTaille', c.t); }
+  },
+  echecs: {
+    crochet: '__echecs', plateau: '#echiquier', forme: 'carre',
+    configs: async () => [{ nom: 'contre la machine', m: 'ia' }, { nom: 'à deux', m: 'duo' }],
+    appliquer: async (page, c) => { await choisir(page, '#selMode', c.m); }
   },
   awale: {
     crochet: '__awale', plateau: '#plateau', forme: 'large',

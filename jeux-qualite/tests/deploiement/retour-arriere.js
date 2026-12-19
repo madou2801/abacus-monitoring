@@ -45,7 +45,7 @@ function jouer(script, distant, options) {
 }
 
 /* un faux dépôt « ancienne version » : mêmes dossiers, contenus marqués */
-const DOSSIERS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames'];
+const DOSSIERS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'echecs'];
 const ANCIEN = path.join(TMP, 'depot-ancien');
 fs.mkdirSync(path.join(ANCIEN, 'jeux-serveur'), { recursive: true });
 fs.writeFileSync(path.join(ANCIEN, 'jeux-serveur', 'serveur.js'), '// ancienne version\n');

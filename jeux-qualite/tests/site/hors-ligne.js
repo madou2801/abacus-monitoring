@@ -30,7 +30,7 @@ const liens = (page) => page.evaluate(() => [].map.call(document.querySelectorAl
   dire(refus.length === 0, 'D3 — aucune requête refusée en arrivant par « / »' + (refus.length ? ' : ' + refus.join(', ') : ''));
   dire(await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => !!r)), 'D3 — le service worker est enregistré');
   let l = await liens(page);
-  dire(l.length === 10 && l.every((h) => /^\/[a-z0-9]+\/$/.test(h)), 'en ligne : les dix cartes mènent aux jeux du site (' + l[0] + ')');
+  dire(l.length === 11 && l.every((h) => /^\/[a-z0-9]+\/$/.test(h)), 'en ligne : les onze cartes mènent aux jeux du site (' + l[0] + ')');
 
   /* le filtre reconstruit l'étagère : les liens doivent rester ceux du site */
   await page.click('.filtres button:nth-child(2)').catch(() => {});
@@ -42,15 +42,15 @@ const liens = (page) => page.evaluate(() => [].map.call(document.querySelectorAl
   await page.reload().catch(() => {});
   await page.waitForTimeout(4600);              /* au-delà du délai de 4 s de la sonde */
   l = await liens(page).catch(() => []);
-  dire(l.length === 10, 'D4 — serveur coupé, la page se rouvre depuis le cache (' + l.length + ' cartes)');
-  dire(l.length === 10 && l.every((h) => /^\/[a-z0-9]+\/$/.test(h)), 'D4 — serveur coupé, les cartes mènent toujours aux jeux du site, pas à claude.ai (' + (l[0] || 'rien') + ')');
+  dire(l.length === 11, 'D4 — serveur coupé, la page se rouvre depuis le cache (' + l.length + ' cartes)');
+  dire(l.length === 11 && l.every((h) => /^\/[a-z0-9]+\/$/.test(h)), 'D4 — serveur coupé, les cartes mènent toujours aux jeux du site, pas à claude.ai (' + (l[0] || 'rien') + ')');
 
   /* un visiteur qui n'a jamais vu le serveur répondre garde les pages publiées */
   const neuf = await (await nav.newContext()).newPage();
   await neuf.setContent(await (async () => require('fs').readFileSync(path.resolve(__dirname, '../../../site/index.html'), 'utf8'))());
   await neuf.waitForTimeout(400);
   l = await liens(neuf);
-  dire(l.length === 10 && l.every((h) => /^https:\/\/claude\.ai\/artifact\//.test(h)), 'hors du site (aucun serveur jamais vu), les cartes gardent les pages publiées');
+  dire(l.length === 11 && l.every((h) => /^https:\/\/claude\.ai\/artifact\//.test(h)), 'hors du site (aucun serveur jamais vu), les cartes gardent les pages publiées');
 
   await nav.close();
   console.log(rates ? 'BANC EN ÉCHEC (' + rates + ')' : 'tout passe');

@@ -1,0 +1,1617 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Jeu d’échecs : roque, prise en passant, promotion, échec et mat, pat et parties nulles. Contre la machine à trois niveaux ou à deux sur le même écran.">
+<meta name="theme-color" content="#4A3322">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  window.addEventListener('load', function () {
+    try {
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    } catch (e) {}
+  });
+</script>
+</head>
+<body>
+<!--ARTIFACT-START-->
+<title>Échecs</title>
+<meta name="claude:search" content="Jeu d'échecs jouable dans le navigateur, règles complètes de la FIDE : roque des deux côtés, prise en passant, promotion au choix, échec et mat, pat, nulle par triple répétition, par la règle des cinquante coups ou faute de matériel. Contre la machine à trois niveaux, blancs ou noirs au choix, ou à deux sur le même écran. Échiquier de bois, pièces ivoire et ébène, notation française des coups.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Polices hébergées par le site lui-même (licence OFL : /polices/LICENCE-OFL.txt) :
+   aucun appel à un service tiers, et le service worker les garde pour jouer
+   hors ligne. Hors du site (aperçu, fichier ouvert tel quel), elles sont
+   introuvables et la police du système prend le relais. */
+@font-face { font-family: "Archivo"; src: url("/polices/archivo-v1.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("/polices/bricolage-grotesque-v1.woff2") format("woff2"); font-weight: 400 800; font-style: normal; font-display: swap; }
+</style>
+<style>
+  /* Un échiquier de bois dans son cadre, pièces d'ivoire et d'ébène ; le
+     tableau de bord se range à droite, ou dessous sur un téléphone. */
+  :root {
+    --fond:        #E4E0D8;
+    --fond-creux:  #D1CBC0;
+    --panneau:     #F4F1EB;
+    --trait:       #CBC3B6;
+    --encre:       #1F1A15;
+    --encre-douce: #5D554B;
+    --encre-pale:  #5A544C;
+
+    /* L'échiquier et les pièces sont des objets : ils gardent leurs teintes. */
+    --cadre-haut:  #5E3F26;
+    --cadre-bas:   #331F10;
+    --case-claire: #EEDCB8;
+    --case-sombre: #A97548;
+
+    --sud:         #B8892E;
+    --nord:        #3A3430;
+    --accent:      #9C6B1E;
+    --vert:        #2F7D5E;
+    --alerte:      #B04A2E;
+
+    --ombre:       0 1px 2px rgba(31,26,21,.06), 0 8px 28px -12px rgba(31,26,21,.3);
+    --rayon:       14px;
+    --pas:         clamp(.62rem, .35rem + .9vw, .95rem);
+    --display:     "Bricolage Grotesque", Archivo, system-ui, sans-serif;
+    --texte:       Archivo, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fond:        #16130F;
+      --fond-creux:  #0E0C09;
+      --panneau:     #211D18;
+      --trait:       #383027;
+      --encre:       #ECE6DC;
+      --encre-douce: #A9A093;
+      --encre-pale:  #8F8578;
+      --sud:         #E0C078;
+      --nord:        #8A8078;
+      --accent:      #D9A94E;
+      --vert:        #58B189;
+      --alerte:      #E0795A;
+      --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+      color-scheme: dark;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --fond:        #16130F;
+    --fond-creux:  #0E0C09;
+    --panneau:     #211D18;
+    --trait:       #383027;
+    --encre:       #ECE6DC;
+    --encre-douce: #A9A093;
+    --encre-pale:  #8F8578;
+    --sud:         #E0C078;
+    --nord:        #8A8078;
+    --accent:      #D9A94E;
+    --vert:        #58B189;
+    --alerte:      #E0795A;
+    --ombre:       0 1px 2px rgba(0,0,0,.5), 0 14px 40px -14px rgba(0,0,0,.75);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0; min-height: 100dvh;
+    background: radial-gradient(120% 80% at 50% 0%, var(--fond) 0%, var(--fond-creux) 100%);
+    color: var(--encre);
+    font-family: var(--texte); font-size: 16px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+  }
+
+  .coque {
+    max-width: 1040px; margin: 0 auto;
+    padding-block: calc(var(--pas) * 1.6) calc(var(--pas) * 2.4);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex; flex-direction: column;
+    gap: calc(var(--pas) * 1.15);
+    min-height: 100dvh;
+  }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+  .marque { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  h1 {
+    font-family: var(--display); font-optical-sizing: auto; font-weight: 800;
+    font-size: clamp(1.45rem, 1.05rem + 1.9vw, 2.3rem);
+    letter-spacing: -.022em; line-height: 1; margin: 0;
+  }
+  .sourcil { font-size: .72rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--encre-pale); }
+
+  .reglages { display: flex; align-items: flex-end; gap: .45rem .5rem; flex-wrap: wrap; }
+  .champ { position: relative; display: inline-grid; gap: .16rem; }
+  .champ > span { font-size: .63rem; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--encre-pale); padding-left: .15rem; }
+  .champ select {
+    appearance: none; font: inherit; font-size: .84rem; font-weight: 500;
+    color: var(--encre); background: var(--panneau);
+    border: 1px solid var(--trait); border-radius: 10px;
+    padding: .4rem 1.85rem .4rem .68rem; cursor: pointer;
+  }
+  .champ select:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .champ::after {
+    content: ""; position: absolute; right: .68rem; bottom: .85rem;
+    width: 6px; height: 6px;
+    border-right: 1.7px solid var(--encre-pale); border-bottom: 1.7px solid var(--encre-pale);
+    transform: rotate(45deg); pointer-events: none;
+  }
+
+  /* ---------- L'échiquier ---------- */
+  .table { display: grid; gap: calc(var(--pas) * 1.1); grid-template-columns: 1fr; align-items: start; }
+  @media (min-width: 900px) { .table { grid-template-columns: minmax(0, 1fr) 280px; } }
+
+  .plateau-zone { display: grid; gap: .35rem; width: 100%; max-width: min(100%, 74dvh); margin-inline: auto; }
+  /* Tablette couchée, portable : la page en partie tient dans l'écran. */
+  @media (min-width: 900px) {
+    .plateau-zone { max-width: min(100%, 74dvh, max(100dvh - 15rem, 30rem)); }
+  }
+  @media (min-width: 900px) and (max-height: 860px) {
+    .coque { padding-block: calc(var(--pas) * .9) calc(var(--pas) * 1.1); gap: calc(var(--pas) * .8); }
+  }
+  .camp {
+    display: flex; align-items: baseline; justify-content: space-between; gap: .6rem;
+    font-size: .7rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--encre-pale); padding-inline: .3rem; min-height: 1.3rem;
+  }
+  .camp b { font-family: var(--display); font-size: .92rem; letter-spacing: -.01em; text-transform: none; color: var(--encre-douce); }
+  .camp[data-actif="true"] b { color: var(--encre); box-shadow: inset 0 -3px 0 var(--accent); }
+
+  .cadre {
+    padding: 2.4%; border-radius: 14px;
+    background: linear-gradient(155deg, var(--cadre-haut), var(--cadre-bas));
+    box-shadow: var(--ombre), inset 0 1px 0 rgba(255,255,255,.14);
+  }
+  svg.echiquier { width: 100%; height: auto; display: block; border-radius: 4px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .case { cursor: pointer; outline: none; }
+  .case .fond.claire { fill: var(--case-claire); }
+  .case .fond.sombre { fill: var(--case-sombre); }
+  .case:focus-visible .fond { stroke: #2E6FB0; stroke-width: 6; stroke-dasharray: 14 8; }
+  .coord { font-family: var(--texte); font-size: 15px; font-weight: 700; pointer-events: none; }
+  .coord.sur-claire { fill: #A97548; }
+  .coord.sur-sombre { fill: #EEDCB8; }
+  .dernier { fill: rgba(232, 196, 64, .38); pointer-events: none; }
+  .choisie { fill: rgba(70, 150, 110, .45); pointer-events: none; }
+  .echec { fill: url(#halo-echec); pointer-events: none; }
+  .cible { fill: rgba(30, 70, 50, .38); pointer-events: none; }
+  .cible-prise { fill: none; stroke: rgba(30, 70, 50, .45); stroke-width: 8; pointer-events: none; }
+
+  .piece { pointer-events: none; }
+  .piece .f { stroke-width: 3; stroke-linejoin: round; }
+  .piece.blanc .f { fill: url(#ivoire); stroke: #4A3A28; }
+  .piece.noir .f { fill: url(#ebene); stroke: #0A0807; }
+  .piece .l { fill: none; stroke-width: 2.6; stroke-linecap: round; }
+  .piece.blanc .l { stroke: #4A3A28; }
+  .piece.noir .l { stroke: rgba(255, 244, 220, .55); }
+  .piece .o { stroke: none; }
+  .piece.blanc .o { fill: #4A3A28; }
+  .piece.noir .o { fill: rgba(255, 244, 220, .8); }
+
+  /* le choix de la promotion, posé sur l'échiquier */
+  .voile { fill: rgba(20, 14, 8, .55); cursor: pointer; }
+  .promo-choix { cursor: pointer; outline: none; }
+  .promo-choix .bulle { fill: #F6EFDF; stroke: #5E3F26; stroke-width: 3; }
+  .promo-choix:hover .bulle, .promo-choix:focus-visible .bulle { fill: #FFE7A8; stroke: #2E6FB0; stroke-width: 5; }
+
+  /* ---------- Tableau de bord ---------- */
+  .rail { display: grid; gap: calc(var(--pas) * .9); grid-template-columns: 1fr; }
+  @media (min-width: 560px) and (max-width: 899px) { .rail { grid-template-columns: 1fr 1fr; align-items: start; } .rail .commandes, .rail .verdict, .rail .feuille { grid-column: 1 / -1; } }
+
+  .trait-courant {
+    display: flex; align-items: center; gap: .62rem;
+    background: var(--panneau); border: 1px solid var(--trait);
+    border-radius: var(--rayon); padding: .62rem .75rem; box-shadow: var(--ombre);
+  }
+  .pastille { width: 26px; height: 26px; border-radius: 50%; flex: none; background: radial-gradient(circle at 35% 30%, #FBF5E6, #D6C9AA); box-shadow: inset 0 0 0 1.5px #A8997A; }
+  .trait-courant[data-qui="-1"] .pastille { background: radial-gradient(circle at 35% 30%, #4A423C, #171412); box-shadow: inset 0 0 0 1.5px #0C0A09; }
+  .trait-courant[data-echec="true"] { border-color: var(--alerte); }
+  .trait-texte { display: grid; gap: .04rem; }
+  .trait-texte b { font-family: var(--display); font-size: 1rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.15; }
+  .trait-texte span { font-size: .74rem; color: var(--encre-pale); }
+  .trait-courant[data-echec="true"] .trait-texte span { color: var(--alerte); font-weight: 600; }
+
+  .score {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1px; margin: 0;
+    background: var(--trait); border: 1px solid var(--trait);
+    border-radius: var(--rayon); overflow: hidden; box-shadow: var(--ombre);
+  }
+  .score div { background: var(--panneau); padding: .58rem .6rem .64rem; text-align: center; }
+  .score dt { font-size: .64rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .score dd { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.5rem; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .score .j1 dd { color: var(--sud); }
+  .score .j2 dd { color: var(--nord); }
+
+  .commandes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .btn {
+    appearance: none; font: inherit; font-weight: 500; font-size: .86rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    padding: .62rem .5rem; border-radius: 11px;
+    border: 1px solid var(--trait); background: var(--panneau); color: var(--encre);
+    cursor: pointer; box-shadow: var(--ombre);
+    transition: transform .12s ease, border-color .18s ease;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--encre-pale); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  .btn:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; }
+  .btn svg { width: 16px; height: 16px; flex: none; }
+
+  /* la feuille de partie : les coups en notation française */
+  .feuille {
+    background: var(--panneau); border: 1px solid var(--trait); border-radius: var(--rayon);
+    box-shadow: var(--ombre); padding: .5rem .7rem; min-width: 0;
+  }
+  .feuille h2 { font-size: .64rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--encre-pale); margin: 0 0 .25rem; }
+  .feuille ol {
+    margin: 0; padding: 0; list-style: none; max-height: 7.2rem; overflow-y: auto;
+    display: grid; grid-template-columns: 2.1rem 1fr 1fr; gap: .05rem .3rem;
+    font-size: .84rem; font-variant-numeric: tabular-nums;
+  }
+  .feuille li { display: contents; }
+  .feuille .num { color: var(--encre-pale); }
+  .feuille .vide { color: var(--encre-pale); font-size: .8rem; grid-column: 1 / -1; }
+
+  .verdict {
+    border: 1px solid var(--trait); border-radius: var(--rayon);
+    background: var(--panneau); padding: .72rem .85rem; box-shadow: var(--ombre); display: none;
+  }
+  .verdict[data-montre="true"] { display: block; }
+  .verdict h2 { font-family: var(--display); font-size: 1.05rem; font-weight: 700; letter-spacing: -.015em; margin: 0 0 .12rem; color: var(--vert); }
+  .verdict p { margin: 0; font-size: .84rem; color: var(--encre-douce); }
+
+  details.regle { border-top: 1px solid var(--trait); padding-top: calc(var(--pas) * .9); }
+  details.regle summary {
+    cursor: pointer; font-size: .82rem; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; color: var(--encre-pale);
+    list-style: none; display: flex; align-items: center; gap: .4rem;
+  }
+  details.regle summary::-webkit-details-marker { display: none; }
+  details.regle summary::before {
+    content: ""; width: 7px; height: 7px;
+    border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg); transition: transform .2s ease;
+  }
+  details.regle[open] summary::before { transform: rotate(45deg); }
+  details.regle summary:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+  .regle-corps { max-width: 64ch; margin-top: .7rem; font-size: .88rem; color: var(--encre-douce); display: grid; gap: .5rem; }
+  .regle-corps strong { color: var(--encre); font-weight: 600; }
+  .regle-corps ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .3rem; }
+  kbd { font: inherit; font-size: .8em; background: var(--fond-creux); border: 1px solid var(--trait); border-radius: 5px; padding: .05em .35em; }
+
+  .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  @media (pointer: coarse) {
+    .btn { min-height: 46px; }
+    .champ select { min-height: 46px; padding-top: .66rem; padding-bottom: .66rem; }
+    .champ::after { bottom: 1.12rem; }
+  }
+
+  /* ---------- Tablette couchée : la feuille de partie se resserre ---------- */
+  @media (min-width: 900px) and (max-height: 860px) {
+    .feuille ol { max-height: 5.4rem; }
+  }
+
+  /* ---------- Téléphone couché ---------- */
+  /* Peu de hauteur, beaucoup de largeur : l'échiquier passe à gauche, sur
+     toute la hauteur utile ; les réglages, les deux camps et le tableau de
+     bord passent à droite. Le titre n'est plus affiché (il reste lu par les
+     lecteurs d'écran), la feuille de partie non plus. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .coque {
+      --marge: 8px;
+      --cote: min(100vh - 2 * var(--marge), 60vw);
+      --cote: min(100dvh - 2 * var(--marge) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px), 60vw);
+      display: grid;
+      grid-template-columns: var(--cote) minmax(0, 1fr);
+      grid-template-rows: auto auto auto 1fr auto;
+      grid-template-areas: "plateau entete" "plateau haut" "plateau rail" "plateau bas" "regle regle";
+      align-items: start;
+      gap: .5rem .9rem;
+      padding-block: max(var(--marge), env(safe-area-inset-top, 0px)) max(var(--marge), env(safe-area-inset-bottom, 0px));
+    }
+    header { grid-area: entete; }
+    .marque { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .table, .plateau-zone { display: contents; }
+    .cadre { grid-area: plateau; width: var(--cote); position: sticky; top: max(var(--marge), env(safe-area-inset-top, 0px)); }
+    #campHaut { grid-area: haut; }
+    #campBas { grid-area: bas; }
+    .camp { padding-inline: .15rem; }
+    .rail { grid-area: rail; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .rail .commandes, .rail .verdict { grid-column: auto; }
+    .feuille { display: none; }
+    .commandes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    details.regle { grid-area: regle; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+    .commandes .btn { padding-inline: .3rem; }
+    .commandes .btn svg { display: none; }
+  }
+</style>
+
+<div class="coque">
+  <style>
+    /* Retour à la liste des jeux : premier élément de l'en-tête, à gauche du titre. */
+    .retour-jeux { display: inline-flex; align-items: center; gap: .3rem; align-self: center; flex: none;
+      padding: .3rem .75rem; border: 1px solid currentColor; border-radius: 999px;
+      font: inherit; font-size: .8rem; font-weight: 600; line-height: 1.2; white-space: nowrap;
+      color: inherit; text-decoration: none; opacity: .78; }
+    .retour-jeux:hover { opacity: 1; }
+    .retour-jeux:focus-visible { outline: 2.5px solid currentColor; outline-offset: 2px; opacity: 1; }
+    /* le titre se colle au bouton, les réglages restent à droite */
+    .retour-jeux + script + * { margin-right: auto; }
+    @media (pointer: coarse) { .retour-jeux { min-height: 46px; padding-left: .95rem; padding-right: .95rem; } }
+    /* trois réglages et le bouton : sur un écran moyen, le sous-titre décoratif
+       cède sa place pour qu'ils tiennent sur une ligne */
+    @media (max-width: 1180px) { .marque .sourcil { display: none; } }
+  </style>
+  <header>
+    <a class="retour-jeux" id="retourJeux" href="/site/" aria-label="Retour &agrave; la liste des jeux" title="Tous les jeux"><span aria-hidden="true">&larr;</span> Jeux</a>
+    <script>
+      /* Sur le serveur, la liste est /site/. Dans une page publiée (ouverte
+         dans un cadre), on renvoie vers la liste publiée, hors du cadre. */
+      (function () {
+        var a = document.getElementById('retourJeux'), cadre = false;
+        try { cadre = window.top !== window.self; } catch (e) { cadre = true; }
+        if (a && cadre) { a.href = 'https://claude.ai/artifact/MSvRjhwZ4zMXwUsKjGdsuZ'; a.target = '_top'; }
+      })();
+    </script>
+    <div class="marque">
+      <h1>&Eacute;checs</h1>
+      <span class="sourcil">64 cases &middot; 16 pi&egrave;ces par camp</span>
+    </div>
+    <div class="reglages">
+      <label class="champ">
+        <span>Adversaire</span>
+        <select id="selMode">
+          <option value="ia">Contre la machine</option>
+          <option value="duo">&Agrave; deux, m&ecirc;me &eacute;cran</option>
+        </select>
+      </label>
+      <label class="champ" id="champNiveau">
+        <span>Niveau</span>
+        <select id="selNiveau">
+          <option value="facile">D&eacute;butant</option>
+          <option value="moyen" selected>Habitu&eacute;</option>
+          <option value="fort">Expert</option>
+        </select>
+      </label>
+      <label class="champ" id="champCouleur">
+        <span>Vos pi&egrave;ces</span>
+        <select id="selCouleur">
+          <option value="1">Blancs &mdash; vous ouvrez</option>
+          <option value="-1">Noirs</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <div class="table">
+    <div class="plateau-zone">
+      <div class="camp" id="campHaut" data-actif="false"><span id="campHautInfo"></span><b id="campHautNom">La machine</b></div>
+      <div class="cadre">
+        <svg class="echiquier" id="echiquier" viewBox="0 0 800 800" role="application"
+             aria-label="&Eacute;chiquier. Fl&egrave;ches pour se d&eacute;placer de case en case, Entr&eacute;e pour choisir une pi&egrave;ce puis sa case d'arriv&eacute;e, &Eacute;chap pour reposer la pi&egrave;ce."></svg>
+      </div>
+      <div class="camp" id="campBas" data-actif="true"><span id="campBasInfo"></span><b id="campBasNom">Vous</b></div>
+    </div>
+
+    <div class="rail">
+      <div class="trait-courant" id="traitCourant" data-qui="1" data-echec="false">
+        <span class="pastille" aria-hidden="true"></span>
+        <span class="trait-texte">
+          <b id="traitNom">Vous</b>
+          <span id="traitIndice">&Agrave; vous de jouer</span>
+        </span>
+      </div>
+
+      <dl class="score">
+        <div class="j1"><dt id="scoreNom1">Vous</dt><dd id="score1">0</dd></div>
+        <div><dt>Nulles</dt><dd id="scoreN">0</dd></div>
+        <div class="j2"><dt id="scoreNom2">Machine</dt><dd id="score2">0</dd></div>
+      </dl>
+
+      <div class="commandes">
+        <button class="btn" id="btnAnnuler" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h11a5 5 0 0 1 0 10H8"/><path d="M7 4 3 8l4 4"/></svg>
+          Annuler
+        </button>
+        <button class="btn" id="btnPartie" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6"/><path d="M20 5v6h-6"/></svg>
+          Partie
+        </button>
+        <button class="btn" id="btnZero" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V5h6v2"/><path d="M6 7l1 13h10l1-13"/></svg>
+          Z&eacute;ro
+        </button>
+      </div>
+
+      <div class="verdict" id="verdict" data-montre="false" role="status">
+        <h2 id="verdictTitre"></h2>
+        <p id="verdictTexte"></p>
+      </div>
+
+      <section class="feuille" aria-labelledby="feuilleTitre">
+        <h2 id="feuilleTitre">Feuille de partie</h2>
+        <ol id="feuille"></ol>
+      </section>
+    </div>
+  </div>
+
+  <details class="regle">
+    <summary>R&egrave;gle du jeu</summary>
+    <div class="regle-corps">
+      <p>Chaque camp a seize pi&egrave;ces&nbsp;; les blancs ouvrent. On gagne en <strong>mettant le roi adverse &eacute;chec et mat</strong>&nbsp;: il est attaqu&eacute; et aucun coup ne peut l'en sortir.</p>
+      <ul>
+        <li><strong>Le roi</strong> fait un pas dans toutes les directions, <strong>la dame</strong> glisse en ligne droite ou en diagonale, <strong>la tour</strong> en ligne droite, <strong>le fou</strong> en diagonale, <strong>le cavalier</strong> saute en &laquo;&nbsp;L&nbsp;&raquo; par-dessus les autres pi&egrave;ces. On prend en se posant sur la case d'une pi&egrave;ce adverse.</li>
+        <li><strong>Le pion</strong> avance d'une case, de deux &agrave; son premier coup, et prend en diagonale vers l'avant. Arriv&eacute; au bout, il devient la pi&egrave;ce de son choix&nbsp;: dame, tour, fou ou cavalier.</li>
+        <li><strong>La prise en passant&nbsp;:</strong> un pion qui avance de deux cases &agrave; c&ocirc;t&eacute; d'un pion adverse peut &ecirc;tre pris comme s'il n'avait avanc&eacute; que d'une, mais seulement au coup suivant.</li>
+        <li><strong>Le roque&nbsp;:</strong> le roi va de deux cases vers une tour et la tour passe de l'autre c&ocirc;t&eacute; de lui. Il faut que ni l'un ni l'autre n'ait encore boug&eacute;, que les cases entre eux soient libres et que le roi ne soit ni en &eacute;chec, ni de passage ou d'arriv&eacute;e sur une case attaqu&eacute;e. Touchez le roi, puis sa case d'arriv&eacute;e.</li>
+        <li><strong>On ne laisse jamais son roi en &eacute;chec</strong>&nbsp;: les coups qui le permettraient ne sont pas propos&eacute;s.</li>
+        <li><strong>Partie nulle&nbsp;:</strong> le camp au trait n'est pas en &eacute;chec mais ne peut plus jouer (pat)&nbsp;; la m&ecirc;me position revient trois fois&nbsp;; cinquante coups de chaque camp se jouent sans prise ni mouvement de pion&nbsp;; ou il ne reste pas assez de pi&egrave;ces pour mater.</li>
+      </ul>
+      <p>Touchez une pi&egrave;ce, puis sa case d'arriv&eacute;e&nbsp;: les points marquent les cases libres, les anneaux les prises. <strong>Au clavier&nbsp;:</strong> les <kbd>fl&egrave;ches</kbd> parcourent l'&eacute;chiquier, <kbd>Entr&eacute;e</kbd> choisit, <kbd>&Eacute;chap</kbd> repose la pi&egrave;ce, <kbd>Ctrl</kbd>&nbsp;+&nbsp;<kbd>Z</kbd> annule. Les coups s'inscrivent en notation fran&ccedil;aise&nbsp;: R roi, D dame, T tour, F fou, C cavalier.</p>
+    </div>
+  </details>
+</div>
+
+<p class="sr" id="annonce" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  'use strict';
+
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var STORE = 'echecs.v1';
+  var BLANC = 1, NOIR = -1;
+  /* Pièces : 1 pion, 2 cavalier, 3 fou, 4 tour, 5 dame, 6 roi ; positives pour
+     les blancs, négatives pour les noirs. Une case est un indice r * 8 + c,
+     rangée 0 en haut (la huitième rangée, côté noir), colonne 0 à gauche (a). */
+  var PION = 1, CAVALIER = 2, FOU = 3, TOUR = 4, DAME = 5, ROI = 6;
+  var LETTRE = ['', '', 'C', 'F', 'T', 'D', 'R'];
+  var NOMS = ['', 'pion', 'cavalier', 'fou', 'tour', 'dame', 'roi'];
+  var VALEUR = [0, 100, 320, 330, 500, 900, 0];
+  var POINTS = [0, 1, 3, 3, 5, 9, 0];
+
+  /* ====================================================================
+     Géométrie
+     ==================================================================== */
+
+  var DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [-1, 1], [1, -1], [1, 1]];
+  var SAUTS = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
+  var RAYONS = [], BONDS = [], VOISINS = [];
+  /* Le roque ôte des droits quand une case de départ est quittée ou prise :
+     bit 1 petit roque blanc, 2 grand roque blanc, 4 petit noir, 8 grand noir. */
+  var MASQUE = [];
+
+  (function () {
+    for (var s = 0; s < 64; s++) {
+      var r = s >> 3, c = s & 7, d, rr, cc;
+      RAYONS[s] = []; BONDS[s] = []; VOISINS[s] = []; MASQUE[s] = 15;
+      for (d = 0; d < 8; d++) {
+        var ray = [];
+        rr = r + DIRS[d][0]; cc = c + DIRS[d][1];
+        while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8) { ray.push(rr * 8 + cc); rr += DIRS[d][0]; cc += DIRS[d][1]; }
+        RAYONS[s].push(ray);
+        if (ray.length) VOISINS[s].push(ray[0]);
+        rr = r + SAUTS[d][0]; cc = c + SAUTS[d][1];
+        if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8) BONDS[s].push(rr * 8 + cc);
+      }
+    }
+    MASQUE[60] = 12; MASQUE[63] = 14; MASQUE[56] = 13;
+    MASQUE[4] = 3; MASQUE[7] = 11; MASQUE[0] = 7;
+  })();
+
+  function nomCase(s) { return 'abcdefgh'.charAt(s & 7) + (8 - (s >> 3)); }
+
+  /* ====================================================================
+     Règles. Une position : { b, trait, roque, ep, demi, roi }, modifiée sur
+     place par faire() et rétablie par defaire(). Un coup : { de, vers, promo,
+     special } avec special 1 avance de deux, 2 prise en passant, 3 petit
+     roque, 4 grand roque.
+     ==================================================================== */
+
+  function attaque(b, s, par) {
+    var r = s >> 3, c = s & 7, k, ray, i, v, l;
+    var pr = par === BLANC ? r + 1 : r - 1;
+    if (pr >= 0 && pr < 8) {
+      if (c > 0 && b[pr * 8 + c - 1] === par) return true;
+      if (c < 7 && b[pr * 8 + c + 1] === par) return true;
+    }
+    l = BONDS[s];
+    for (k = 0; k < l.length; k++) if (b[l[k]] === CAVALIER * par) return true;
+    l = VOISINS[s];
+    for (k = 0; k < l.length; k++) if (b[l[k]] === ROI * par) return true;
+    for (k = 0; k < 8; k++) {
+      ray = RAYONS[s][k];
+      for (i = 0; i < ray.length; i++) {
+        v = b[ray[i]];
+        if (!v) continue;
+        if (v === DAME * par || v === (k < 4 ? TOUR : FOU) * par) return true;
+        break;
+      }
+    }
+    return false;
+  }
+
+  function enEchec(pos, camp) { return attaque(pos.b, pos.roi[camp], -camp); }
+
+  function coup(de, vers, promo, special) { return { de: de, vers: vers, promo: promo || 0, special: special || 0 }; }
+
+  /* Les coups pseudo-légaux (le roi peut y rester en échec). Avec
+     `tactiques`, seulement les prises et les promotions en dame. */
+  function generer(pos, out, tactiques) {
+    var b = pos.b, t = pos.trait, s, v, type, l, k, ray, i, q;
+    for (s = 0; s < 64; s++) {
+      v = b[s];
+      if (v * t <= 0) continue;
+      type = v * t;
+      if (type === PION) {
+        var r = s >> 3, c = s & 7, av = t === BLANC ? -8 : 8, un = s + av;
+        var fin = t === BLANC ? 0 : 7, depart = t === BLANC ? 6 : 1, rr = r + (t === BLANC ? -1 : 1);
+        if (b[un] === 0) {
+          if (rr === fin) pousserPromos(out, s, un, tactiques);
+          else if (!tactiques) {
+            out.push(coup(s, un));
+            if (r === depart && b[un + av] === 0) out.push(coup(s, un + av, 0, 1));
+          }
+        }
+        for (k = -1; k <= 1; k += 2) {
+          if (c + k < 0 || c + k > 7) continue;
+          q = un + k;
+          if (b[q] * t < 0) {
+            if (rr === fin) pousserPromos(out, s, q, tactiques);
+            else out.push(coup(s, q));
+          } else if (q === pos.ep) out.push(coup(s, q, 0, 2));
+        }
+      } else if (type === CAVALIER || type === ROI) {
+        l = type === CAVALIER ? BONDS[s] : VOISINS[s];
+        for (k = 0; k < l.length; k++) {
+          q = b[l[k]];
+          if (q * t > 0 || (tactiques && !q)) continue;
+          out.push(coup(s, l[k]));
+        }
+        if (type === ROI && !tactiques) roques(pos, out);
+      } else {
+        var d0 = type === FOU ? 4 : 0, d1 = type === TOUR ? 4 : 8;
+        for (k = d0; k < d1; k++) {
+          ray = RAYONS[s][k];
+          for (i = 0; i < ray.length; i++) {
+            q = b[ray[i]];
+            if (q === 0) { if (!tactiques) out.push(coup(s, ray[i])); continue; }
+            if (q * t < 0) out.push(coup(s, ray[i]));
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  function pousserPromos(out, de, vers, tactiques) {
+    out.push(coup(de, vers, DAME));
+    if (tactiques) return;
+    out.push(coup(de, vers, TOUR));
+    out.push(coup(de, vers, FOU));
+    out.push(coup(de, vers, CAVALIER));
+  }
+
+  function roques(pos, out) {
+    var b = pos.b, t = pos.trait, base = t === BLANC ? 56 : 0, roi = base + 4;
+    if (pos.roi[t] !== roi) return;
+    var petit = t === BLANC ? 1 : 4, grand = t === BLANC ? 2 : 8;
+    if ((pos.roque & petit) && b[base + 5] === 0 && b[base + 6] === 0 && b[base + 7] === TOUR * t &&
+        !attaque(b, roi, -t) && !attaque(b, roi + 1, -t) && !attaque(b, roi + 2, -t)) out.push(coup(roi, roi + 2, 0, 3));
+    if ((pos.roque & grand) && b[base + 3] === 0 && b[base + 2] === 0 && b[base + 1] === 0 && b[base] === TOUR * t &&
+        !attaque(b, roi, -t) && !attaque(b, roi - 1, -t) && !attaque(b, roi - 2, -t)) out.push(coup(roi, roi - 2, 0, 4));
+  }
+
+  function faire(pos, m) {
+    var b = pos.b, t = pos.trait, v = b[m.de];
+    var u = { pris: b[m.vers], roque: pos.roque, ep: pos.ep, demi: pos.demi, v: v };
+    b[m.de] = 0;
+    if (m.special === 2) { var cs = m.vers + (t === BLANC ? 8 : -8); u.pris = b[cs]; b[cs] = 0; }
+    b[m.vers] = m.promo ? m.promo * t : v;
+    if (m.special === 3) { b[m.de + 1] = b[m.de + 3]; b[m.de + 3] = 0; }
+    else if (m.special === 4) { b[m.de - 1] = b[m.de - 4]; b[m.de - 4] = 0; }
+    if (v === ROI * t) pos.roi[t] = m.vers;
+    pos.roque &= MASQUE[m.de] & MASQUE[m.vers];
+    pos.ep = m.special === 1 ? (m.de + m.vers) >> 1 : -1;
+    pos.demi = (v === PION * t || u.pris) ? 0 : pos.demi + 1;
+    pos.trait = -t;
+    return u;
+  }
+
+  function defaire(pos, m, u) {
+    var b = pos.b, t = -pos.trait;
+    pos.trait = t;
+    b[m.de] = u.v;
+    if (m.special === 2) { b[m.vers] = 0; b[m.vers + (t === BLANC ? 8 : -8)] = u.pris; }
+    else b[m.vers] = u.pris;
+    if (m.special === 3) { b[m.de + 3] = b[m.de + 1]; b[m.de + 1] = 0; }
+    else if (m.special === 4) { b[m.de - 4] = b[m.de - 1]; b[m.de - 1] = 0; }
+    if (u.v === ROI * t) pos.roi[t] = m.de;
+    pos.roque = u.roque; pos.ep = u.ep; pos.demi = u.demi;
+  }
+
+  function legaux(pos) {
+    var ps = generer(pos, [], false), out = [], k, u, t = pos.trait;
+    for (k = 0; k < ps.length; k++) {
+      u = faire(pos, ps[k]);
+      if (!attaque(pos.b, pos.roi[t], -t)) out.push(ps[k]);
+      defaire(pos, ps[k], u);
+    }
+    return out;
+  }
+
+  function perft(pos, prof) {
+    if (prof === 0) return 1;
+    var ps = generer(pos, [], false), n = 0, k, u, t = pos.trait;
+    for (k = 0; k < ps.length; k++) {
+      u = faire(pos, ps[k]);
+      if (!attaque(pos.b, pos.roi[t], -t)) n += prof === 1 ? 1 : perft(pos, prof - 1);
+      defaire(pos, ps[k], u);
+    }
+    return n;
+  }
+
+  /* La prise en passant ne compte pour la répétition que si elle est jouable. */
+  function cle(pos) {
+    var ep = -1;
+    if (pos.ep >= 0) {
+      var ls = legaux(pos);
+      for (var k = 0; k < ls.length; k++) if (ls[k].special === 2) { ep = pos.ep; break; }
+    }
+    return pos.b.join(',') + '|' + pos.trait + '|' + pos.roque + '|' + ep;
+  }
+
+  /* Pas assez de matériel pour mater, quoi qu'on joue : rois seuls, un fou ou
+     un cavalier seul, ou des fous qui courent tous sur la même couleur. */
+  function materielInsuffisant(b) {
+    var mineurs = 0, fous = [], s, a;
+    for (s = 0; s < 64; s++) {
+      a = Math.abs(b[s]);
+      if (!a || a === ROI) continue;
+      if (a === PION || a === TOUR || a === DAME) return false;
+      mineurs++;
+      if (a === FOU) fous.push(((s >> 3) + (s & 7)) & 1);
+    }
+    if (mineurs <= 1) return true;
+    if (fous.length === mineurs) {
+      for (var k = 1; k < fous.length; k++) if (fous[k] !== fous[0]) return false;
+      return true;
+    }
+    return false;
+  }
+
+  function copiePos(e) {
+    return { b: e.b.slice(), trait: e.trait, roque: e.roque, ep: e.ep, demi: e.demi, roi: { '1': e.roi['1'], '-1': e.roi['-1'] } };
+  }
+
+  /* ====================================================================
+     Notation française : R roi, D dame, T tour, F fou, C cavalier.
+     ==================================================================== */
+
+  function notation(pos, m, ls) {
+    var v = Math.abs(pos.b[m.de]), s;
+    if (m.special === 3) s = 'O-O';
+    else if (m.special === 4) s = 'O-O-O';
+    else {
+      var prise = pos.b[m.vers] !== 0 || m.special === 2;
+      if (v === PION) {
+        s = (prise ? 'abcdefgh'.charAt(m.de & 7) + 'x' : '') + nomCase(m.vers);
+        if (m.promo) s += '=' + LETTRE[m.promo];
+      } else {
+        var memeCol = false, memeRang = false, autre = false;
+        for (var k = 0; k < ls.length; k++) {
+          var o = ls[k];
+          if (o.de === m.de || o.vers !== m.vers || Math.abs(pos.b[o.de]) !== v) continue;
+          autre = true;
+          if ((o.de & 7) === (m.de & 7)) memeCol = true;
+          if ((o.de >> 3) === (m.de >> 3)) memeRang = true;
+        }
+        var dis = '';
+        if (autre) dis = !memeCol ? 'abcdefgh'.charAt(m.de & 7) : !memeRang ? String(8 - (m.de >> 3)) : nomCase(m.de);
+        s = LETTRE[v] + dis + (prise ? 'x' : '') + nomCase(m.vers);
+      }
+    }
+    var u = faire(pos, m);
+    if (enEchec(pos, pos.trait)) s += legaux(pos).length ? '+' : '#';
+    defaire(pos, m, u);
+    return s;
+  }
+
+  /* ====================================================================
+     Les états de la partie (on ne les modifie jamais : chaque coup en crée un)
+     ==================================================================== */
+
+  function etatDe(pos, num) {
+    return { b: pos.b, trait: pos.trait, roque: pos.roque, ep: pos.ep, demi: pos.demi,
+             roi: { '1': pos.roi['1'], '-1': pos.roi['-1'] }, num: num || 1,
+             vus: {}, fini: false, vainqueur: 0, raison: '', dernier: null, compte: '', echec: false, sans: [] };
+  }
+
+  function lireFen(fen) {
+    var parts = String(fen).trim().split(/\s+/), b = [], rangs = parts[0].split('/'), r, k, ch;
+    if (rangs.length !== 8) return null;
+    var CODES = { p: 1, n: 2, b: 3, r: 4, q: 5, k: 6 };
+    var roi = { '1': -1, '-1': -1 };
+    for (r = 0; r < 8; r++) {
+      var ligne = [];
+      for (k = 0; k < rangs[r].length; k++) {
+        ch = rangs[r].charAt(k);
+        if (/[1-8]/.test(ch)) { for (var n = 0; n < +ch; n++) ligne.push(0); continue; }
+        var low = ch.toLowerCase();
+        if (!CODES[low]) return null;
+        var v = CODES[low] * (ch === low ? NOIR : BLANC);
+        if (CODES[low] === ROI) roi[ch === low ? '-1' : '1'] = r * 8 + ligne.length;
+        ligne.push(v);
+      }
+      if (ligne.length !== 8) return null;
+      b = b.concat(ligne);
+    }
+    if (roi['1'] < 0 || roi['-1'] < 0) return null;
+    var roque = 0, droits = parts[2] || '-';
+    if (droits.indexOf('K') >= 0) roque |= 1;
+    if (droits.indexOf('Q') >= 0) roque |= 2;
+    if (droits.indexOf('k') >= 0) roque |= 4;
+    if (droits.indexOf('q') >= 0) roque |= 8;
+    var ep = -1;
+    if (parts[3] && parts[3] !== '-') ep = (8 - (+parts[3].charAt(1))) * 8 + 'abcdefgh'.indexOf(parts[3].charAt(0));
+    var pos = { b: b, trait: parts[1] === 'b' ? NOIR : BLANC, roque: roque, ep: ep, demi: +(parts[4] || 0) || 0, roi: roi };
+    var e = etatDe(pos, +(parts[5] || 1) || 1);
+    return finirEtat(e);
+  }
+
+  function ecrireFen(e) {
+    var s = '', r, c, vide, v, LET = ' pnbrqk';
+    for (r = 0; r < 8; r++) {
+      vide = 0;
+      for (c = 0; c < 8; c++) {
+        v = e.b[r * 8 + c];
+        if (!v) { vide++; continue; }
+        if (vide) { s += vide; vide = 0; }
+        var l = LET.charAt(Math.abs(v));
+        s += v > 0 ? l.toUpperCase() : l;
+      }
+      if (vide) s += vide;
+      if (r < 7) s += '/';
+    }
+    var d = (e.roque & 1 ? 'K' : '') + (e.roque & 2 ? 'Q' : '') + (e.roque & 4 ? 'k' : '') + (e.roque & 8 ? 'q' : '');
+    return s + ' ' + (e.trait === BLANC ? 'w' : 'b') + ' ' + (d || '-') + ' ' + (e.ep >= 0 ? nomCase(e.ep) : '-') + ' ' + e.demi + ' ' + e.num;
+  }
+
+  /* Complète un état : position vue une fois de plus, échec, fin de partie. */
+  function finirEtat(e) {
+    var pos = copiePos(e);
+    var c = cle(pos);
+    e.vus[c] = (e.vus[c] || 0) + 1;
+    e.echec = enEchec(pos, e.trait);
+    if (!legaux(pos).length) {
+      e.fini = true;
+      if (e.echec) { e.vainqueur = -e.trait; e.raison = 'mat'; } else e.raison = 'pat';
+    } else if (e.vus[c] >= 3) { e.fini = true; e.raison = 'repetition'; }
+    else if (e.demi >= 100) { e.fini = true; e.raison = 'cinquante'; }
+    else if (materielInsuffisant(e.b)) { e.fini = true; e.raison = 'materiel'; }
+    return e;
+  }
+
+  function etatInitial() { return lireFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'); }
+
+  /* Joue un coup et renvoie le nouvel état, sans toucher à l'ancien. */
+  function jouerCoup(e, m) {
+    var pos = copiePos(e);
+    var san = notation(pos, m, legaux(pos));
+    var u = faire(pos, m);
+    var n = etatDe(pos, e.trait === NOIR ? e.num + 1 : e.num);
+    /* après une prise ou un mouvement de pion, aucune position passée ne revient */
+    if (pos.demi > 0) for (var k in e.vus) if (Object.prototype.hasOwnProperty.call(e.vus, k)) n.vus[k] = e.vus[k];
+    n.dernier = { de: m.de, vers: m.vers, special: m.special, promo: m.promo, pris: u.pris };
+    n.sans = e.sans.concat([san]);
+    return finirEtat(n);
+  }
+
+  /* ====================================================================
+     La machine : négamax alpha-bêta, recherche des prises au calme,
+     approfondissement itératif dans un temps donné
+     ==================================================================== */
+
+  var MAT = 100000;
+  var limite = 0, epuise = false, noeuds = 0;
+  var bilan = { prof: 0, score: 0, noeuds: 0, ms: 0 };
+  /* Tables de position, du point de vue des blancs (case 0 = a8). */
+  var TABLE = [], ROI_MILIEU = [], ROI_FIN = [];
+
+  (function () {
+    for (var t = 0; t <= 6; t++) TABLE.push([]);
+    for (var s = 0; s < 64; s++) {
+      var r = s >> 3, c = s & 7, d = Math.abs(r - 3.5) + Math.abs(c - 3.5), avance = 6 - r;
+      var centre = (c === 3 || c === 4) ? 1 : (c === 2 || c === 5) ? .5 : 0;
+      TABLE[PION][s] = r === 0 || r === 7 ? 0 : avance * 6 + (avance >= 3 ? (avance - 2) * 8 : 0) + Math.round(centre * (r <= 4 && r >= 3 ? 18 : 4)) - (r === 6 && centre === 1 ? 8 : 0);
+      TABLE[CAVALIER][s] = Math.round(18 - 6 * d) - (r === 7 ? 6 : 0);
+      TABLE[FOU][s] = Math.round(10 - 3 * d) - (r === 7 ? 5 : 0);
+      TABLE[TOUR][s] = (r === 1 ? 16 : 0) + (c === 3 || c === 4 ? 4 : 0);
+      TABLE[DAME][s] = Math.round(6 - 2 * d) - (r >= 6 ? 0 : 0);
+      ROI_MILIEU[s] = r === 7 ? ((c === 1 || c === 2 || c === 6) ? 24 : (c === 0 || c === 7) ? 12 : 0) : r === 6 ? -6 : -20 - (6 - r) * 6;
+      ROI_FIN[s] = Math.round(20 - 7 * d);
+    }
+  })();
+
+  function evaluer(b) {
+    var mat = 0, pst = 0, lourd = 0, fb = 0, fn = 0, s, v, a, idx, roiB = 0, roiN = 0;
+    for (s = 0; s < 64; s++) {
+      v = b[s];
+      if (!v) continue;
+      a = v > 0 ? v : -v;
+      idx = v > 0 ? s : s ^ 56;
+      if (a === ROI) { if (v > 0) roiB = idx; else roiN = idx; continue; }
+      if (a !== PION) lourd += VALEUR[a];
+      if (v > 0) { mat += VALEUR[a]; pst += TABLE[a][idx]; if (a === FOU) fb++; }
+      else { mat -= VALEUR[a]; pst -= TABLE[a][idx]; if (a === FOU) fn++; }
+    }
+    var phase = lourd >= 6200 ? 1 : lourd / 6200;
+    pst += Math.round(phase * (ROI_MILIEU[roiB] - ROI_MILIEU[roiN]) + (1 - phase) * (ROI_FIN[roiB] - ROI_FIN[roiN]));
+    if (fb >= 2) pst += 30;
+    if (fn >= 2) pst -= 30;
+    return mat + pst;
+  }
+
+  /* Les prises d'abord, la plus grosse prise par la plus petite pièce. */
+  function ordonner(pos, coups, premier) {
+    var b = pos.b, k, m;
+    for (k = 0; k < coups.length; k++) {
+      m = coups[k];
+      var pris = m.special === 2 ? PION : Math.abs(b[m.vers]);
+      m.o = (pris ? 1000 + 10 * VALEUR[pris] - VALEUR[Math.abs(b[m.de])] / 10 : 0) + (m.promo ? 900 + VALEUR[m.promo] : 0);
+      if (premier && m.de === premier.de && m.vers === premier.vers && m.promo === premier.promo) m.o = 1e9;
+    }
+    coups.sort(function (x, y) { return y.o - x.o; });
+    return coups;
+  }
+
+  function calme(pos, alpha, beta, ply) {
+    if ((++noeuds & 1023) === 0 && Date.now() > limite) epuise = true;
+    if (epuise) return 0;
+    var t = pos.trait, base = t * evaluer(pos.b);
+    if (base >= beta) return base;
+    if (base > alpha) alpha = base;
+    if (ply > 30) return base;
+    var coups = ordonner(pos, generer(pos, [], true), null), k, u, v;
+    for (k = 0; k < coups.length; k++) {
+      u = faire(pos, coups[k]);
+      if (attaque(pos.b, pos.roi[t], -t)) { defaire(pos, coups[k], u); continue; }
+      v = -calme(pos, -beta, -alpha, ply + 1);
+      defaire(pos, coups[k], u);
+      if (v >= beta) return v;
+      if (v > alpha) alpha = v;
+    }
+    return alpha;
+  }
+
+  function negamax(pos, prof, alpha, beta, ply) {
+    if ((++noeuds & 1023) === 0 && Date.now() > limite) epuise = true;
+    if (epuise) return 0;
+    if (pos.demi >= 100) return 0;
+    var t = pos.trait, echec = attaque(pos.b, pos.roi[t], -t);
+    if (echec) prof++;                     /* on ne s'arrête pas sur un échec */
+    if (prof <= 0 || ply > 40) return calme(pos, alpha, beta, ply);
+    var coups = ordonner(pos, generer(pos, [], false), null), k, u, v, jouables = 0, mieux = -Infinity;
+    for (k = 0; k < coups.length; k++) {
+      u = faire(pos, coups[k]);
+      if (attaque(pos.b, pos.roi[t], -t)) { defaire(pos, coups[k], u); continue; }
+      jouables++;
+      v = -negamax(pos, prof - 1, -beta, -alpha, ply + 1);
+      defaire(pos, coups[k], u);
+      if (v > mieux) mieux = v;
+      if (mieux > alpha) alpha = mieux;
+      if (alpha >= beta) break;
+    }
+    if (!jouables) return echec ? -MAT + ply : 0;
+    return mieux;
+  }
+
+  function melanger(t) {
+    var a = t.slice(), i, j, x;
+    for (i = a.length - 1; i > 0; i--) { j = (Math.random() * (i + 1)) | 0; x = a[i]; a[i] = a[j]; a[j] = x; }
+    return a;
+  }
+
+  /* Une position déjà vue deux fois serait nulle : la machine ne la cherche
+     que si elle est moins bien. */
+  function choisirCoup(e, niveau) {
+    var pos = copiePos(e), coups = legaux(pos);
+    if (!coups.length) return null;
+    if (coups.length === 1) return coups[0];
+    coups = melanger(coups);
+    if (niveau === 'facile' && Math.random() < 0.3) return coups[0];
+    var profMax = niveau === 'facile' ? 1 : niveau === 'moyen' ? 4 : 12;
+    var t0 = Date.now();
+    limite = t0 + (niveau === 'fort' ? 1600 : niveau === 'moyen' ? 900 : 400);
+    epuise = false; noeuds = 0;
+    bilan = { prof: 0, score: 0, noeuds: 0, ms: 0 };
+    var retenu = coups[0], prof, k, u, v, mieux, choix, alpha;
+    for (prof = 1; prof <= profMax; prof++) {
+      ordonner(pos, coups, retenu);
+      mieux = -Infinity; choix = null; alpha = -2 * MAT;
+      for (k = 0; k < coups.length; k++) {
+        u = faire(pos, coups[k]);
+        v = -negamax(pos, prof - 1, -2 * MAT, -alpha, 1);
+        if (v > -MAT / 2 && v < MAT / 2 && e.vus[cle(pos)] >= 2) v = Math.min(v, 0);
+        defaire(pos, coups[k], u);
+        if (epuise) break;
+        if (niveau === 'facile' && v > -MAT / 2 && v < MAT / 2) v += (Math.random() * 60) | 0;
+        if (v > mieux) { mieux = v; choix = coups[k]; }
+        if (mieux > alpha) alpha = mieux;
+      }
+      if (epuise && !choix) break;
+      if (choix && (!epuise || choix === coups[0])) { retenu = choix; bilan.prof = prof; bilan.score = mieux; }
+      if (epuise) break;
+      if (Math.abs(mieux) > MAT - 100) break;
+    }
+    bilan.noeuds = noeuds; bilan.ms = Date.now() - t0;
+    return retenu;
+  }
+
+  /* ====================================================================
+     État de l'interface
+     ==================================================================== */
+
+  var mode = 'ia', niveau = 'moyen', couleur = BLANC;
+  var etat = etatInitial();
+  var coups = [];                 /* les coups permis dans l'état courant */
+  var historique = [];
+  var score = { '1': 0, '2': 0, n: 0 };
+  var selection = null;           /* la case de la pièce choisie */
+  var promotion = null;           /* { de, vers } en attente du choix de la pièce */
+  var generation = 0, pense = false;
+  var curseur = 52;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var svg = $('echiquier');
+  var reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function annoncer(t) { $('annonce').textContent = t; }
+  function vibrer(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  function humain(camp) { return mode === 'duo' || camp === couleur; }
+  function retourne() { return mode === 'ia' && couleur === NOIR; }
+  function nom(camp) {
+    if (mode === 'duo') return camp === BLANC ? 'Blancs' : 'Noirs';
+    return camp === couleur ? 'Vous' : 'La machine';
+  }
+  function caseScore(camp) { return mode === 'duo' ? (camp === BLANC ? '1' : '2') : (camp === couleur ? '1' : '2'); }
+  function rafraichir() { coups = etat.fini ? [] : legaux(copiePos(etat)); }
+
+  /* ====================================================================
+     Rendu
+     ==================================================================== */
+
+  function xy(s) {
+    var r = s >> 3, c = s & 7;
+    if (retourne()) { r = 7 - r; c = 7 - c; }
+    return { x: c * 100, y: r * 100 };
+  }
+
+  function el(nomBalise, attrs, parent) {
+    var n = document.createElementNS(SVGNS, nomBalise);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  /* Les pièces, dessinées dans un carré de -50 à 50 ; « f » le corps, « l » un
+     trait intérieur, « o » un détail plein. Le socle est commun. */
+  var SOCLE = ['path', 'f', 'M-27 38 L27 38 Q29 29 21 26 L-21 26 Q-29 29 -27 38 Z'];
+  var DESSINS = {
+    1: [['path', 'f', 'M-15 26 Q-13 8 -7 -1 L7 -1 Q13 8 15 26 Z'],
+        ['path', 'f', 'M-12 1 L12 1 L10 -6 L-10 -6 Z'],
+        ['circle', 'f', 0, -17, 12]],
+    2: [['path', 'f', 'M-18 26 C-18 12 -9 4 -5 -3 C-12 -1 -20 1 -25 -5 C-28 -11 -19 -19 -12 -26 C-10 -33 -3 -38 4 -38 C19 -36 26 -19 24 0 C23 11 20 19 20 26 Z'],
+        ['path', 'l', 'M5 -35 C14 -30 18 -18 17 -4'],
+        ['circle', 'o', -6, -24, 3.2],
+        ['path', 'l', 'M-23 -6 L-18 -8']],
+    3: [['path', 'f', 'M-15 26 Q-11 10 -7 1 L7 1 Q11 10 15 26 Z'],
+        ['path', 'f', 'M-12 3 L12 3 L10 -4 L-10 -4 Z'],
+        ['path', 'f', 'M0 -36 C-15 -24 -16 -10 -9 -4 L9 -4 C16 -10 15 -24 0 -36 Z'],
+        ['circle', 'f', 0, -39, 4.5],
+        ['path', 'l', 'M5 -25 L-3 -14']],
+    4: [['path', 'f', 'M-16 26 L-13 -10 L13 -10 L16 26 Z'],
+        ['path', 'f', 'M-20 -9 L-20 -33 L-11 -33 L-11 -25 L-4 -25 L-4 -33 L4 -33 L4 -25 L11 -25 L11 -33 L20 -33 L20 -9 Z'],
+        ['path', 'l', 'M-13 -2 L13 -2']],
+    5: [['path', 'f', 'M-16 26 Q-11 8 -9 -4 L9 -4 Q11 8 16 26 Z'],
+        ['path', 'f', 'M-18 -3 L-24 -29 L-11 -14 L0 -34 L11 -14 L24 -29 L18 -3 Z'],
+        ['circle', 'f', -24, -31, 4.5], ['circle', 'f', 0, -37, 4.5], ['circle', 'f', 24, -31, 4.5],
+        ['path', 'l', 'M-15 4 L15 4']],
+    6: [['path', 'f', 'M-16 26 Q-11 8 -9 -4 L9 -4 Q11 8 16 26 Z'],
+        ['path', 'f', 'M-18 -3 Q-24 -22 -10 -23 Q0 -18 10 -23 Q24 -22 18 -3 Z'],
+        ['path', 'f', 'M-3.5 -43 L3.5 -43 L3.5 -36 L10 -36 L10 -30 L3.5 -30 L3.5 -23 L-3.5 -23 L-3.5 -30 L-10 -30 L-10 -36 L-3.5 -36 Z'],
+        ['path', 'l', 'M-15 4 L15 4']]
+  };
+
+  function dessinerPiece(parent, s, v, classes) {
+    var o = xy(s);
+    var g = el('g', { transform: 'translate(' + (o.x + 50) + ',' + (o.y + 50) + ')' }, parent);
+    var corps = el('g', { 'class': 'piece ' + (v > 0 ? 'blanc' : 'noir') + (classes ? ' ' + classes : ''), 'data-p': s }, g);
+    formes(corps, Math.abs(v));
+    return corps;
+  }
+
+  function formes(corps, type) {
+    var liste = [SOCLE].concat(DESSINS[type]), k, d;
+    for (k = 0; k < liste.length; k++) {
+      d = liste[k];
+      if (d[0] === 'circle') el('circle', { 'class': d[1], cx: d[2], cy: d[3], r: d[4] }, corps);
+      else el('path', { 'class': d[1], d: d[2] }, corps);
+    }
+  }
+
+  function construire() {
+    svg.textContent = '';
+    var defs = el('defs', {}, svg);
+    var g1 = el('linearGradient', { id: 'ivoire', x1: '0', y1: '0', x2: '.6', y2: '1' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#FFFBF0' }, g1);
+    el('stop', { offset: '100%', 'stop-color': '#D8C9A6' }, g1);
+    var g2 = el('linearGradient', { id: 'ebene', x1: '0', y1: '0', x2: '.6', y2: '1' }, defs);
+    el('stop', { offset: '0%', 'stop-color': '#4E4640' }, g2);
+    el('stop', { offset: '100%', 'stop-color': '#151210' }, g2);
+    var g3 = el('radialGradient', { id: 'halo-echec', cx: '.5', cy: '.5', r: '.5' }, defs);
+    el('stop', { offset: '0%', 'stop-color': 'rgba(230, 40, 20, .95)' }, g3);
+    el('stop', { offset: '60%', 'stop-color': 'rgba(220, 40, 20, .55)' }, g3);
+    el('stop', { offset: '100%', 'stop-color': 'rgba(220, 40, 20, 0)' }, g3);
+
+    var fond = el('g', {}, svg), s, o, claire;
+    for (s = 0; s < 64; s++) {
+      o = xy(s);
+      claire = ((s >> 3) + (s & 7)) % 2 === 0;
+      var g = el('g', { 'class': 'case', 'data-case': s, role: 'button', tabindex: '-1' }, fond);
+      el('rect', { 'class': 'fond ' + (claire ? 'claire' : 'sombre'), x: o.x, y: o.y, width: 100, height: 100 }, g);
+    }
+    /* les coordonnées : lettres sur la rangée du bas, chiffres sur la colonne de gauche */
+    var coords = el('g', { 'aria-hidden': 'true' }, svg);
+    for (s = 0; s < 64; s++) {
+      o = xy(s);
+      claire = ((s >> 3) + (s & 7)) % 2 === 0;
+      var cls = 'coord ' + (claire ? 'sur-claire' : 'sur-sombre');
+      if (o.y === 700) el('text', { 'class': cls, x: o.x + 92, y: o.y + 94, 'text-anchor': 'end' }, coords).textContent = 'abcdefgh'.charAt(s & 7);
+      if (o.x === 0) el('text', { 'class': cls, x: o.x + 6, y: o.y + 19 }, coords).textContent = String(8 - (s >> 3));
+    }
+    el('g', { id: 'marques' }, svg);
+    el('g', { id: 'fantomes' }, svg);
+    el('g', { id: 'pieces' }, svg);
+    el('g', { id: 'cibles' }, svg);
+    el('g', { id: 'promo' }, svg);
+  }
+
+  function nomPiece(v) {
+    if (!v) return 'vide';
+    return NOMS[Math.abs(v)] + (v > 0 ? ' blanc' : ' noir');
+  }
+
+  function materiel(camp) {
+    var n = 0;
+    for (var s = 0; s < 64; s++) if (etat.b[s] * camp > 0) n += POINTS[Math.abs(etat.b[s])];
+    return n;
+  }
+
+  function peindre() {
+    var k, o, s;
+    var cibles = {}, prises = {};
+    if (selection !== null) {
+      for (k = 0; k < coups.length; k++) {
+        if (coups[k].de !== selection) continue;
+        if (etat.b[coups[k].vers] || coups[k].special === 2) prises[coups[k].vers] = true;
+        else cibles[coups[k].vers] = true;
+      }
+    }
+    var marques = $('marques'), pieces = $('pieces'), lc = $('cibles');
+    marques.textContent = ''; pieces.textContent = ''; lc.textContent = '';
+    if (etat.dernier) {
+      [etat.dernier.de, etat.dernier.vers].forEach(function (p) {
+        o = xy(p);
+        el('rect', { 'class': 'dernier', x: o.x, y: o.y, width: 100, height: 100 }, marques);
+      });
+    }
+    if (etat.echec) {
+      o = xy(etat.roi[etat.trait]);
+      el('rect', { 'class': 'echec', x: o.x, y: o.y, width: 100, height: 100 }, marques);
+    }
+    if (selection !== null) {
+      o = xy(selection);
+      el('rect', { 'class': 'choisie', x: o.x, y: o.y, width: 100, height: 100 }, marques);
+    }
+    for (s = 0; s < 64; s++) {
+      if (etat.b[s]) dessinerPiece(pieces, s, etat.b[s], '');
+      o = xy(s);
+      if (cibles[s]) el('circle', { 'class': 'cible', cx: o.x + 50, cy: o.y + 50, r: 15 }, lc);
+      else if (prises[s]) el('circle', { 'class': 'cible-prise', cx: o.x + 50, cy: o.y + 50, r: 44 }, lc);
+    }
+    peindrePromotion();
+
+    var cases = svg.querySelectorAll('.case');
+    for (k = 0; k < cases.length; k++) {
+      var q = +cases[k].getAttribute('data-case');
+      cases[k].setAttribute('tabindex', q === curseur && !promotion ? '0' : '-1');
+      cases[k].setAttribute('aria-label', nomCase(q) + ', ' + nomPiece(etat.b[q]) +
+        (q === selection ? ', choisie' : '') + (cibles[q] ? ', arrivée possible' : '') + (prises[q] ? ', prise possible' : ''));
+    }
+
+    /* bandeaux des camps : celui du bas est le camp le plus proche du joueur */
+    var bas = retourne() ? NOIR : BLANC, haut = -bas;
+    var mb = materiel(BLANC), mn = materiel(NOIR);
+    function info(camp) {
+      var d = camp === BLANC ? mb - mn : mn - mb;
+      return (mode === 'ia' ? (camp === BLANC ? 'Blancs' : 'Noirs') : '') + (d > 0 ? (mode === 'ia' ? ' · ' : '') + '+' + d : '');
+    }
+    $('campBasNom').textContent = nom(bas); $('campHautNom').textContent = nom(haut);
+    $('campBasInfo').textContent = info(bas); $('campHautInfo').textContent = info(haut);
+    $('campBas').setAttribute('data-actif', !etat.fini && etat.trait === bas ? 'true' : 'false');
+    $('campHaut').setAttribute('data-actif', !etat.fini && etat.trait === haut ? 'true' : 'false');
+
+    $('traitCourant').setAttribute('data-qui', String(etat.trait));
+    $('traitCourant').setAttribute('data-echec', !etat.fini && etat.echec ? 'true' : 'false');
+    $('traitNom').textContent = etat.fini ? 'Partie terminée' : nom(etat.trait);
+    var indice;
+    if (etat.fini) indice = 'Rejouez avec « Partie »';
+    else if (!humain(etat.trait)) indice = pense ? 'La machine réfléchit…' : 'À la machine';
+    else if (promotion) indice = 'Choisissez la pièce de la promotion';
+    else if (etat.echec) indice = 'Échec ! Protégez votre roi';
+    else indice = mode === 'duo' ? 'Aux ' + (etat.trait === BLANC ? 'blancs' : 'noirs') + ' de jouer' : 'À vous de jouer';
+    $('traitIndice').textContent = indice;
+
+    $('scoreNom1').textContent = mode === 'duo' ? 'Blancs' : 'Vous';
+    $('scoreNom2').textContent = mode === 'duo' ? 'Noirs' : 'Machine';
+    $('score1').textContent = score['1']; $('score2').textContent = score['2']; $('scoreN').textContent = score.n;
+    $('btnAnnuler').disabled = !peutAnnuler();
+    $('champNiveau').hidden = mode !== 'ia';
+    $('champCouleur').hidden = mode !== 'ia';
+
+    peindreFeuille();
+
+    var vd = $('verdict');
+    if (etat.fini) {
+      var RAISONS = {
+        mat: 'Échec et mat.',
+        pat: 'Pat : le camp au trait ne peut plus jouer sans être en échec.',
+        repetition: 'La même position est revenue trois fois.',
+        cinquante: 'Cinquante coups de chaque camp sans prise ni mouvement de pion.',
+        materiel: 'Il ne reste pas assez de pièces pour mater.'
+      };
+      $('verdictTitre').textContent = etat.vainqueur === 0 ? 'Partie nulle'
+        : mode === 'duo' ? 'Les ' + (etat.vainqueur === BLANC ? 'blancs' : 'noirs') + ' gagnent'
+        : etat.vainqueur === couleur ? 'Vous gagnez' : 'La machine gagne';
+      $('verdictTexte').textContent = RAISONS[etat.raison] || '';
+      vd.setAttribute('data-montre', 'true');
+    } else vd.setAttribute('data-montre', 'false');
+  }
+
+  function peindreFeuille() {
+    var ol = $('feuille'), sans = etat.sans, k, li, span;
+    ol.textContent = '';
+    if (!sans.length) {
+      li = document.createElement('li');
+      span = document.createElement('span'); span.className = 'vide'; span.textContent = 'Aucun coup joué.';
+      li.appendChild(span); ol.appendChild(li);
+      return;
+    }
+    /* la partie a pu commencer avec les noirs au trait (position posée) */
+    var depart = historique.length ? historique[0] : etat;
+    var num = depart.num;
+    var liste = depart.trait === NOIR ? ['…'].concat(sans) : sans;
+    for (k = 0; k < liste.length; k += 2) {
+      li = document.createElement('li');
+      span = document.createElement('span'); span.className = 'num'; span.textContent = (num + k / 2) + '.';
+      li.appendChild(span);
+      span = document.createElement('span'); span.textContent = liste[k]; li.appendChild(span);
+      span = document.createElement('span'); span.textContent = liste[k + 1] || ''; li.appendChild(span);
+      ol.appendChild(li);
+    }
+    ol.scrollTop = ol.scrollHeight;
+  }
+
+  /* Le choix de la pièce : quatre bulles posées sur la colonne d'arrivée,
+     depuis la case de promotion vers le centre de l'échiquier. */
+  function peindrePromotion() {
+    var g = $('promo');
+    g.textContent = '';
+    if (!promotion) return;
+    el('rect', { 'class': 'voile', x: 0, y: 0, width: 800, height: 800, 'data-voile': '1' }, g);
+    var o = xy(promotion.vers), pas = o.y === 0 ? 100 : -100, t = etat.trait;
+    [DAME, TOUR, FOU, CAVALIER].forEach(function (type, i) {
+      var y = o.y + i * pas;
+      var b = el('g', { 'class': 'promo-choix', 'data-promo': type, role: 'button', tabindex: '0', 'aria-label': 'Promouvoir en ' + NOMS[type] }, g);
+      el('rect', { 'class': 'bulle', x: o.x + 4, y: y + 4, width: 92, height: 92, rx: 14 }, b);
+      var p = el('g', { transform: 'translate(' + (o.x + 50) + ',' + (y + 50) + ')' }, b);
+      var corps = el('g', { 'class': 'piece ' + (t > 0 ? 'blanc' : 'noir') }, p);
+      formes(corps, type);
+    });
+  }
+
+  /* L'animation ne fait que représenter un état déjà décidé : la pièce est
+     dessinée à l'arrivée et rejoue son trajet, la pièce prise s'efface. */
+  function animer(d, avant) {
+    if (reduit) return;
+    var bouger = function (de, vers) {
+      var corps = svg.querySelector('#pieces [data-p="' + vers + '"]');
+      if (!corps || typeof corps.animate !== 'function') return;
+      var a = xy(de), b = xy(vers);
+      try {
+        corps.animate([{ transform: 'translate(' + (a.x - b.x) + 'px,' + (a.y - b.y) + 'px)' }, { transform: 'translate(0,0)' }],
+          { duration: 230, easing: 'ease-in-out' });
+      } catch (e) {}
+    };
+    bouger(d.de, d.vers);
+    if (d.special === 3) bouger(d.de + 3, d.de + 1);
+    if (d.special === 4) bouger(d.de - 4, d.de - 1);
+    if (d.pris) {
+      var ou = d.special === 2 ? d.vers + (avant[d.de] > 0 ? 8 : -8) : d.vers;
+      var f = dessinerPiece($('fantomes'), ou, d.pris, '');
+      var an = null;
+      try { an = f.animate([{ opacity: 1 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }); } catch (e) {}
+      var oter = function () { if (f.parentNode && f.parentNode.parentNode) f.parentNode.parentNode.removeChild(f.parentNode); };
+      if (an) an.onfinish = oter; else oter();
+      window.setTimeout(oter, 600);
+    }
+  }
+
+  /* ====================================================================
+     Déroulement
+     ==================================================================== */
+
+  function jouer(m) {
+    var avant = etat.b;
+    generation++;
+    historique.push(etat);
+    var qui = etat.trait;
+    etat = jouerCoup(etat, m);
+    selection = null; promotion = null; pense = false;
+    rafraichir();
+    if (etat.fini) {
+      etat.compte = etat.vainqueur === 0 ? 'n' : caseScore(etat.vainqueur);
+      score[etat.compte]++;
+    }
+    $('fantomes').textContent = '';
+    peindre();
+    animer(etat.dernier, avant);
+    vibrer(etat.dernier.pris ? [14, 30, 14] : 10);
+    var texte = nom(qui) + ' : ' + etat.sans[etat.sans.length - 1] + '.';
+    if (etat.fini) texte += ' ' + $('verdictTitre').textContent + '.';
+    else if (etat.echec) texte += ' Échec.';
+    annoncer(texte);
+    sauver();
+    if (!etat.fini && !humain(etat.trait)) tourMachine();
+  }
+
+  function tourMachine() {
+    var gen = generation;
+    pense = true;
+    peindre();
+    window.setTimeout(function () {
+      if (gen !== generation) return;
+      var c = choisirCoup(etat, niveau);
+      pense = false;
+      if (c) jouer(c);
+    }, reduit ? 60 : 380);
+  }
+
+  /* Un toucher sur une case : choisir une pièce, ou jouer. */
+  function toucher(s) {
+    if (etat.fini || !humain(etat.trait) || promotion) return;
+    var k;
+    if (selection !== null) {
+      var vers = [];
+      for (k = 0; k < coups.length; k++) if (coups[k].de === selection && coups[k].vers === s) vers.push(coups[k]);
+      if (vers.length === 1) { jouer(vers[0]); return; }
+      if (vers.length > 1) {
+        promotion = { de: selection, vers: s };
+        peindre();
+        var b = svg.querySelector('.promo-choix');
+        if (b && b.focus) b.focus();
+        annoncer('Promotion : choisissez dame, tour, fou ou cavalier.');
+        return;
+      }
+      if (s === selection) { selection = null; peindre(); return; }
+    }
+    if (etat.b[s] * etat.trait > 0) {
+      var siennes = false;
+      for (k = 0; k < coups.length; k++) if (coups[k].de === s) { siennes = true; break; }
+      selection = siennes ? s : null;
+      peindre();
+      if (!siennes) annoncer(etat.echec ? 'Votre roi est en échec : cette pièce ne peut pas le protéger.' : 'Cette pièce ne peut pas bouger.');
+      return;
+    }
+    if (selection !== null) { selection = null; peindre(); }
+  }
+
+  function promouvoir(type) {
+    if (!promotion) return;
+    for (var k = 0; k < coups.length; k++) {
+      var m = coups[k];
+      if (m.de === promotion.de && m.vers === promotion.vers && m.promo === type) { jouer(m); return; }
+    }
+  }
+
+  function renoncerPromotion() {
+    if (!promotion) return;
+    promotion = null; selection = null;     /* on renonce au coup entier */
+    peindre();
+    annoncer('Promotion abandonnée : le pion reste en place.');
+    var c = svg.querySelector('[data-case="' + curseur + '"]');
+    if (c) c.focus();
+  }
+
+  function nouvellePartie() {
+    generation++;
+    etat = etatInitial();
+    historique = []; selection = null; promotion = null; pense = false;
+    curseur = retourne() ? 12 : 52;
+    rafraichir();
+    construire();
+    peindre();
+    sauver();
+    if (!humain(etat.trait)) tourMachine();
+  }
+
+  function peutAnnuler() {
+    if (!historique.length) return false;
+    if (mode === 'duo') return true;
+    for (var k = 0; k < historique.length; k++) if (historique[k].trait === couleur) return true;
+    return false;
+  }
+
+  function annuler() {
+    if (!peutAnnuler()) return;
+    generation++;
+    pense = false; selection = null; promotion = null;
+    if (etat.fini && etat.compte && score[etat.compte] > 0) score[etat.compte]--;
+    do { etat = historique.pop(); } while (mode === 'ia' && etat.trait !== couleur && historique.length);
+    rafraichir();
+    $('fantomes').textContent = '';
+    peindre();
+    sauver();
+    annoncer('Coup annulé.');
+    if (!etat.fini && !humain(etat.trait)) tourMachine();
+  }
+
+  /* ====================================================================
+     Sauvegarde : la position de départ (FEN) et les coups joués depuis,
+     rejoués au chargement. L'historique, la répétition et l'annulation
+     reviennent donc tels qu'ils étaient.
+     ==================================================================== */
+
+  function sauver() {
+    try {
+      var depart = historique.length ? historique[0] : etat, liste = [], k, d;
+      for (k = 1; k <= historique.length; k++) {
+        d = (k < historique.length ? historique[k] : etat).dernier;
+        liste.push([d.de, d.vers, d.promo || 0]);
+      }
+      window.localStorage.setItem(STORE, JSON.stringify({
+        mode: mode, niveau: niveau, couleur: couleur, score: score,
+        depart: ecrireFen(depart), coups: liste
+      }));
+    } catch (e) {}
+  }
+
+  function entier(v, max) { return typeof v === 'number' && isFinite(v) && v >= 0 && v <= max ? Math.floor(v) : 0; }
+
+  /* Une position de départ venue d'ailleurs n'est acceptée que si elle est
+     possible : un roi par camp, seize pièces au plus, aucun pion sur une
+     rangée du bout, le camp qui n'a pas le trait hors d'échec. */
+  function positionValide(e) {
+    if (!e) return false;
+    var nb = { '1': 0, '-1': 0 }, rois = { '1': 0, '-1': 0 }, s, v;
+    for (s = 0; s < 64; s++) {
+      v = e.b[s];
+      if (!v) continue;
+      nb[v > 0 ? '1' : '-1']++;
+      if (Math.abs(v) === ROI) rois[v > 0 ? '1' : '-1']++;
+      if (Math.abs(v) === PION && (s < 8 || s >= 56)) return false;
+    }
+    if (rois['1'] !== 1 || rois['-1'] !== 1 || nb['1'] > 16 || nb['-1'] > 16) return false;
+    if (enEchec(copiePos(e), -e.trait)) return false;
+    /* droits de roque cohérents avec les pièces en place */
+    if ((e.roque & 3) && e.b[60] !== ROI) return false;
+    if ((e.roque & 1) && e.b[63] !== TOUR) return false;
+    if ((e.roque & 2) && e.b[56] !== TOUR) return false;
+    if ((e.roque & 12) && e.b[4] !== -ROI) return false;
+    if ((e.roque & 4) && e.b[7] !== -TOUR) return false;
+    if ((e.roque & 8) && e.b[0] !== -TOUR) return false;
+    return true;
+  }
+
+  function charger() {
+    var brut = null;
+    try { brut = window.localStorage.getItem(STORE); } catch (e) { return; }
+    if (!brut) return;
+    var d;
+    try { d = JSON.parse(brut); } catch (e) { return; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    if (d.mode === 'ia' || d.mode === 'duo') mode = d.mode;
+    if (d.niveau === 'facile' || d.niveau === 'moyen' || d.niveau === 'fort') niveau = d.niveau;
+    if (d.couleur === 1 || d.couleur === -1) couleur = d.couleur;
+    if (d.score && typeof d.score === 'object' && !Array.isArray(d.score)) {
+      score = { '1': entier(d.score['1'], 99999), '2': entier(d.score['2'], 99999), n: entier(d.score.n, 99999) };
+    }
+    if (typeof d.depart !== 'string' || d.depart.length > 100 || !Array.isArray(d.coups) || d.coups.length > 1200) return;
+    var e = null;
+    try { e = lireFen(d.depart); } catch (x) { e = null; }
+    if (!positionValide(e)) return;
+    var hist = [], k, m, ls, j, trouve;
+    for (k = 0; k < d.coups.length; k++) {
+      m = d.coups[k];
+      if (!Array.isArray(m) || e.fini) return;
+      ls = legaux(copiePos(e)); trouve = null;
+      for (j = 0; j < ls.length; j++) if (ls[j].de === m[0] && ls[j].vers === m[1] && ls[j].promo === (m[2] || 0)) { trouve = ls[j]; break; }
+      if (!trouve) return;                      /* un coup impossible : on repart d'un échiquier neuf */
+      hist.push(e);
+      e = jouerCoup(e, trouve);
+    }
+    if (e.fini) return;                          /* partie finie : on repart d'un échiquier neuf */
+    etat = e; historique = hist;
+  }
+
+  /* ====================================================================
+     Interactions
+     ==================================================================== */
+
+  function caseDe(noeud) {
+    while (noeud && noeud !== svg) {
+      if (noeud.hasAttribute && noeud.hasAttribute('data-case')) return +noeud.getAttribute('data-case');
+      noeud = noeud.parentNode;
+    }
+    return -1;
+  }
+  function promoDe(noeud) {
+    while (noeud && noeud !== svg) {
+      if (noeud.hasAttribute && noeud.hasAttribute('data-promo')) return +noeud.getAttribute('data-promo');
+      if (noeud.hasAttribute && noeud.hasAttribute('data-voile')) return 0;
+      noeud = noeud.parentNode;
+    }
+    return -1;
+  }
+
+  svg.addEventListener('click', function (e) {
+    if (promotion) {
+      var t = promoDe(e.target);
+      if (t > 0) promouvoir(t); else renoncerPromotion();
+      return;
+    }
+    var s = caseDe(e.target);
+    if (s >= 0) { curseur = s; toucher(s); }
+  });
+
+  svg.addEventListener('keydown', function (e) {
+    if (promotion) {
+      var t = promoDe(e.target);
+      if ((e.key === 'Enter' || e.key === ' ') && t > 0) { e.preventDefault(); if (!e.repeat) promouvoir(t); }
+      return;
+    }
+    var s = caseDe(e.target);
+    if (s < 0) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (e.repeat) return;
+      toucher(s);
+      return;
+    }
+    /* on se déplace dans l'échiquier tel qu'il est affiché */
+    var r = s >> 3, c = s & 7, inv = retourne() ? -1 : 1;
+    if (e.key === 'ArrowLeft') c -= inv;
+    else if (e.key === 'ArrowRight') c += inv;
+    else if (e.key === 'ArrowUp') r -= inv;
+    else if (e.key === 'ArrowDown') r += inv;
+    else return;
+    e.preventDefault();
+    if (r < 0 || r > 7 || c < 0 || c > 7) return;
+    curseur = r * 8 + c;
+    peindre();
+    var cible = svg.querySelector('[data-case="' + curseur + '"]');
+    if (cible) cible.focus();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var dans = e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName || '');
+    if (e.key === 'Escape' && promotion) { e.preventDefault(); renoncerPromotion(); return; }
+    if (e.key === 'Escape' && selection !== null) {
+      e.preventDefault();
+      selection = null; peindre(); annoncer('Pièce reposée.');
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z') && !dans) {
+      e.preventDefault();
+      if (!e.repeat) annuler();
+    }
+  });
+
+  $('btnAnnuler').addEventListener('click', annuler);
+  $('btnPartie').addEventListener('click', function () { nouvellePartie(); annoncer('Nouvelle partie.'); });
+  $('btnZero').addEventListener('click', function () {
+    score = { '1': 0, '2': 0, n: 0 };
+    if (etat.fini) etat.compte = '';
+    peindre(); sauver(); annoncer('Scores remis à zéro.');
+  });
+  $('selMode').addEventListener('change', function () {
+    if (this.value !== 'ia' && this.value !== 'duo') return;
+    mode = this.value;
+    score = { '1': 0, '2': 0, n: 0 };
+    nouvellePartie();
+  });
+  $('selNiveau').addEventListener('change', function () {
+    if (this.value === 'facile' || this.value === 'moyen' || this.value === 'fort') { niveau = this.value; sauver(); }
+  });
+  $('selCouleur').addEventListener('change', function () {
+    couleur = this.value === '-1' ? NOIR : BLANC;
+    nouvellePartie();
+  });
+
+  /* ====================================================================
+     Démarrage
+     ==================================================================== */
+
+  charger();
+  $('selMode').value = mode;
+  $('selNiveau').value = niveau;
+  $('selCouleur').value = String(couleur);
+  curseur = retourne() ? 12 : 52;
+  rafraichir();
+  construire();
+  peindre();
+  if (!etat.fini && !humain(etat.trait)) tourMachine();
+
+  /* jouer un coup donné en notation française (pour les essais) */
+  function jouerSan(san) {
+    var pos = copiePos(etat), ls = legaux(pos);
+    for (var k = 0; k < ls.length; k++) {
+      if (notation(pos, ls[k], ls).replace(/[+#]$/, '') === String(san).replace(/[+#]$/, '')) { jouer(ls[k]); return true; }
+    }
+    return false;
+  }
+
+  window.__echecs = {
+    etat: function () {
+      return { fen: ecrireFen(etat), b: etat.b.slice(), trait: etat.trait, fini: etat.fini, vainqueur: etat.vainqueur, raison: etat.raison,
+               echec: etat.echec, sans: etat.sans.slice(), mode: mode, niveau: niveau, couleur: couleur,
+               score: JSON.parse(JSON.stringify(score)), selection: selection,
+               promotion: promotion ? { de: promotion.de, vers: promotion.vers } : null,
+               historique: historique.length, pense: pense, coups: coups.length };
+    },
+    perft: function (fen, prof) { var e = lireFen(fen); return perft(copiePos(e), prof); },
+    legaux: function (fen) {
+      var e = fen ? lireFen(fen) : etat, pos = copiePos(e), ls = legaux(pos);
+      return ls.map(function (m) { return notation(pos, m, ls); });
+    },
+    lireFen: function (fen) { var e = lireFen(fen); return e ? { fini: e.fini, raison: e.raison, vainqueur: e.vainqueur, echec: e.echec } : null; },
+    evaluer: function (fen) { return evaluer(lireFen(fen).b); },
+    choisir: function (fen, niv) {
+      var e = lireFen(fen), pos = copiePos(e), m = choisirCoup(e, niv || 'moyen');
+      return m ? notation(pos, m, legaux(pos)) : null;
+    },
+    bilan: function () { return bilan; },
+    caseDe: function (nomC) { return (8 - (+nomC.charAt(1))) * 8 + 'abcdefgh'.indexOf(nomC.charAt(0)); },
+    toucher: toucher,
+    promouvoir: promouvoir,
+    annuler: annuler,
+    jouerSan: jouerSan,
+    /* pour les essais : pose une position (FEN) */
+    poser: function (fen) {
+      var e = lireFen(fen);
+      if (!e) return false;
+      generation++;
+      etat = e; historique = []; selection = null; promotion = null; pense = false;
+      rafraichir(); $('fantomes').textContent = ''; peindre();
+      if (!etat.fini && !humain(etat.trait)) tourMachine();
+      return true;
+    }
+  };
+})();
+</script>
+<!--ARTIFACT-END-->
+</body>
+</html>

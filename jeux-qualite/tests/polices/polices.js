@@ -14,7 +14,7 @@ const { spawn } = require('child_process');
 const { chromium } = require('playwright');
 const RACINE = path.resolve(__dirname, '../../..');
 const PORT = 3961, BASE = 'http://localhost:' + PORT;
-const DOSSIERS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames'];
+const DOSSIERS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'echecs'];
 let ko = 0;
 const dire = (ok, t) => { console.log((ok ? 'ok    ' : 'ECHEC ') + t); if (!ok) ko++; };
 const lancer = () => new Promise((res) => {
