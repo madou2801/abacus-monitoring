@@ -1,5 +1,8 @@
 # Qualité des jeux — registre et bancs d'essai
 
+**Reprise du projet : lire d'abord `REPRISE.md`** (état vérifié, tableau
+consolidé, décisions en attente).
+
 Ce dossier n'est ni servi ni déployé : le serveur ne publie que les dossiers de
 jeux, et `deploy-jeux.sh` ne copie que ceux-là.
 
