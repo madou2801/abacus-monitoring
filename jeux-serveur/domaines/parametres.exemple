@@ -1,0 +1,16 @@
+# Paramètres des domaines de La Récré — à copier en « parametres » et à adapter.
+# Aucun de ces noms n'est réservé à ce jour : décision du propriétaire (D6).
+# Rien ici ne touche le DNS, nginx ou les certificats : rendre-config.sh ne fait
+# qu'écrire des fichiers dans un dossier local, à relire avant tout usage.
+
+DOMAINE_PRINCIPAL=larecre.com          # production
+DOMAINES_SECONDAIRES="www.larecre.com larecre.games www.larecre.games"   # redirigés (301) vers le principal
+DOMAINE_PREPROD=staging.larecre.com    # préproduction indépendante
+# Variante envisagée dans le prompt consolidé, si les domaines ne sont pas encore pris :
+# DOMAINE_PREPROD=larecre.abacus-rh.com
+
+PORT_PROD=3860                         # écoute locale (127.0.0.1) du service de production
+PORT_PREPROD=3861                      # écoute locale du service de préproduction
+RACINE_PROD=/home/larecre/prod         # dossier servi par la production
+RACINE_PREPROD=/home/larecre/staging   # dossier servi par la préproduction
+UTILISATEUR=larecre                    # compte système dédié, sans shell interactif
