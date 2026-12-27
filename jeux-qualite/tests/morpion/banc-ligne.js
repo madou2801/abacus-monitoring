@@ -395,10 +395,22 @@ function executer(jeu) {
         return suite;
       })
       .then(function () { return pause(2500); })
-      .then(function () { return Promise.all([panneau(D.page), vraies(D)]); })
+      .then(function () { return Promise.all([panneau(D.page), vraies(D), D.page.evaluate(function () { return window.__ws.recusVrais; })]); })
       .then(function (r) {
-        J.dire(r[0].visible && /essais/.test(r[0].texte) && r[1] === 1,
-          'R7 vingt codes refuses, fermeture 1008 : « ' + r[0].texte.slice(0, 60) + '… » ; ' + r[1] + ' connexion ouverte en tout 2,5 s apres (aucune reconnexion automatique)');
+        /* Le seau de la connexion regagne un jeton toutes les 2 s : si le
+           vingtième essai tombe juste après une recharge, le serveur répond
+           à bon droit SALON_INCONNU. Le contrôle juge donc la page sur ce que
+           le serveur a réellement répondu : au moins un refus
+           TROP_DE_TENTATIVES dans la rafale, aucun autre refus que ces deux-là,
+           et le panneau affiche le message du dernier refus. (Avant : le texte
+           « essais » était exigé, ce qui échouait selon l'horloge.) */
+        var refus = r[2].filter(function (m) { return m.type === 'erreur'; });
+        var dernier = refus[refus.length - 1] || {};
+        var trop = refus.filter(function (m) { return m.code === 'TROP_DE_TENTATIVES'; }).length;
+        var autres = refus.filter(function (m) { return m.code !== 'TROP_DE_TENTATIVES' && m.code !== 'SALON_INCONNU' && m.code !== 'TROP_DE_SALONS'; }).length;
+        var attendu = dernier.code === 'TROP_DE_TENTATIVES' ? /essais/ : /Aucun salon/;
+        J.dire(r[0].visible && trop >= 1 && autres === 0 && attendu.test(r[0].texte) && r[1] === 1,
+          'R7 vingt codes refuses : ' + trop + ' refus TROP_DE_TENTATIVES, dernier refus ' + dernier.code + ', panneau « ' + r[0].texte.slice(0, 60) + '… » ; ' + r[1] + ' connexion ouverte en tout 2,5 s apres (aucune reconnexion automatique)');
         return rejoindre(D, 'ZZZY', 500).then(function () { return rejoindre(D, 'ZZZX', 500); }).then(function () { return rejoindre(D, 'ZZZW', 500); });
       })
       .then(function () { return Promise.all([panneau(D.page), vraies(D)]); })

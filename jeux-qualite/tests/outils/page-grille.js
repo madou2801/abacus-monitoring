@@ -74,7 +74,7 @@ function greffer(html) {
    ferme que sur ordre. Les vraies sont comptees et leurs envois notes. */
 function fausseWs() {
   var Vraie = window.WebSocket;
-  var F = window.__ws = { fausses: [], vraies: 0, envoisVrais: [], actif: false };
+  var F = window.__ws = { fausses: [], vraies: 0, envoisVrais: [], recusVrais: [], actif: false };
   function Fausse(url) { this.url = url; this.readyState = 0; this.envoyes = []; this.fermeeParPage = false; this.ouverte = false; F.fausses.push(this); }
   Fausse.prototype.send = function (d) { this.envoyes.push(JSON.parse(d)); };
   Fausse.prototype.close = function () {
@@ -98,6 +98,9 @@ function fausseWs() {
     F.vraies++;
     var s = new Vraie(url), envoyer = s.send;
     s.send = function (d) { try { F.envoisVrais.push(JSON.parse(d)); } catch (e) {} return envoyer.call(s, d); };
+    /* messages reçus du vrai serveur, pour juger une réponse qui dépend de
+       l'horloge (seau rechargé ou non) sur ce qui a réellement été répondu */
+    s.addEventListener('message', function (ev) { try { F.recusVrais.push(JSON.parse(ev.data)); } catch (e) {} });
     return s;
   };
 }
