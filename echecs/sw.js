@@ -5,7 +5,8 @@
  * qu'en secours, quand le réseau ne répond pas.
  */
 const PREFIXE = 'echecs-';
-const CACHE = PREFIXE + 'v1';
+/* v2 : styles au choix (dessinés dans la page, aucune image à mettre en cache) */
+const CACHE = PREFIXE + 'v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 /* Les polices sont communes à tous les jeux : un cache à part, que les jeux
    ne purgent pas (chacun n'efface que ses propres versions). Leurs noms sont

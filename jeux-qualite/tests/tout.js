@@ -13,9 +13,9 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
-/* RECETTE_PORT : un autre port quand 3894 est déjà pris (autre copie de
-   travail qui lance sa recette en même temps) ; 3894 par défaut. */
-const PORT = Number(process.env.RECETTE_PORT || 3894);
+/* RECETTE_PORT (ou JEUX_RECETTE_PORT, même rôle) : un autre port quand 3894
+   est déjà pris par la recette d'une autre copie de travail ; 3894 par défaut. */
+const PORT = Number(process.env.RECETTE_PORT || process.env.JEUX_RECETTE_PORT || 3894);
 
 const COURANTS = [
   'deploiement/deploy.js', 'deploiement/retour-arriere.js',
@@ -30,16 +30,16 @@ const COURANTS = [
   'bataille/arbitrages-p5.js', 'bataille/arbitrages-p6.js', 'bataille/arbitrages-trop.js', 'bataille/arbitrages-reprise.js',
   'bataille/distance.js', 'bataille/touche-r.js',
   'dames/regles.js', 'dames/interface.js',
-  'echecs/regles.js', 'echecs/interface.js',
+  'echecs/regles.js', 'echecs/interface.js', 'echecs/moteur.js', 'echecs/ia.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js', 'taquin/j2-record-zero.js', 'taquin/j3-fleches-focus.js',
   'ecrans/mise-en-page.js',
   /* styles au choix (moderne, réaliste, années 1950) */
   'styles/fichiers.js', 'bataille/styles.js', 'solitaire/styles.js', 'taquin/styles.js',
-  'dames/styles.js', 'awale/styles.js', 'memory/styles.js', 'puissance4/styles.js', 'morpion/styles.js',
+  'dames/styles.js', 'awale/styles.js', 'memory/styles.js', 'puissance4/styles.js', 'morpion/styles.js', 'echecs/styles.js',
   /* ces trois-là sont eux-mêmes des lanceurs : ils enchaînent les bancs de leur jeu */
   'taupes/tout.js', 'morpion/tout.js', 'puissance4/tout.js'
 ];
-const LONGS = ['awale/regles-et-machine.js', 'dames/tournoi.js'];
+const LONGS = ['awale/regles-et-machine.js', 'dames/tournoi.js', 'echecs/tournoi.js'];
 
 const filtre = process.argv.slice(2).filter(a => a.indexOf('--') !== 0);
 let liste = COURANTS.concat(process.argv.includes('--long') ? LONGS : []);
@@ -70,7 +70,7 @@ function lancer(fichier) {
   /* Port déjà pris : le serveur s'arrête aussitôt. Sans ce contrôle, les bancs
      auraient parlé au serveur d'une autre copie de travail, ou le lanceur
      aurait attendu sans fin. */
-  srv.on('exit', (c) => { if (!/l'écoute/.test(journal)) { console.log('ECHEC serveur de recette arrêté (code ' + c + ') : ' + journal.split('\n')[0] + ' — essayer RECETTE_PORT=<port libre>'); process.exit(1); } });
+  srv.on('exit', (c) => { if (!/l'écoute/.test(journal)) { console.log('ECHEC le serveur de recette ne démarre pas sur le port ' + PORT + ' (code ' + c + ') : ' + journal.trim().split('\n').slice(-2).join(' | ') + ' — essayer RECETTE_PORT=<port libre>'); process.exit(1); } });
   await new Promise((res) => { const t = setInterval(() => { if (/l'écoute/.test(journal)) { clearInterval(t); res(); } }, 30); });
   let rates = 0;
   for (const f of liste) {
