@@ -2311,7 +2311,9 @@
   $('undoBtn').addEventListener('click', undo);
 
   $('newBtn').addEventListener('click', function () {
-    if (mode === 'ligne') { envoyer(avecManche({ type: 'nouvelle' })); return; }
+    /* « numero » : coups de la manche close, comme un coup (D2 : le serveur
+       exige manche et numero sur chaque action). */
+    if (mode === 'ligne') { envoyer(avecManche({ type: 'nouvelle', numero: coupsSalon })); return; }
     newRound();
     announce('Nouvelle manche.');
   });

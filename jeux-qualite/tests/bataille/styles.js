@@ -277,7 +277,7 @@ const memesDims = (a, b) => ['moi', 'cible'].every((k) => Math.abs(a[k][0] - b[k
       const attendus = PIECES.map((p) => '/styles/v1/annees50/bataille/' + p + '.webp');
       dire(attendus.every((u) => enCache.indexOf(u) >= 0), '4 cache « styles-v1 » : les 8 images du style rangées par le service worker (' + enCache.length + ' entrées)');
       const autresCaches = await P.evaluate(() => caches.keys());
-      dire(autresCaches.indexOf('bataille-v4') >= 0 && autresCaches.indexOf('bataille-v3') < 0, '4 cache du jeu monté en bataille-v4 (' + autresCaches.join(', ') + ')');
+      dire(autresCaches.indexOf('bataille-v5') >= 0 && autresCaches.indexOf('bataille-v4') < 0, '4 cache du jeu monté en bataille-v5 (' + autresCaches.join(', ') + ')');
       await arreter();
       const depuis = [];
       P.on('response', (r) => { if (r.url().indexOf('/styles/') >= 0) depuis.push(r.status() + (r.fromServiceWorker() ? ' sw' : ' réseau')); });

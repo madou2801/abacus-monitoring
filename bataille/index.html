@@ -1669,7 +1669,10 @@
     if (!flotteComplete(p)) { annoncer('Il reste des navires à placer.'); return; }
 
     if (mode === 'ligne') {
-      envoyer({ type: 'coup', coup: { flotte: flottes[p].map(function (n) {
+      /* Comme un tir, la pose porte le numéro du dernier état reçu (D2 : le
+         serveur exige manche et numero sur chaque action) ; la manche est
+         ajoutée par envoyer(). */
+      envoyer({ type: 'coup', numero: coupsConnus, coup: { flotte: flottes[p].map(function (n) {
         return { cle: n.cle, depart: n.cases[0], sens: n.sens };
       }) } });
       pret[p] = true;
@@ -2855,7 +2858,7 @@
 
   $('btnManche').addEventListener('click', function () {
     if (mode === 'ligne') {
-      if (fini) envoyer({ type: 'nouvelle' });
+      if (fini) envoyer({ type: 'nouvelle', numero: coupsConnus });
       return;
     }
     nouvelleManche();
