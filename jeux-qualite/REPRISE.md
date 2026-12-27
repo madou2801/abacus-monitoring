@@ -14,6 +14,37 @@ indiquée. Ce qui n'a pas pu être vérifié est écrit comme tel.
   fusionnable sans conflit (`mergeable_state: clean`), contrôle Vercel au vert,
   aucun fil de relecture, un seul commentaire (le robot Vercel).
 
+## 0. Mise à jour du 2026-12-27 (prime sur les sections suivantes)
+
+- **Version candidate figée** : étiquette `recre-candidate-2026-12-27`.
+  La recette générale a été jouée sur `00fda0d` : **71 bancs sur 71, 1 711
+  contrôles** (`node jeux-qualite/tests/tout.js --long`), en Chromium sans
+  affichage seulement : Firefox et WebKit ne sont pas installés sur la machine,
+  aucun téléphone réel. Les commits suivants ne touchent que la documentation.
+- **Toujours rien de fusionné ni de déployé.** La demande n° 16 reste en
+  brouillon et ne doit pas être fusionnée (`master` = production Vercel du
+  CRM).
+- **Décisions D1 à D8** (registre §13 et §15) :
+
+| Décision | État |
+|---|---|
+| D1 recherches limitées | appliquée (`07a53ca`) ; codes `SALON_COMPLET`/`JEU_INCOMPATIBLE` distincts : à trancher |
+| D2 manche et numéro obligatoires | appliquée, serveur `2a97db5` et pages `63e3fc5` |
+| D3 compatibilité du protocole | appliquée (`262c07e`) ; note au lieu du panneau bloquant face à un serveur plus récent : à valider |
+| D4 sauvegarde périodique | appliquée (`5d975b0`) ; fenêtre de perte 5 s (coup) / 250 ms (transition) ; valeurs à valider |
+| D5 rotation `HEALTH_API_KEY` | procédure prête (`securite/ROTATION-HEALTH_API_KEY.md`), **exécution sur GO** ; dépôt public : clé exposée |
+| D6 domaines et préproduction | modèles prêts (`jeux-serveur/domaines/`), **rien de réservé, DNS et certificats sur GO** |
+| D7 dépôt séparé `madou2801/la-recre` | plan prêt (`jeux-qualite/MIGRATION-DEPOT.md`), essai local seulement, **création sur GO** |
+| D8 échecs | styles faits, bancs du moteur faits, rapport `jeux-qualite/tests/echecs/RAPPORT.md` ; deux défauts du moteur constatés non corrigés (EC-D1, EC-D2) ; jeu à distance non commencé |
+
+- **Aussi corrigé** : places fantômes, brouillon de placement de la bataille,
+  deux onglets, fin de socket, banc du taquin (100/100), banc R7.
+- **Documents nouveaux** : `COMPTE-RENDU-REVUE-7.md`, `PLAN-LOT-7.md` (ordre
+  7A à 7F, lot non commencé), `MIGRATION-DEPOT.md`, `paquets-cibles.js`
+  (paquets ciblés avec SHA-256 : `node jeux-qualite/paquets-cibles.js <dossier>
+  --recette="…"`).
+- **Lancer deux recettes en même temps** sur une machine : `RECETTE_PORT=<port>`.
+
 ## 1. Contraintes permanentes (fixées par le propriétaire)
 
 - Un fichier HTML par jeu, ES5 côté page, Node natif côté serveur, **aucune
@@ -58,7 +89,7 @@ Le dernier état communiqué aux relecteurs était `7749f73` (fin des lots 1 à 
 | Branche cible | `master` : dernier commit `db20c7d` (15 juil. 2026), **sert aussi à d'autres projets** (CRM, COMMS) et est reliée au projet Vercel `crm-monpermiscpf` |
 | Version en production (VPS) | **non vérifiable d'ici** : l'hôte n'est pas joignable depuis l'environnement de travail. Aucune trace d'un déploiement des jeux dans le dépôt ; `PREPRODUCTION.md` dit « rien de ceci n'a été exécuté ». |
 | Versions publiées | Pages de démonstration sur claude.ai (artefacts privés), à jour de `d3a087f` : accueil `MSvRjhwZ4zMXwUsKjGdsuZ`, solitaire `2b8mCsapdxUZ2Ugtr67DPR`, puissance 4 `AYTFALy1ubE5r6VuisE2B6`, morpion `Da4sZFiUyT5k7W1S2whnvW`, taupes `8ymR4iMctiwLYXXCzT11Gq`, bataille `EgXNrDeQVsn4ZQVYJjFLfX`, taquin `P99Wn26nMwKpzneqZyG1bW`, memory `Kcxro9UJh9x3jizQdoinQx`, awalé `MQFZeGVfUZy5gnAcnZSTa5`, mots `5w2CBUHYB5wkdt22Ej6Dfb`, dames `9xKE7hwmXMFN2v2Yj3TVwi`, échecs `1YT5p6Jqd3mGo1wCxEWdx8` (adresse `https://claude.ai/artifact/<id>`). Sans serveur : **le jeu à distance n'y fonctionne pas**. Prévisualisations Vercel automatiques de la branche (projet `crm-monpermiscpf`), non destinées aux jeux. |
-| Sauvegardes | L'historique git (branche poussée). Côté VPS, prévues mais non vérifiables : `precedent/` (version précédente gardée par `deploy-jeux.sh`, retour par `retour-arriere.sh`) et `salons.json` (salons écrits à l'arrêt). |
+| Sauvegardes | L'historique git (branche poussée). Côté VPS, prévues mais non vérifiables : `precedent/` (version précédente gardée par `deploy-jeux.sh`, retour par `retour-arriere.sh`) et `salons.json` (salons écrits toutes les 5 s, aux transitions et à l'arrêt depuis D4). |
 | Bancs d'essai | `jeux-qualite/tests/` : 128 fichiers `.js` dans 20 dossiers ; la recette (`tests/tout.js`) en lance **59** (les lanceurs de Taupes, morpion et Puissance 4 en enchaînent d'autres) ; 2 bancs longs (`--long`). |
 | Registre des anomalies | `REGISTRE-ANOMALIES.md`, **dernière mise à jour le 2026-12-09** (`136a180`). Les constats de la revue générale (D, S, B, L, E, J du compte rendu n° 6) et les écarts des arbitrages n'y sont **pas** inscrits : ils sont dans les comptes rendus. À régulariser (section 7). |
 | Comptes rendus et briefs | `BRIEF-REVUE-5.md` (`b20ae3c`), `COMPTE-RENDU-REVUE-6.md` (`7749f73`), `COMPTE-RENDU-ARBITRAGES.md` (`08e550e`, le plus récent), `PLAN-LOT-7.md` (`67c2689`), `PREPRODUCTION.md`, `STYLES.md`, `PROMPTS-IMAGES.md`, `mode-emploi/`, `tests/RAPPORT-MORPION-P4.md`, `tests/taupes/RAPPORT.md` |
@@ -130,7 +161,7 @@ téléphones émulés, **aucun appareil réel**, aucun essai sur le VPS.
 |---|---|
 | **Terminé et vérifié** (banc dans la recette) | Lots 1 à 6 de la revue générale (compte rendu n° 6) ; Q1, Q2, Q3, Q4, Q5, Q6, Q8, Q9 ; styles au choix dans 8 jeux (`styles/*`, `*/styles.js`) ; bouton « ← Jeux » (`c2cae40`, banc `ecrans/mise-en-page.js`) ; placement de la bataille (`5a1737d`) ; échecs (`d3a087f`, `echecs/*`) |
 | **Terminé mais non vérifié** | Polices et encoche sur iPhone et Android réels ; compression derrière nginx (lue dans le code de nginx, pas essayée sur le VPS) ; scripts de déploiement et de retour arrière (joués à blanc avec des doublures, jamais sur le VPS) ; mode d'emploi (`3b9b62c`, captures non contrôlées par un banc) ; échecs : force réelle des niveaux, non mesurée par tournoi |
-| **Partiellement réalisé** | Registre des anomalies (arrêté au 2026-12-09 : revue n° 5 et arbitrages absents) ; C4-08 (110 ms de fondu de la palette) ; C4-13 (pas de numéro de révision de l'état) ; sauvegarde des salons (à l'arrêt demandé seulement : un arrêt brutal perd les parties) ; endurance (≈ 4 Mo/h, fuite non tranchée) |
+| **Partiellement réalisé** | Registre des anomalies (arrêté au 2026-12-09 : revue n° 5 et arbitrages absents) ; C4-08 (110 ms de fondu de la palette) ; C4-13 (pas de numéro de révision de l'état) ; sauvegarde des salons (traitée le 2026-12-27 par D4, voir section 0) ; endurance (≈ 4 Mo/h, fuite non tranchée) |
 | **À réaliser** | Banc `taquin/styles.js` instable (section 6) à rendre déterministe ; lot 7 entier (7.0 à 7.5, `PLAN-LOT-7.md`) ; inscription au registre des constats de la revue n° 5 et des arbitrages ; points ouverts du compte rendu n° 6 §8 (`end` des sockets non écouté, siège laissé après invitation, brouillon de placement, deux onglets, débordements en paysage) ; R3-02 (minimax exhaustif du morpion) ; essais Firefox et WebKit ; revue externe de l'échecs et des styles ; « dix cartes » du `README.md` à passer à onze |
 | **Bloqué** | Essais sur appareils réels et préproduction HTTPS : sous-domaine, certificat et accord de déploiement manquants (`PREPRODUCTION.md`) ; vérification de la production : hôte non joignable d'ici |
 | **En attente d'une décision du propriétaire** | **D1** Q9 : faut-il que `JEU_INCOMPATIBLE` et `SALON_COMPLET` consomment aussi un jeton (ils révèlent qu'un code existe) ? **D2** `numero` des coups : l'exiger côté serveur ? **D3** vieux serveur face à une nouvelle page : le morpion et le P4 refusent, la bataille joue — lequel garder partout ? **D4** sauvegarde : écriture périodique (protège d'un arrêt brutal, risque de boucle au redémarrage) ou à l'arrêt seulement ? **D5** INT-02 : rotation de `HEALTH_API_KEY` (en clair dans `deploy.sh`, l'historique et quatre tâches programmées) ; **D6** nom de domaine des jeux et préproduction ; **D7** fusion de la demande n° 16 dans `master` (voir section 8) ; **D8** échecs : style image et jeu à distance, oui ou non ; questions anciennes restées sans réponse écrite : T10, T26, M26, R2-21, INT-03 (registre §7) |
