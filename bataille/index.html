@@ -742,6 +742,10 @@
      est gardée, rien ne se recharge ni ne se relance de soi-même. */
   var PROTOCOLE_MIN = 1;
   var noteProtocole = '';       /* texte de la note du jeu à distance ('' : aucune) */
+  /* Protocole annoncé par le serveur (salon, état). Le serveur du protocole 1
+     ne connaît pas 4001 : il ferme la connexion remplacée par un autre onglet
+     avec 1000, le seul cas où il emploie ce code (12.3). */
+  var protocoleServeur = PROTOCOLE;
   /* La place a été reprise ailleurs (autre onglet, autre appareil : fermeture
      4001). Rien ne la reprend d'office : sinon deux onglets qui partagent la
      place mémorisée s'expulsaient l'un l'autre à chaque retour au premier plan. */
@@ -1678,6 +1682,12 @@
     if (!flotteComplete(p)) { annoncer('Il reste des navires à placer.'); return; }
 
     if (mode === 'ligne') {
+      /* Hors connexion assise (onglet remplacé, socket tombée), rien ne
+         partirait : ne pas annoncer « Flotte en place » pour autant (12.3). */
+      if (!ws || ws.readyState !== 1 || !dansSalon) {
+        annoncer('Pas de connexion au salon : la flotte n’a pas été envoyée.');
+        return;
+      }
       /* Comme un tir, la pose porte le numéro du dernier état reçu (D2 : le
          serveur exige manche et numero sur chaque action) ; la manche est
          ajoutée par envoyer(). */
@@ -1996,8 +2006,10 @@
         accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
         return;
       }
-      /* 4001 : la même place a été reprise par une autre connexion. */
-      if (code === 4001) {
+      /* 4001 : la même place a été reprise par une autre connexion. Le serveur
+         du protocole 1 dit la même chose avec 1000 : sans cela, deux onglets
+         s'y expulsaient sans fin, à chaque retour au premier plan. */
+      if (code === 4001 || (code === 1000 && etait && protocoleServeur < 2)) {
         remplacee = true;
         ouvrirPanneau('Partie ouverte dans un autre onglet',
           'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
@@ -2348,6 +2360,7 @@
   /* Rend faux si la page ne peut pas suivre ce serveur (voir PROTOCOLE_MIN). */
   function protocoleSuivi(m) {
     var v = typeof m.protocole === 'number' ? m.protocole : 1;
+    protocoleServeur = v;
     if (v < PROTOCOLE_MIN) {
       /* Une place vient d'être donnée : on la garde pour quand il sera à jour. */
       if (m.type === 'salon' && m.jeton) { salon = { code: m.code, place: m.place, jeton: m.jeton }; memoriserSalon(); }

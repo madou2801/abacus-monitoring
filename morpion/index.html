@@ -748,6 +748,10 @@
   var PROTOCOLE_MIN = 1;
   var noteProtocole = '';       /* texte de la note du jeu a distance ('' : aucune) */
   var distanceSuspendue = false; /* protocole incompatible : plus aucune reprise d'office */
+  /* Protocole annonce par le serveur (salon, etat). Le serveur du protocole 1
+     ne connait pas 4001 : il ferme la connexion remplacee par un autre onglet
+     avec 1000, le seul cas ou il emploie ce code (12.3). */
+  var protocoleServeur = PROTOCOLE;
   var derniereDemande = null;   /* type de la derniere demande d'entree envoyee */
   var majDemandee = null;       /* promesse de registration.update(), si demandee */
   /* La place a ete reprise par une autre connexion (autre onglet, autre
@@ -1480,6 +1484,8 @@
      place d'avant cette date (ancienne forme) est datee a sa premiere lecture. */
   var PLACE_PERIMEE_MS = 2 * 60 * 60 * 1000;
   function memoriserSalon() {
+    /* Remplace par un autre onglet : la place memorisee est la sienne. */
+    if (remplacee) return;
     try {
       if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify({ code: salon.code, place: salon.place, jeton: salon.jeton, vu: Date.now() }));
       else window.localStorage.removeItem(CLE_SALON);
@@ -1641,8 +1647,10 @@
       arreterVeille();
       if (mode !== 'ligne') return;
       var code = ev && ev.code;
-      /* 4001 : la meme place a ete reprise ailleurs. On ne la redemande pas. */
-      if (code === 4001) { partieRemplacee(); return; }
+      /* 4001 : la meme place a ete reprise ailleurs. On ne la redemande pas.
+         Le serveur du protocole 1 dit la meme chose avec 1000 : sans cela, deux
+         onglets s'y expulsaient sans fin, a chaque retour au premier plan. */
+      if (code === 4001 || (code === 1000 && etait && protocoleServeur < 2)) { partieRemplacee(); return; }
       /* Essai de reconnexion automatique manque : on passe au suivant. */
       if (repriseAuto.essai && code !== 1008 && programmerReprise()) return;
       if (!ouvert) { panneauInjoignable(); return; }
@@ -1860,6 +1868,7 @@
   /* Rend faux si la page ne peut pas suivre ce serveur (voir PROTOCOLE_MIN). */
   function protocoleSuivi(m) {
     var v = typeof m.protocole === 'number' ? m.protocole : 1;
+    protocoleServeur = v;
     if (v < PROTOCOLE_MIN) { serveurTropAncien(); return false; }
     if (v > PROTOCOLE) {
       /* une seule demande au service worker par serveur plus recent */
@@ -2256,13 +2265,15 @@
     repriseDemarrage = null;
     invitationAncienne = null;
     arreterReprise();
-    /* place abandonnee : rendue, meme connexion coupee (sans effet si elle
-       est tenue par un autre onglet) */
+    /* place abandonnee : rendue, meme connexion coupee. Tenue par un autre
+       onglet (12.3) : ni rendue, ni effacee de la memoire commune, sinon
+       l'onglet qui joue la perdait a son prochain rechargement. */
+    var aUnAutre = remplacee;
     if (oublier) libererPlace();
     remplacee = false;
     fermerConnexion();
     salon = null; mancheSalon = 0;
-    if (oublier) memoriserSalon();
+    if (oublier && !aUnAutre) memoriserSalon();
     mode = versMode;
     $('modeSel').value = mode;
     $('levelField').hidden = mode !== 'ia';

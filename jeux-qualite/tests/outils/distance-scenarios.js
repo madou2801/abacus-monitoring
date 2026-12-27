@@ -434,6 +434,71 @@ function scenarios(jeu) {
     dire(fuites.length === 0, 'P122-f ' + nEtats + ' états reçus examinés : ' + (fuites.length ? 'FUITES : ' + fuites.slice(0, 4).join(' ; ') : 'seulement sa flotte, ses tirs, les tirs reçus et les navires qu’on a coulés soi-même'));
   };
 
+  /* ------------------------------------------------------------------ */
+  /* 12.3 — deux onglets du même navigateur, même jeton : une seule
+     connexion active par place, pas de boucle d'expulsions, l'onglet
+     remplacé le dit et n'envoie plus rien ; au serveur actuel (4001) et
+     au serveur du commit 7749f73 (qui ferme l'ancienne connexion en 1000). */
+  /* ------------------------------------------------------------------ */
+  async function deuxOnglets(T, dire, port, etiquette, duree) {
+    const A = await T.ouvrir(port);
+    const code = await T.creer(A);
+    const C = await T.ouvrir(port);
+    await T.rejoindre(C, code);
+    await etatsVus(T, [A, C], (e) => e.joueurs.every((j) => j.present));
+    const B = await T.ouvrir(port, { ctx: A.context() });
+    await T.attendre(() => T.recus(B, 'salon').length > 0, 6000);
+    const titreRemplace = (p) => T.panneau(p).then((x) => x.ouvert && /autre onglet/.test(x.titre) ? x : null);
+    await T.attendre(() => titreRemplace(A), 4000);
+    /* « duree » secondes ; toutes les 2 s, les deux onglets redeviennent visibles et le réseau revient */
+    for (let t = 0; t < duree; t += 2) {
+      await T.visible(A); await T.visible(B);
+      await pause(2000);
+    }
+    const panA = await T.panneau(A), panB = await T.panneau(B);
+    const nA = A.__d.ouvertes, nB = B.__d.ouvertes;
+    dire(nA === 1 && nB === 1 && panA.ouvert && /autre onglet/.test(panA.titre) && panA.boutons.indexOf('Reprendre ici') >= 0 && !panB.ouvert,
+      'P123-a ' + etiquette + ', deux onglets même place, ' + duree + ' s avec retours au premier plan et du réseau : ' + nA + ' ouverture(s) de socket dans A, ' + nB +
+      ' dans B (attendu 1 et 1) ; A ' + (panA.ouvert ? '« ' + panA.titre + ' » [' + panA.boutons.join(' | ') + ']' : 'SANS message') + ' ; B ' + (panB.ouvert ? '« ' + panB.titre + ' »' : 'joue'));
+    /* aucune action ne part de l'onglet remplacé */
+    const e0 = A.__d.envois.length;
+    if (jeu === 'bataille') { await A.evaluate(() => { document.getElementById('btnHasard').click(); document.getElementById('btnPret').click(); }); }
+    else { await A.evaluate((sel) => { const x = document.querySelector(sel); if (x) x.dispatchEvent(new MouseEvent('click', { bubbles: true })); }, jeu === 'morpion' ? '[data-idx="4"]' : '[data-col="3"]'); }
+    await pause(400);
+    const partis = A.__d.envois.slice(e0).map((m) => m.type);
+    const panAct = await T.panneau(A);
+    dire(partis.length === 0 && /autre onglet/.test(panAct.titre) && panAct.boutons.indexOf('Reprendre ici') >= 0,
+      'P123-b ' + etiquette + ', action tentée dans l’onglet remplacé : ' + (partis.length ? 'ENVOYÉ ' + partis.join(',') : 'rien n’est parti') +
+      ', panneau « ' + panAct.titre + ' » [' + panAct.boutons.join(' | ') + '] (attendu : toujours « autre onglet », « Reprendre ici »)');
+    /* « Reprendre ici » : A reprend, B est remplacé à son tour et ne revient pas seul */
+    const clic = await T.cliquer(A, 'Reprendre ici');
+    await T.attendre(() => titreRemplace(B), 5000);
+    for (let t = 0; t < 10; t += 2) { await T.visible(A); await T.visible(B); await pause(2000); }
+    const panB2 = await T.panneau(B), panA2 = await T.panneau(A);
+    dire(clic && A.__d.ouvertes === 2 && B.__d.ouvertes === 1 && panB2.ouvert && /autre onglet/.test(panB2.titre) && !panA2.ouvert,
+      'P123-c ' + etiquette + ', « Reprendre ici » dans A, puis 10 s : ' + A.__d.ouvertes + ' et ' + B.__d.ouvertes + ' ouverture(s) (attendu 2 et 1) ; B ' +
+      (panB2.ouvert ? '« ' + panB2.titre + ' »' : 'SANS message') + ', A ' + (panA2.ouvert ? '« ' + panA2.titre + ' »' : 'joue'));
+    /* l'onglet remplacé qui passe au jeu local ne rend pas la place et ne l'efface pas de la mémoire commune */
+    const q0 = B.__d.envois.filter((m) => m.type === 'quitter').length + A.__d.envois.filter((m) => m.type === 'quitter').length;
+    await B.selectOption(T.G.selMode, T.G.local);
+    await pause(1200);
+    const q1 = B.__d.envois.filter((m) => m.type === 'quitter').length + A.__d.envois.filter((m) => m.type === 'quitter').length;
+    const mem = await T.salonMemorise(A);
+    const vuParC = (T.dernierEtat(C) || { joueurs: [] }).joueurs.find((j) => j.place === 1) || {};
+    const panA3 = await T.panneau(A);
+    dire(q1 === q0 && mem && mem.code === code && vuParC.present && !panA3.ouvert,
+      'P123-d ' + etiquette + ', l’onglet remplacé passe au jeu local : ' + (q1 - q0) + ' « quitter » (attendu 0), place mémorisée ' + (mem ? mem.code : 'EFFACÉE') +
+      ', l’adversaire voit A ' + (vuParC.present ? 'présent' : 'ABSENT') + ', A ' + (panA3.ouvert ? '« ' + panA3.titre + ' »' : 'joue toujours'));
+  }
+
+  S.P123 = async ({ T, dire, rel, lancerAncienServeur, portRelais }) => {
+    await deuxOnglets(T, dire, rel.port, 'serveur actuel', 30);
+    await T.fermerTout();
+    const anc = await lancerAncienServeur(portRelais + 20);
+    try { await deuxOnglets(T, dire, anc.port, 'serveur 7749f73', 20); }
+    finally { await T.fermerTout(); await anc.arreter(); }
+  };
+
   return S;
 }
 
