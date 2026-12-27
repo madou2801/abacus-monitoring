@@ -1857,11 +1857,17 @@
     return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   }
 
+  /* La place mémorisée porte la date du dernier état reçu (« vu »). Le serveur
+     efface un salon resté deux heures sans un mot : passé ce délai, la place ne
+     mène plus a rien. Sans date, elle était reprise à chaque ouverture, et un
+     serveur injoignable ramenait sans fin le panneau « ne répond pas ». Une
+     place d'avant cette date (ancienne forme) est datée à sa première lecture. */
+  var PLACE_PERIMEE_MS = 2 * 60 * 60 * 1000;
   function memoriserSalon() {
     /* Remplacé par un autre onglet : la place mémorisée est la sienne. */
     if (remplacee) return;
     try {
-      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
+      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify({ code: salon.code, place: salon.place, jeton: salon.jeton, vu: Date.now() }));
       else window.localStorage.removeItem(CLE_SALON);
     } catch (e) {}
   }
@@ -1869,7 +1875,16 @@
   function salonMemorise() {
     try {
       var brut = window.localStorage.getItem(CLE_SALON);
-      return brut ? JSON.parse(brut) : null;
+      var garde = brut ? JSON.parse(brut) : null;
+      if (!garde || typeof garde !== 'object') return null;
+      if (typeof garde.vu !== 'number') {
+        garde.vu = Date.now();
+        window.localStorage.setItem(CLE_SALON, JSON.stringify(garde));
+      } else if (Date.now() - garde.vu > PLACE_PERIMEE_MS) {
+        window.localStorage.removeItem(CLE_SALON);
+        return null;
+      }
+      return garde;
     } catch (e) { return null; }
   }
 
@@ -2403,6 +2418,8 @@
       return;
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    /* la place mémorisée prend la date de cet état (voir PLACE_PERIMEE_MS) */
+    if (salon.jeton) memoriserSalon();
     mancheLigne = typeof m.manche === 'number' ? m.manche : undefined;
     coupsConnus = typeof m.partie.coups === 'number' ? m.partie.coups : 0;
 

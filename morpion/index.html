@@ -1472,9 +1472,15 @@
     return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   }
 
+  /* La place memorisee porte la date du dernier etat recu (« vu »). Le serveur
+     efface un salon reste deux heures sans un mot : passe ce delai, la place ne
+     mene plus a rien. Sans date, elle etait reprise a chaque ouverture, et un
+     serveur injoignable ramenait sans fin le panneau « ne repond pas ». Une
+     place d'avant cette date (ancienne forme) est datee a sa premiere lecture. */
+  var PLACE_PERIMEE_MS = 2 * 60 * 60 * 1000;
   function memoriserSalon() {
     try {
-      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
+      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify({ code: salon.code, place: salon.place, jeton: salon.jeton, vu: Date.now() }));
       else window.localStorage.removeItem(CLE_SALON);
     } catch (e) {}
   }
@@ -1482,7 +1488,16 @@
   function salonMemorise() {
     try {
       var brut = window.localStorage.getItem(CLE_SALON);
-      return brut ? JSON.parse(brut) : null;
+      var garde = brut ? JSON.parse(brut) : null;
+      if (!garde || typeof garde !== 'object') return null;
+      if (typeof garde.vu !== 'number') {
+        garde.vu = Date.now();
+        window.localStorage.setItem(CLE_SALON, JSON.stringify(garde));
+      } else if (Date.now() - garde.vu > PLACE_PERIMEE_MS) {
+        window.localStorage.removeItem(CLE_SALON);
+        return null;
+      }
+      return garde;
     } catch (e) { return null; }
   }
 
@@ -1942,6 +1957,8 @@
       return;
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    /* la place memorisee prend la date de cet etat (voir PLACE_PERIMEE_MS) */
+    if (salon.jeton) memoriserSalon();
     if (typeof m.manche === 'number') mancheSalon = m.manche;
 
     m.joueurs.forEach(function (j) {

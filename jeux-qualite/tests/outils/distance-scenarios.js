@@ -276,6 +276,40 @@ function scenarios(jeu) {
     }
   };
 
+  /* ------------------------------------------------------------------ */
+  /* 12.1 (compte rendu n° 6 §8) — la place mémorisée porte une date : passé
+     le délai d'effacement d'un salon par le serveur (2 h sans un mot), elle
+     n'est plus reprise à chaque ouverture.                              */
+  /* ------------------------------------------------------------------ */
+  S.P121D = async ({ T, dire, rel }) => {
+    const H = 3600 * 1000;
+    const place = (vu) => { const st = {}; st[T.G.cleSalon] = { code: 'QRSTUV', place: 1, jeton: 'j'.repeat(32) }; if (vu !== undefined) st[T.G.cleSalon].vu = Date.now() - vu; return st; };
+    const ouvrirAvec = async (st) => { const p = await T.ouvrir(rel.port, { stockage: st }); await pause(1500); return p; };
+    const mode = (p) => p.evaluate(() => (document.getElementById('selMode') || document.getElementById('modeSel')).value);
+
+    let p = await ouvrirAvec(place(3 * H));
+    let rep = T.envois(p, 'reprendre').length, m = await mode(p), mem = await T.memoire(p);
+    dire(rep === 0 && p.__d.ouvertes === 0 && m !== 'ligne' && mem === null,
+      'P121D-a place mémorisée il y a 3 h : ' + rep + ' « reprendre », ' + p.__d.ouvertes + ' socket(s), mode ' + m + ', place mémorisée ' + (mem === null ? 'oubliée' : 'GARDÉE ' + mem));
+    p = await ouvrirAvec(place(1 * H));
+    rep = T.envois(p, 'reprendre').length;
+    dire(rep === 1, 'P121D-b place mémorisée il y a 1 h : ' + rep + ' « reprendre » (attendu 1 : le salon peut encore exister)');
+    await T.fermerTout();
+
+    /* la date suit le dernier état reçu */
+    const { A, B } = await T.salonADeux(rel.port);
+    const t0 = Date.now();
+    const vu0 = (await T.salonMemorise(A) || {}).vu;
+    await pause(400);
+    if (jeu === 'bataille') { await B.click('#btnHasard'); await B.click('#btnPret'); }
+    else { await T.G.jouer(A, T.G.gain[0]); }
+    await T.attendre(() => T.dernierEtat(A).__t > t0 + 300);
+    await pause(200);
+    const vu1 = (await T.salonMemorise(A) || {}).vu;
+    dire(typeof vu0 === 'number' && Math.abs(vu0 - t0) < 15000 && typeof vu1 === 'number' && vu1 > vu0,
+      'P121D-c date de la place : ' + (typeof vu0 === 'number' ? 'posée à l’entrée' : 'ABSENTE') + ', ' + (vu1 > vu0 ? 'avancée' : 'NON avancée') + ' au dernier état reçu');
+  };
+
   return S;
 }
 
