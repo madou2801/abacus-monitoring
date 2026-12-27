@@ -47,9 +47,12 @@ done
 #    Les variables sont exportées : écrites en préfixe, elles ne valaient que
 #    pour « pm2 describe », et le serveur démarrait sans son dossier — tout le
 #    site répondait 404 pendant que /sante répondait 200.
-#    JEUX_SAUVEGARDE : le serveur y écrit ses salons quand on le redémarre et
-#    les relit aussitôt, pour qu'un déploiement n'efface pas les parties en
-#    cours. Le fichier est à la racine du dossier, qui n'est pas servie.
+#    JEUX_SAUVEGARDE : le serveur y écrit ses salons toutes les 5 s quand ils
+#    ont changé, 250 ms après chaque transition (création, début, fin de
+#    manche, revanche, départ) et à l'arrêt, puis les relit au démarrage
+#    (décision D4), pour qu'un déploiement ou un arrêt brutal n'efface pas les
+#    parties en cours. Le fichier est à la racine du dossier, qui n'est pas
+#    servie.
 ssh "$VPS" "cd $DISTANT && export JEUX_PORT=$PORT JEUX_RACINE=$DISTANT JEUX_SAUVEGARDE=$DISTANT/salons.json && \
   ( pm2 describe $NOM > /dev/null 2>&1 \
       && pm2 restart $NOM --update-env \

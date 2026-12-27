@@ -738,22 +738,47 @@ Jamais relus par un tiers : aucun constat de revue, inscrits pour mémoire.
 
 | Décision | Date | Contenu | Statut au 2026-12-27 |
 |---|---|---|---|
-| D1 | 2026-12-27 | recherches infructueuses consomment un jeton (inexistant, expiré, complet, autre jeu) | en cours (serveur) |
-| D2 | 2026-12-27 | `manche` et `numero` exigés, aucune action rejouée deux fois | en cours (serveur, pages) |
-| D3 | 2026-12-27 | compatibilité du protocole uniforme dans les trois jeux | en cours (pages) |
-| D4 | 2026-12-27 | sauvegarde toutes les 5 s (à mesurer) et aux transitions, plus à l'arrêt | en cours (serveur) |
+| D1 | 2026-12-27 | recherches infructueuses consomment un jeton (inexistant, expiré, complet, autre jeu) | appliqué `07a53ca` (banc `serveur/d1-recherches.js`, 7 échecs avant, 10/10 après) ; reste à trancher : garder `SALON_COMPLET`/`JEU_INCOMPATIBLE` distincts (voir §15) |
+| D2 | 2026-12-27 | `manche` et `numero` exigés, aucune action rejouée deux fois | appliqué : serveur `2a97db5` (banc `serveur/d2-numeros.js`, 14 échecs avant, 17/17 après), pages `63e3fc5` (banc `distance.js D2`) |
+| D3 | 2026-12-27 | compatibilité du protocole uniforme dans les trois jeux | appliqué `262c07e` (banc `distance.js D3`, matrice réelle avec le serveur de `7749f73`) ; interprétation à valider (voir §15) |
+| D4 | 2026-12-27 | sauvegarde toutes les 5 s (à mesurer) et aux transitions, plus à l'arrêt | appliqué `5d975b0` (banc `serveur/d4-persistance.js`, 12 échecs avant, 15/15 après ; mesures §15) ; valeurs par défaut à valider |
 | D5 | 2026-12-27 | rotation de `HEALTH_API_KEY` préparée | procédure écrite (`securite/ROTATION-HEALTH_API_KEY.md`) ; **exposition confirmée, dépôt public** ; rotation effective sur GO |
 | D6 | 2026-12-27 | domaines `larecre.com`, `larecre.games` (301), `staging.larecre.com` | configurations prêtes (`jeux-serveur/domaines/`) ; rien de réservé ni d'installé |
 | D7 | 2026-12-27 | séparation dans `madou2801/la-recre` ; ne pas fusionner la PR n° 16 | plan écrit et essayé en local (`MIGRATION-DEPOT.md`) ; exécution sur GO |
-| D8 | 2026-12-27 | styles des échecs (classique bois, moderne, rétro) autorisés ; revue du moteur avant le jeu à distance | en cours |
+| D8 | 2026-12-27 | styles des échecs (classique bois, moderne, rétro) autorisés ; revue du moteur avant le jeu à distance | styles faits `e729dca` (banc `echecs/styles.js` 38/38) ; bancs du moteur `57ab728` ; rapport `01e6908` ; deux défauts du moteur constatés, non corrigés (EC-D1, EC-D2, §15) ; jeu à distance non commencé |
 
 ## 14. Anomalies trouvées pendant l'inventaire du 2026-12-26
 
 | Id | Origine | Fichier | Gravité | Verdict | Commit | Banc | Résultat | Risque résiduel | Décision produit |
 |---|---|---|---|---|---|---|---|---|---|
-| INV-01 | recette 2026-12-26 | `jeux-qualite/tests/taquin/styles.js` | P3 | confirmé, trois défauts du banc, jeu non en cause : (a) aucune tuile à sa place après un mélange au hasard (≈ 1 fois sur 3) → disposition connue posée par `__taquin.poser` ; (b) attente fixe de 800 ms après rechargement, trop courte sous charge (6/100) → attente de la condition ; (c) `check()` exigeait qu'un bouton reste coché alors que la page le décoche à dessein (1/100) → `click()` | voir `git log` du banc | taquin/styles.js | 100/100 (charge 0,68 à 3,11) ; séries intermédiaires : 97/100 (3 collisions de port avec une série lancée en parallèle, aucun contrôle en échec), 93/100 (défauts b et c) | — | correction validée |
+| INV-01 | recette 2026-12-26 | `jeux-qualite/tests/taquin/styles.js` | P3 | confirmé, trois défauts du banc, jeu non en cause : (a) aucune tuile à sa place après un mélange au hasard (≈ 1 fois sur 3) → disposition connue posée par `__taquin.poser` ; (b) attente fixe de 800 ms après rechargement, trop courte sous charge (6/100) → attente de la condition ; (c) `check()` exigeait qu'un bouton reste coché alors que la page le décoche à dessein (1/100) → `click()` | `ea0a733` | taquin/styles.js | 100/100 (charge 0,68 à 3,11) ; séries intermédiaires : 97/100 (3 collisions de port avec une série lancée en parallèle, aucun contrôle en échec), 93/100 (défauts b et c) | — | correction validée |
 | INV-02 | inventaire | `deploy.sh`, `health-server.js` (hors La Récré) | **P0** | confirmé : `HEALTH_API_KEY` en clair dans un **dépôt public** depuis `fce6a64` | — | — | — | clé lisible par tous | révocation à décider (D5) ; recoupe INT-02 |
 | INV-03 | inventaire | `REGISTRE-ANOMALIES.md` | P2 | registre arrêté au 2026-12-09 | (ce commit) | — | régularisé | — | — |
 | INV-04 | inventaire | `jeux-qualite/README.md` | P3 | « dix cartes » au lieu de onze | — | — | — | — | — |
 | INV-05 | inventaire | dépôt | P1 | `master` est la branche de production Vercel `crm-monpermiscpf` : une fusion de la PR n° 16 y déclencherait un déploiement d'un autre produit | — | — | — | — | **ne pas fusionner (D7)** |
 | INV-06 | inventaire | `jeux-serveur/deploy-jeux.sh` | P3 | adresse IP du VPS écrite par défaut | — | — | — | — | variable obligatoire après migration |
+
+
+## 15. Corrections du 2026-12-27 (D1 à D4, jeu à distance, échecs)
+
+Chaque banc listé a échoué sur l'ancien code puis passe après correction, sauf mention. Mesures en Chromium sans affichage uniquement ; Firefox et WebKit ne sont pas installés ici.
+
+| Identifiant | Origine | Fichier | Gravité | Verdict | Commit | Banc | Résultat | Risque résiduel | Décision produit |
+|---|---|---|---|---|---|---|---|---|---|
+| DEV-D1 | arbitrage D1 | `jeux-serveur/serveur.js` | P2 | corrigé ; un salon expiré restait joignable jusqu'à 60 s (corrigé en route) | `07a53ca` | `serveur/d1-recherches.js` | 7 échecs avant, 10/10 après ; seau vide : même réponse dans 7 cas, délai médian 0,09 à 0,22 ms | `SALON_COMPLET` et `JEU_INCOMPATIBLE` révèlent encore l'existence d'un code tant qu'il reste des jetons ; une classe derrière une même adresse vide le seau réseau en 20 clics sur un salon complet | garder ou fondre les deux codes : **à trancher** |
+| DEV-D2s | arbitrage D2 | `jeux-serveur/serveur.js` | P2 | corrigé ; nouveau code `MESSAGE_INCOMPLET` ; pose de flotte : `numero` facultatif, 0 s'il est présent | `2a97db5` | `serveur/d2-numeros.js` (+ 5 bancs mis au protocole, 2 contrôles de `q4-coups.js` inversés par la décision) | 14 échecs avant, 17/17 après | les pages affichent `MESSAGE_INCOMPLET` tel quel (client non conforme seulement) | — |
+| DEV-D2p | arbitrage D2 | `morpion/`, `puissance4/`, `bataille/index.html` | P2 | corrigé ; « nouvelle » et la pose partaient sans `numero` | `63e3fc5` | `distance.js D2` | 1, 1 et 2 échecs avant, tout passe après | — | — |
+| DEV-D3 | arbitrage D3 | les trois pages | P2 | corrigé ; refus `MISE_A_JOUR` sans reprise d'office ; serveur plus ancien : on joue | `262c07e` | `distance.js D3`, `morpion/arbitrages P1`, `bataille/arbitrages-p1` (assertions P1 alignées sur D3) | échec morpion et P4 avant, tout passe après | l'ancienne page restée en cache n'est pas corrigeable | serveur plus récent qui accepte la page : note au lieu du panneau bloquant, **à valider** |
+| DEV-D4 | arbitrage D4 | `jeux-serveur/serveur.js` | P1 | corrigé ; écriture toutes les 5 s si changement, 250 ms après une transition, à l'arrêt ; mise de côté `.ecartee` après 3 démarrages ratés | `5d975b0` | `serveur/d4-persistance.js` (SIGKILL, corruption, disque plein, droits, 5 redémarrages, boucle, retour arrière) | 12 échecs avant, 15/15 après ; mesuré à 1 000 salons : 8,8 ms par écriture, 697 Kio, 128 Kio/s, mémoire 79 → 112 Mo | fenêtre de perte : un coup ordinaire au plus 5 s, une transition 250 ms ; environ 11 Go écrits par jour à 1 000 salons ; boucle de pannes au-delà de 60 s non détectée | valeurs 5 s / 250 ms / 60 s / 3 : **à valider** |
+| DEV-FIN | AR-Q socket | `jeux-serveur/serveur.js` | P2 | corrigé ; FIN sans trame de fermeture vu en 3 ms au lieu de 25 à 50 s | `c63e4ca` | `serveur/fin-socket.js` | 2 échecs avant, 4/4 après | — | — |
+| DEV-121 | §12.1 | `morpion/`, `puissance4/` | P1 | corrigé ; un lien d'invitation refusé faisait perdre la partie (forfait) | `899b4a2`, `c4248db`, `61bd811` | `distance.js P121`, `P121D`, `P121R` | 4 échecs par jeu avant, tout passe après | 2 h de validité recopiées en dur dans les pages | — |
+| DEV-122 | §12.2 | `bataille/index.html` | P2 | corrigé ; brouillon de placement repris après rechargement, aucune donnée de la flotte adverse transmise (95 états relus) | `898ab1c` | `distance.js P122` | 3 échecs avant, tout passe après | — | — |
+| DEV-123 | §12.3 | les trois pages | P2 | corrigé ; boucle d'expulsions face au serveur de protocole 1 (6 et 6 ouvertures en 20 s) | `a27e6b2` | `distance.js P123` | morpion 4 et bataille 5 échecs avant, tout passe après | la règle « fermeture 1000 = remplacée » repose sur la lecture du serveur `7749f73` | — |
+| DEV-R | §8 | `bataille/index.html` | P3 | corrigé ; focus perdu après la touche R | `03da931` | `bataille/touche-r.js` | 2 échecs avant, tout passe après | — | — |
+| DEV-PAY | §8 | les trois pages à distance | P2 | **confirmé, non corrigé** : en paysage 568×320 à 844×390, boutons du rail sous la ligne de flottaison (jusqu'à 746 px pour 320 visibles) | — | mesure en émulation | — | jeu gênant en téléphone couché | refonte paysage : **à arbitrer** |
+| EC-D1 | revue échecs | `echecs/index.html` (`lireFen`, `positionValide`) | P2 | **confirmé, non corrigé** (moteur gelé) : case de prise en passant d'une FEN non vérifiée, une sauvegarde forgée fait disparaître le roi | — | `echecs/moteur.js` (ligne CONSTAT) | reproduit | sauvegarde forgée à la main ou crochet de test seulement | correction du moteur : **à autoriser** |
+| EC-D2 | revue échecs | `echecs/index.html` (`negamax`) | P3 | **confirmé, non corrigé** : un mat au 100ᵉ demi-coup est vu comme une nulle | — | `echecs/ia.js` (ligne CONSTAT) | reproduit | — | correction du moteur : **à autoriser** |
+| EC-C | revue échecs | style classique | P3 | constaté : pion blanc sur case sombre 2,8:1 | — | `echecs/styles.js` (CONSTAT) | — | — | règle 1 (classique inchangé) : **à arbitrer** |
+| INT-PORT | intégration | `jeux-qualite/tests/tout.js` | P3 | corrigé ; trois copies de travail se disputaient le port 3894 ; port réglable (`RECETTE_PORT`, `JEUX_RECETTE_PORT`, `JEUX_TOUT_PORT`), arrêt net si le serveur ne démarre pas | `68e2ab7`, `770d16d`, `b0cd233`, fusions `f7f850d`, `df3ad69` | recette générale | voir REPRISE.md | — | — |
+
+Mécanisme nouveau, à valider : la ligne `CONSTAT` d'un banc signale un défaut connu sans le compter en échec ; elle devient `ECHEC` le jour où le défaut disparaît, pour forcer la mise à jour du banc et du registre.
