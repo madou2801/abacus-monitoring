@@ -1,8 +1,10 @@
 # Lot 7 — jeu en groupe : plan technique
 
-Plan seulement : rien n'est implémenté. Ordre décidé par le propriétaire (Q10) :
-awalé à distance, spectateurs, memory à distance de 2 à 4 joueurs, dames à
-distance, courses. Contraintes inchangées : Node natif, aucune dépendance, un
+Plan seulement : rien n'est implémenté. **Ordre retenu le 2026-12-27** (remplace
+celui de Q10) : 7A awalé à distance, 7B spectateurs, 7C memory à distance de 2 à
+4 joueurs, 7D dames à distance, **7E échecs à distance**, 7F courses. Préalable
+commun : 7.0 (places 1..n, protocole 3). Le démarrage du lot 7 reste soumis au GO
+du propriétaire. Contraintes inchangées : Node natif, aucune dépendance, un
 fichier HTML par jeu, ES5 dans les pages, protocole numéroté.
 
 ## 0. Ce qui, dans le serveur d'aujourd'hui, suppose deux joueurs
@@ -65,7 +67,12 @@ existants inchangés.
 - Côté page : le bloc de connexion du morpion (protocole 2, intention,
   reprise, 4001, `numero`, lien d'invitation), porté comme pour la bataille.
 
-## 3. Spectateurs
+## 3. Spectateurs (7B)
+
+**Première version limitée aux jeux à information publique déjà validés**
+(morpion, Puissance 4, puis awalé quand 7A sera validé). La bataille et le
+memory (information cachée) n'auront de spectateurs qu'après une version
+dédiée et son banc de non-fuite (vue 0 ci-dessous).
 
 - Une salle reçoit `spectateurs: [{ jeton, nom, conn }]`, plafonnée (par ex. 20,
   réglable). Message `regarder { code, jeu }` : place de spectateur, jeton de
@@ -116,7 +123,22 @@ existants inchangés.
   plus chargées du corpus de référence (le fil principal du serveur ne doit pas
   être tenu plus de quelques millisecondes).
 
-## 6. Courses (mots mêlés, taquin, solitaire)
+## 5 bis. Échecs à distance (7E)
+
+- **Condition préalable** : revue indépendante du moteur (paquet de revue des
+  échecs, `tests/echecs/RAPPORT.md`) close sans défaut bloquant.
+- Règles portées depuis `echecs/index.html` côté serveur ; **banc comparatif
+  page/serveur** (section 2) ; perft 1 à 5 de la position initiale et des
+  positions de référence rejoués côté serveur.
+- Coup transmis en notation de cases (origine, arrivée, promotion) ; le
+  serveur vérifie qu'il figure dans ses coups légaux, détecte mat, pat,
+  répétition, 50 coups, matériel insuffisant, et reste seul arbitre des fins.
+- Pas de pendule à distance dans la première version (le serveur n'arbitre
+  aucun chronomètre, cf. C4-14).
+- Coût du calcul des coups légaux côté serveur mesuré (quelques millisecondes
+  au plus par coup sur le fil principal).
+
+## 6. Courses (mots mêlés, taquin, solitaire) (7F)
 
 - Pas de tour : tous jouent la même grille en même temps. Le serveur tire la
   graine et la diffuse ; chaque page génère la même grille à partir de la
@@ -133,11 +155,12 @@ existants inchangés.
 | Étape | Contenu | Taille estimée |
 |---|---|---|
 | 7.0 | places 1..n, `fin.gagnants`, sauvegarde v2, protocole 3, non-régression des trois jeux | serveur ≈ 150 lignes changées |
-| 7.1 | awalé à distance + banc comparatif | serveur ≈ 150, page ≈ 400 (bloc connexion) |
-| 7.2 | spectateurs | serveur ≈ 100, trois pages ≈ 80 chacune |
-| 7.3 | memory 2–4 joueurs | serveur ≈ 150, page ≈ 450 |
-| 7.4 | dames à distance + banc comparatif | serveur ≈ 300, page ≈ 400 |
-| 7.5 | courses | serveur ≈ 250, trois pages ≈ 300 chacune |
+| 7A | awalé à distance + banc comparatif | serveur ≈ 150, page ≈ 400 (bloc connexion) |
+| 7B | spectateurs (jeux à information publique validés) | serveur ≈ 100, pages ≈ 80 chacune |
+| 7C | memory 2–4 joueurs | serveur ≈ 150, page ≈ 450 |
+| 7D | dames à distance + banc comparatif | serveur ≈ 300, page ≈ 400 |
+| 7E | échecs à distance + banc comparatif (après la revue du moteur) | serveur ≈ 350, page ≈ 400 |
+| 7F | courses | serveur ≈ 250, trois pages ≈ 300 chacune |
 
 Le bloc de connexion est maintenant copié dans trois pages (morpion, P4,
 bataille) et le serait dans six. Puisqu'il faut un fichier HTML par jeu, il
