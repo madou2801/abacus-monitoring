@@ -13,7 +13,9 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
-const PORT = 3894;
+/* JEUX_RECETTE_PORT permet de lancer deux recettes en même temps sur une même
+   machine (deux copies de travail) sans qu'elles se disputent le port. */
+const PORT = Number(process.env.JEUX_RECETTE_PORT || 3894);
 
 const COURANTS = [
   'deploiement/deploy.js', 'deploiement/retour-arriere.js',
@@ -63,7 +65,9 @@ function lancer(fichier) {
 
 (async () => {
   const srv = spawn(process.execPath, [path.join(RACINE, 'jeux-serveur/serveur.js')], { env: Object.assign({}, process.env, { JEUX_PORT: String(PORT) }), stdio: ['ignore', 'pipe', 'pipe'] });
-  let journal = ''; srv.stdout.on('data', d => { journal += d; });
+  let journal = ''; srv.stdout.on('data', d => { journal += d; }); srv.stderr.on('data', d => { journal += d; });
+  /* un serveur qui ne démarre pas (port déjà pris) arrête la recette au lieu de la laisser attendre sans fin */
+  srv.on('exit', (code) => { if (!/l'écoute/.test(journal)) { console.log('ECHEC le serveur de jeu ne démarre pas sur le port ' + PORT + ' (code ' + code + ') : ' + journal.trim().split('\n').slice(-2).join(' | ')); process.exit(1); } });
   await new Promise((res) => { const t = setInterval(() => { if (/l'écoute/.test(journal)) { clearInterval(t); res(); } }, 30); });
   let rates = 0;
   for (const f of liste) {
