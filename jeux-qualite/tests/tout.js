@@ -13,7 +13,9 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
-const PORT = 3894;
+/* JEUX_TOUT_PORT : un autre port, quand une autre recette tourne déjà sur la
+   même machine (sinon le serveur du lanceur ne démarre pas et il attend). */
+const PORT = Number(process.env.JEUX_TOUT_PORT || 3894);
 
 const COURANTS = [
   'deploiement/deploy.js', 'deploiement/retour-arriere.js',
