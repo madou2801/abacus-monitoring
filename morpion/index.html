@@ -461,6 +461,12 @@
   .style-choix input:checked + span { background: var(--ink); border-color: var(--ink); color: var(--panel); }
   .style-choix input:focus-visible + span { outline: 2.5px solid var(--accent); outline-offset: 2px; }
   .style-note { margin: .2rem 0 0; font-size: .78rem; color: var(--alert); max-width: 40ch; }
+  /* Note du jeu à distance (serveur d'une autre version, compatible) : elle
+     informe sans arrêter la partie. */
+  .note-serveur {
+    margin: 0 0 .6rem; font-size: .84rem; color: var(--ink-soft);
+    border: 1px dashed var(--panel-edge); border-radius: 10px; padding: .5rem .7rem;
+  }
   @media (pointer: coarse) { .style-choix span { display: inline-flex; align-items: center; min-height: 46px; } }
 
   /* Plateau en image : le papier (« case-papier », une image par case)
@@ -628,6 +634,7 @@
     </div>
 
     <div class="rail">
+      <p class="note-serveur" id="noteServeur" role="status" hidden></p>
       <div class="turn">
         <svg class="turn-mark" id="turnMark" viewBox="-50 -50 100 100" aria-hidden="true"></svg>
         <span class="turn-text">
@@ -730,6 +737,17 @@
      (creer, rejoindre, reprendre). Le serveur refuse une page plus ancienne
      que lui (MISE_A_JOUR) ; la page compare la sienne a celle qu'il annonce. */
   var PROTOCOLE = 2;
+  /* D3 — compatibilite du protocole, meme regle dans les trois jeux a distance.
+     Le cote le plus recent juge. Serveur plus ancien que la page mais d'un
+     protocole au moins egal a PROTOCOLE_MIN : la page sait lui parler (verifie
+     au vrai serveur du commit 7749f73, protocole 1), on joue, avec une note.
+     Serveur plus recent : s'il accepte la page, il l'a jugee compatible, on
+     joue, une note propose de recharger ; sinon il la refuse (MISE_A_JOUR).
+     Incompatible : seul le jeu a distance est suspendu, la place memorisee
+     est gardee, rien ne se recharge ni ne se relance de soi-meme. */
+  var PROTOCOLE_MIN = 1;
+  var noteProtocole = '';       /* texte de la note du jeu a distance ('' : aucune) */
+  var distanceSuspendue = false; /* protocole incompatible : plus aucune reprise d'office */
   var derniereDemande = null;   /* type de la derniere demande d'entree envoyee */
   var majDemandee = null;       /* promesse de registration.update(), si demandee */
   /* La place a ete reprise par une autre connexion (autre onglet, autre
@@ -1484,7 +1502,7 @@
       null, 'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
     repriseAuto.minuterie = window.setTimeout(function () {
       repriseAuto.minuterie = null;
-      if (mode !== 'ligne' || !salon) { repriseAuto.essai = 0; return; }
+      if (mode !== 'ligne' || !salon || distanceSuspendue) { repriseAuto.essai = 0; return; }
       reprendre();
     }, Math.round(DELAIS_REPRISE[n - 1] * (0.75 + Math.random() * 0.5)));
     return true;
@@ -1494,7 +1512,7 @@
      et que la connexion est tombee, on la reprend sans attendre un clic. Sur
      l'accueil, sans salon, il n'y a rien a reprendre. */
   function lancerReprise() {
-    if (mode !== 'ligne' || repriseAuto.essai || document.hidden || remplacee) return;
+    if (mode !== 'ligne' || repriseAuto.essai || document.hidden || remplacee || distanceSuspendue) return;
     if (!salon || !salon.code || !salon.jeton) return;
     if (ws && ws.readyState <= 1) return;         /* ouverte, ou en cours d'ouverture */
     if (ws) fermerConnexion();                    /* fermee, mais pas encore signalee */
@@ -1770,6 +1788,7 @@
 
   function panneauMiseAJour() {
     var vers = repriseDemarrage || 'duo';
+    distanceSuspendue = true;
     arreterReprise();
     fermerConnexion();
     repriseDemarrage = null;
@@ -1781,30 +1800,49 @@
     announce('Une nouvelle version est disponible : rechargez la page.');
   }
 
-  /* Serveur plus ancien que la page : on ne joue pas en melangeant deux
-     versions du dialogue. Une place neuve (creer, rejoindre) est rendue et
-     oubliee ; une place reprise est gardee pour quand le serveur sera a jour. */
-  function serveurAncien() {
+  /* Serveur d'un protocole plus ancien que PROTOCOLE_MIN : incompatible. Le jeu
+     a distance est suspendu ; la place memorisee est gardee (rien n'est rendu
+     ni efface), pour quand le serveur sera a jour. */
+  function serveurTropAncien() {
     var vers = repriseDemarrage || 'duo';
-    var garder = derniereDemande === 'reprendre';
+    distanceSuspendue = true;
     arreterReprise();
-    if (!garder) { envoyer({ type: 'quitter' }); salon = null; memoriserSalon(); }
     fermerConnexion();
     repriseDemarrage = null;
     ouvrirPanneau('Le serveur de jeu n’est pas encore à jour.',
-      'Le jeu à distance reviendra dès qu’il le sera. Le jeu sur cet écran fonctionne normalement.' +
-        (garder ? ' Votre place dans le salon reste gardée.' : ''),
+      'Le jeu à distance est suspendu jusqu’à sa mise à jour. Le jeu sur cet écran fonctionne normalement.' +
+        (salon || salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''),
       null, 'Revenir au jeu à deux', function () { revenirAuLocal(vers, false, false); },
-      'Réessayer', reprendre);
-    announce('Le serveur de jeu n’est pas encore à jour.');
+      'Réessayer', function () { distanceSuspendue = false; reprendre(); });
+    announce('Le serveur de jeu n’est pas encore à jour : jeu à distance suspendu.');
+  }
+
+  /* La note du jeu a distance, visible seulement en mode « ligne ». */
+  function peindreNote() {
+    var el = $('noteServeur');
+    if (!el) return;
+    el.textContent = noteProtocole;
+    el.hidden = !(mode === 'ligne' && noteProtocole);
+  }
+
+  /* Rend faux si la page ne peut pas suivre ce serveur (voir PROTOCOLE_MIN). */
+  function protocoleSuivi(m) {
+    var v = typeof m.protocole === 'number' ? m.protocole : 1;
+    if (v < PROTOCOLE_MIN) { serveurTropAncien(); return false; }
+    if (v > PROTOCOLE) {
+      /* une seule demande au service worker par serveur plus recent */
+      if (noteProtocole.indexOf('nouvelle version') < 0) demanderMiseAJour();
+      noteProtocole = 'Une nouvelle version du jeu est disponible : rechargez la page entre deux parties.';
+    } else {
+      noteProtocole = v < PROTOCOLE ? 'Le serveur de jeu n’est pas encore à jour.' : '';
+    }
+    peindreNote();
+    return true;
   }
 
   function recevoir(m) {
     /* Version du dialogue : annoncee par le serveur dans « salon » et « etat ». */
-    if ((m.type === 'salon' || m.type === 'etat') && typeof m.protocole === 'number' && m.protocole !== PROTOCOLE) {
-      if (m.protocole > PROTOCOLE) panneauMiseAJour(); else serveurAncien();
-      return;
-    }
+    if ((m.type === 'salon' || m.type === 'etat') && !protocoleSuivi(m)) return;
     if (m.type === 'erreur' && m.code === 'MISE_A_JOUR') { panneauMiseAJour(); return; }
     if (m.type === 'erreur') {
       demandeEnCours = false;
@@ -2107,6 +2145,8 @@
   }
 
   function entrerEnLigne(invitation) {
+    distanceSuspendue = false;
+    noteProtocole = '';
     /* Une animation locale en cours gardait son rappel differe : il pouvait
        encore designer un vainqueur et toucher au score pendant la partie a
        distance. On change de generation pour l'invalider. */
@@ -2343,6 +2383,7 @@
   function syncLigne() {
     var dehors = mode !== 'ligne';
     $('undoBtn').hidden = !dehors;
+    peindreNote();
     /* Pas de :has() ici : la pseudo-classe est inconnue de Firefox < 121 et
        de Safari < 15.4, ou querySelector leve alors un SyntaxError qui
        interrompait tout le script avant le dessin du plateau. */

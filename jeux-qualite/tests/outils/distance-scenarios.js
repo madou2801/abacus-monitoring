@@ -139,6 +139,61 @@ function scenarios(jeu) {
       'D2-f couverture : ' + nouvelles + ' « nouvelle » envoyée par A' + (jeu === 'bataille' ? ', ' + poses + ' pose(s) de flotte (attendu 2 : après reconnexion, après rechargement)' : ''));
   };
 
+  /* ------------------------------------------------------------------ */
+  /* D3 — compatibilité du protocole : même règle dans les trois jeux.
+     Nouvelle page × VRAI serveur du commit 7749f73 (protocole 1) : on joue,
+     de bout en bout, avec une note ; nouvelle page × serveur actuel : pas
+     de note. (Refus MISE_A_JOUR et ancienne page en cache : bancs
+     arbitrages P1, serveurs simulés.)                                     */
+  /* ------------------------------------------------------------------ */
+  const noteDe = (page) => page.evaluate(() => { const e = document.getElementById('noteServeur'); return e && !e.hidden ? e.textContent.trim() : ''; });
+  S.D3 = async ({ T, dire, rel, lancerAncienServeur, portRelais }) => {
+    const anc = await lancerAncienServeur(portRelais + 20);
+    try {
+      const { A, B, code } = await T.salonADeux(anc.port);
+      const NOTE = 'Le serveur de jeu n’est pas encore à jour.';
+      for (const [nom, p] of [['A', A], ['B', B]]) {
+        const pan = await T.panneau(p), note = await noteDe(p), e = T.dernierEtat(p);
+        dire(!!e && e.protocole === 1 && e.joueurs.every((j) => j.present) && !pan.ouvert && note === NOTE && T.envois(p, 'quitter').length === 0,
+          'D3-a ancien serveur (protocole ' + (e ? e.protocole : '?') + '), page ' + nom + (nom === 'A' ? ' crée' : ' rejoint') + ' le salon ' + code + ' : ' +
+          (pan.ouvert ? 'panneau « ' + pan.titre + ' » ' + JSON.stringify(pan.boutons) : 'en jeu') + ', note « ' + note + ' », ' + T.envois(p, 'quitter').length + ' « quitter »');
+      }
+      let fini;
+      if (jeu === 'bataille') {
+        await placerFlottes(T, [A, B]);
+        fini = await batailleJusquaLaFin(T, A, B);
+      } else {
+        await jouerSuite(T, A, B, T.G.gain, 0, T.G.gain.length);
+        fini = (T.dernierEtat(A) || {}).partie.fini;
+      }
+      const sc = (T.dernierEtat(B) || {}).score || {};
+      dire(!!fini && sc[1] === 1, 'D3-b ancien serveur : manche jouée jusqu’au bout, score vu par B ' + JSON.stringify(sc));
+      await A.evaluate((sel) => document.querySelector(sel).click(), T.G.nouvelle);
+      const m2 = await etatsVus(T, [A, B], (e) => e.manche === 2);
+      dire(!!m2, 'D3-c ancien serveur : nouvelle manche acceptée (manche ' + (T.dernierEtat(A) || {}).manche + ')');
+      const s0 = T.recus(A, 'salon').length;
+      await A.reload();
+      const repris = await T.attendre(() => T.recus(A, 'salon').length > s0);
+      await etatsVus(T, [A, B], (e) => e.joueurs.every((j) => j.present));
+      const panR = await T.panneau(A), noteR = await noteDe(A), mem = await T.salonMemorise(A);
+      dire(!!repris && (!panR.ouvert || /attente|Flotte en place/i.test(panR.titre)) && noteR === NOTE && mem && mem.code === code,
+        'D3-d ancien serveur : rechargement de A, reprise ' + (repris ? 'acceptée' : 'REFUSÉE') + ', ' + (panR.ouvert ? 'panneau « ' + panR.titre + ' »' : 'en jeu') +
+        ', note « ' + noteR + ' », place mémorisée ' + (mem ? mem.code : 'aucune'));
+      /* les modes locaux restent disponibles, la note disparaît hors ligne */
+      await A.selectOption(T.G.selMode, T.G.local);
+      await T.pause(200);
+      const panL = await T.panneau(A), noteL = await noteDe(A);
+      dire(!panL.ouvert && noteL === '', 'D3-e retour au jeu local : ' + (panL.ouvert ? 'panneau « ' + panL.titre + ' »' : 'jeu local ouvert') + ', note ' + (noteL ? '« ' + noteL + ' » ENCORE visible' : 'masquée'));
+    } finally {
+      await T.fermerTout();
+      await anc.arreter();
+    }
+    /* serveur à jour : aucune note */
+    const { A } = await T.salonADeux(rel.port);
+    const e = T.dernierEtat(A), n = await noteDe(A);
+    dire(!!e && e.protocole === 2 && n === '', 'D3-f serveur actuel (protocole ' + (e ? e.protocole : '?') + ') : note ' + (n ? '« ' + n + ' » AFFICHÉE' : 'absente'));
+  };
+
   return S;
 }
 

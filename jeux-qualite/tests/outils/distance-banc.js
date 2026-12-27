@@ -203,7 +203,7 @@ function outils(nav, jeu, base) {
     }
     pages.length = 0;
   }
-  return { G, url, ouvrir, panneau, memoire, salonMemorise, jusqua, attendre, envois, recus, dernierEtat, cliquer, visible,
+  return { G, url, pause, ouvrir, panneau, memoire, salonMemorise, jusqua, attendre, envois, recus, dernierEtat, cliquer, visible,
     passerEnLigne, creer, rejoindre, salonADeux, fermerTout, erreurs, pages };
 }
 

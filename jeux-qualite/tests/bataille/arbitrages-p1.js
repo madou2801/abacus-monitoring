@@ -145,8 +145,10 @@ O.executer(async (nav, c, menage) => {
     await O.passerEnLigne(H);
     await H.getByRole('button', { name: 'Créer un salon' }).click();
     const r = await issue(H);
-    c.dire(r.titre === 'Une nouvelle version est disponible' && r.boutons[0] === 'Recharger' && !!r.place,
-      'P1n nouveau client, état d’un serveur de protocole 3 : ' + dit(r));
+    /* D3 : en acceptant la page, le serveur plus récent l'a jugée compatible :
+       on joue, une note propose de recharger. (Avant D3 : panneau bloquant.) */
+    c.dire(/attente/i.test(r.titre) && /nouvelle version du jeu est disponible/i.test(r.note) && !!r.place,
+      'P1n nouveau client, état d’un serveur de protocole 3 qui accepte la page : ' + dit(r));
   }
   c.dire(err.length === 0, 'P1o aucune erreur de script : ' + JSON.stringify(err.slice(0, 3)));
 });

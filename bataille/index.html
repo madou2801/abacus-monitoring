@@ -732,9 +732,16 @@
   /* Le serveur parle un protocole plus récent : cette page (souvent gardée en
      cache) n'est plus à jour. Plus rien ne se relance d'elle-même. */
   var pageDepassee = false;
-  /* Le serveur parle un protocole plus ancien : on joue quand même (il ignore
-     ce qu'il ne connaît pas), mais on le dit, sans bloquer la partie. */
-  var serveurAncien = false;
+  /* D3 — compatibilité du protocole, même règle dans les trois jeux à distance.
+     Le côté le plus récent juge. Serveur plus ancien que la page mais d'un
+     protocole au moins égal à PROTOCOLE_MIN : la page sait lui parler (vérifié
+     au vrai serveur du commit 7749f73, protocole 1), on joue, avec une note.
+     Serveur plus récent : s'il accepte la page, il l'a jugée compatible, on
+     joue, une note propose de recharger ; sinon il la refuse (MISE_A_JOUR).
+     Incompatible : seul le jeu à distance est suspendu, la place mémorisée
+     est gardée, rien ne se recharge ni ne se relance de soi-même. */
+  var PROTOCOLE_MIN = 1;
+  var noteProtocole = '';       /* texte de la note du jeu à distance ('' : aucune) */
   /* La place a été reprise ailleurs (autre onglet, autre appareil : fermeture
      4001). Rien ne la reprend d'office : sinon deux onglets qui partagent la
      place mémorisée s'expulsaient l'un l'autre à chaque retour au premier plan. */
@@ -1556,7 +1563,8 @@
        locale pendant que le serveur arbitre l'autre. */
     $('selMer').disabled = mode === 'ligne' && !!salon;
     $('selNiveau').disabled = mode === 'ligne';
-    $('noteServeur').hidden = !(mode === 'ligne' && serveurAncien);
+    $('noteServeur').textContent = noteProtocole;
+    $('noteServeur').hidden = !(mode === 'ligne' && noteProtocole);
 
     $('chantier').hidden = !enPlacement || $('panneau').hidden === false;
     $('cadreCible').hidden = !enBataille && phase !== 'fin';
@@ -2120,6 +2128,7 @@
 
   function entrerEnLigne() {
     pageDepassee = false;
+    noteProtocole = '';
     remplacee = false;
     generation++;
     occupe = false;
@@ -2284,18 +2293,42 @@
     annoncer('Une nouvelle version du jeu est disponible. Rechargez la page.');
   }
 
-  /* Rend faux si la page est trop ancienne pour suivre ce serveur. */
+  /* Rend faux si la page ne peut pas suivre ce serveur (voir PROTOCOLE_MIN). */
   function protocoleSuivi(m) {
     var v = typeof m.protocole === 'number' ? m.protocole : 1;
-    if (v > PROTOCOLE) {
-      /* Une place vient d'être donnée : on la garde pour le rechargement. */
+    if (v < PROTOCOLE_MIN) {
+      /* Une place vient d'être donnée : on la garde pour quand il sera à jour. */
       if (m.type === 'salon' && m.jeton) { salon = { code: m.code, place: m.place, jeton: m.jeton }; memoriserSalon(); }
-      versionDepassee('Le serveur de jeu a été mis à jour. Rechargez la page pour continuer : votre place est gardée.');
+      serveurTropAncien();
       return false;
     }
-    serveurAncien = v < PROTOCOLE;
-    $('noteServeur').hidden = !serveurAncien;
+    if (v > PROTOCOLE) {
+      /* une seule demande au service worker par serveur plus récent */
+      if (noteProtocole.indexOf('nouvelle version') < 0) demanderNouvelleVersion();
+      noteProtocole = 'Une nouvelle version du jeu est disponible : rechargez la page entre deux parties.';
+    } else {
+      noteProtocole = v < PROTOCOLE ? 'Le serveur de jeu n’est pas encore à jour.' : '';
+    }
+    $('noteServeur').textContent = noteProtocole;
+    $('noteServeur').hidden = !noteProtocole;
     return true;
+  }
+
+  /* Serveur d'un protocole plus ancien que PROTOCOLE_MIN : incompatible. Le jeu
+     à distance est suspendu (comme une page dépassée : plus rien ne se relance
+     de soi-même) ; la place mémorisée est gardée, rien n'est rendu ni effacé. */
+  function serveurTropAncien() {
+    pageDepassee = true;
+    repriseAuDepart = false;
+    invitation = null;
+    arreterRelance();
+    fermerConnexion();
+    ouvrirPanneau('Le serveur de jeu n’est pas encore à jour.',
+      'Le jeu à distance est suspendu jusqu’à sa mise à jour. Le jeu sur cet écran fonctionne normalement.' +
+        (salon || salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''), null,
+      'Revenir à la machine', function () { revenirAuLocal(false); },
+      'Réessayer', function () { pageDepassee = false; reprendre(); });
+    annoncer('Le serveur de jeu n’est pas encore à jour : jeu à distance suspendu.');
   }
 
   function recevoir(m) {
