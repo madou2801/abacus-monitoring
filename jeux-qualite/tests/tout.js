@@ -21,7 +21,7 @@ const COURANTS = [
   'serveur/reseau-partage.js', 'serveur/redemarrage.js',
   'serveur/q1-protocole.js', 'serveur/q9-seaux.js', 'serveur/q3-reprise.js', 'serveur/q4-coups.js',
   'serveur/q5-sauvegarde.js', 'serveur/q6-compression.js', 'serveur/q7-ipclient.js',
-  'serveur/d1-recherches.js', 'serveur/d2-numeros.js',
+  'serveur/d1-recherches.js', 'serveur/d2-numeros.js', 'serveur/d4-persistance.js',
   'pwa/hors-ligne.js', 'polices/polices.js', 'site/accueil.js', 'site/hors-ligne.js',
   'solitaire/lot-j.js', 'solitaire/objectifs.js', 'solitaire/j1-defi-rechargement.js', 'solitaire/e6-encoche.js', 'solitaire/q8-records.js',
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
