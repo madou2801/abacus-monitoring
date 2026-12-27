@@ -310,6 +310,30 @@ function scenarios(jeu) {
       'P121D-c date de la place : ' + (typeof vu0 === 'number' ? 'posée à l’entrée' : 'ABSENTE') + ', ' + (vu1 > vu0 ? 'avancée' : 'NON avancée') + ' au dernier état reçu');
   };
 
+  /* ------------------------------------------------------------------ */
+  /* 12.1 (compte rendu n° 6 §8) — sur l'accueil du jeu à distance, le rail
+     ne garde ni le score ni le trait du dernier salon (morpion, P4 ; la
+     bataille a été corrigée au lot 4, L8).                              */
+  /* ------------------------------------------------------------------ */
+  if (jeu !== 'bataille') S.P121R = async ({ T, dire, rel }) => {
+    const { A, B } = await T.salonADeux(rel.port);
+    await jouerSuite(T, A, B, T.G.gain, 0, T.G.gain.length);
+    await pause(300);
+    const avant = await T.scores(A);
+    await A.click(T.G.quitter);
+    await T.jusqua(A, () => !!document.getElementById('champCode'));
+    await pause(200);
+    const r = await A.evaluate(() => ({
+      nom: document.getElementById('turnName').textContent, indice: document.getElementById('turnHint').textContent,
+      verdict: document.getElementById('verdict').getAttribute('data-show'),
+      pions: (document.getElementById('markLayer') || document.getElementById('discLayer')).children.length
+    }));
+    const apres = await T.scores(A);
+    dire(avant.indexOf('1') === 0 && apres === '0-0-0' && !/gagne|joue en ce moment|attend son adversaire/.test(r.indice) && r.verdict !== 'true' && r.pions === 0,
+      'P121R « Quitter le salon » après une manche gagnée (score ' + avant + ') : accueil avec score ' + apres + ' (attendu 0-0-0), trait « ' + r.nom + ' ' + r.indice + ' », verdict ' +
+      (r.verdict === 'true' ? 'AFFICHÉ' : 'masqué') + ', ' + r.pions + ' pion(s) du salon sur le plateau');
+  };
+
   return S;
 }
 

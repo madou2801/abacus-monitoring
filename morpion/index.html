@@ -1178,6 +1178,7 @@
     $('turnName').textContent = winner ? (winner === 3 ? 'Match nul' : name(winner)) : name(turn);
     $('turnHint').textContent = winner
       ? (winner === 3 ? 'Grille pleine, personne ne gagne' : 'gagne la manche')
+      : (mode === 'ligne' && !salon) ? 'pas de partie en cours'
       : (mode === 'ligne' && salon && !presents[3 - salon.place]) ? 'attend son adversaire'
       : (isHuman(turn) ? 'À vous de jouer' : (mode === 'ligne' ? 'joue en ce moment' : 'réfléchit…'));
 
@@ -2087,11 +2088,27 @@
       lien ? 'Inviter' : null, inviter);
   }
 
+  /* Le rail et le plateau de l'accueil ne montrent rien du salon quitte : ni
+     son score, ni son trait, ni son vainqueur, ni ses pions (12.1, compte
+     rendu n° 6 §8). Le score local, mis de cote par entrerEnLigne(), revient
+     au retour au jeu local. */
+  function effacerSalonAffiche() {
+    score = { 1: 0, 2: 0, d: 0 };
+    winner = 0; winCells = []; turn = 1; history = [];
+    mancheSalon = 0; coupsSalon = 0;
+    cells = new Int8Array(N * N);
+    markLayer.textContent = '';
+    strikeLayer.textContent = '';
+    previewLayer.textContent = '';
+    hideVerdict();
+  }
+
   function accueilLigne(message) {
     repriseDemarrage = null;
     /* L'accueil, c'est « aucun salon » : les etiquettes sont repeintes sans
        les noms du salon precedent (la connexion peut etre restee ouverte). */
     oublierNoms();
+    effacerSalonAffiche();
     refresh();
     var bloc = document.createElement('div');
     bloc.className = 'panneau-actions';
