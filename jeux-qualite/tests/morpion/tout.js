@@ -16,7 +16,8 @@ var LISTE = [
   [ici('transitions.js')],
   [ici('ligne.js')],
   [ici('revue5.js')],
-  [ici('arbitrages.js')]
+  [ici('arbitrages.js')],
+  [ici('distance.js')]
 ];
 if (process.argv.indexOf('--long') >= 0) LISTE.push([ici('tournoi.js'), '--niveau', 'fort', '--parties', '60', '--graine', '5', '--seuil', '35']);
 var ko = 0;

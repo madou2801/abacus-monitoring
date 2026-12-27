@@ -732,9 +732,20 @@
   /* Le serveur parle un protocole plus récent : cette page (souvent gardée en
      cache) n'est plus à jour. Plus rien ne se relance d'elle-même. */
   var pageDepassee = false;
-  /* Le serveur parle un protocole plus ancien : on joue quand même (il ignore
-     ce qu'il ne connaît pas), mais on le dit, sans bloquer la partie. */
-  var serveurAncien = false;
+  /* D3 — compatibilité du protocole, même règle dans les trois jeux à distance.
+     Le côté le plus récent juge. Serveur plus ancien que la page mais d'un
+     protocole au moins égal à PROTOCOLE_MIN : la page sait lui parler (vérifié
+     au vrai serveur du commit 7749f73, protocole 1), on joue, avec une note.
+     Serveur plus récent : s'il accepte la page, il l'a jugée compatible, on
+     joue, une note propose de recharger ; sinon il la refuse (MISE_A_JOUR).
+     Incompatible : seul le jeu à distance est suspendu, la place mémorisée
+     est gardée, rien ne se recharge ni ne se relance de soi-même. */
+  var PROTOCOLE_MIN = 1;
+  var noteProtocole = '';       /* texte de la note du jeu à distance ('' : aucune) */
+  /* Protocole annoncé par le serveur (salon, état). Le serveur du protocole 1
+     ne connaît pas 4001 : il ferme la connexion remplacée par un autre onglet
+     avec 1000, le seul cas où il emploie ce code (12.3). */
+  var protocoleServeur = PROTOCOLE;
   /* La place a été reprise ailleurs (autre onglet, autre appareil : fermeture
      4001). Rien ne la reprend d'office : sinon deux onglets qui partagent la
      place mémorisée s'expulsaient l'un l'autre à chaque retour au premier plan. */
@@ -1556,7 +1567,8 @@
        locale pendant que le serveur arbitre l'autre. */
     $('selMer').disabled = mode === 'ligne' && !!salon;
     $('selNiveau').disabled = mode === 'ligne';
-    $('noteServeur').hidden = !(mode === 'ligne' && serveurAncien);
+    $('noteServeur').textContent = noteProtocole;
+    $('noteServeur').hidden = !(mode === 'ligne' && noteProtocole);
 
     $('chantier').hidden = !enPlacement || $('panneau').hidden === false;
     $('cadreCible').hidden = !enBataille && phase !== 'fin';
@@ -1616,6 +1628,7 @@
     }
     aAnimer = { moi: -1, cible: -1 };
     sauver();
+    garderBrouillon();
   }
 
   /* ---------------- Déroulement ---------------- */
@@ -1669,7 +1682,16 @@
     if (!flotteComplete(p)) { annoncer('Il reste des navires à placer.'); return; }
 
     if (mode === 'ligne') {
-      envoyer({ type: 'coup', coup: { flotte: flottes[p].map(function (n) {
+      /* Hors connexion assise (onglet remplacé, socket tombée), rien ne
+         partirait : ne pas annoncer « Flotte en place » pour autant (12.3). */
+      if (!ws || ws.readyState !== 1 || !dansSalon) {
+        annoncer('Pas de connexion au salon : la flotte n’a pas été envoyée.');
+        return;
+      }
+      /* Comme un tir, la pose porte le numéro du dernier état reçu (D2 : le
+         serveur exige manche et numero sur chaque action) ; la manche est
+         ajoutée par envoyer(). */
+      envoyer({ type: 'coup', numero: coupsConnus, coup: { flotte: flottes[p].map(function (n) {
         return { cle: n.cle, depart: n.cases[0], sens: n.sens };
       }) } });
       pret[p] = true;
@@ -1830,7 +1852,42 @@
 
   var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
   var cleBrouillon = '';           /* salon, manche et place du placement en cours */
+  /* 12.2 — brouillon du placement à distance. Le serveur ne connaît la flotte
+     qu'une fois validée : avant, elle n'existait que dans la page, et un
+     rechargement la perdait. Elle est gardée ici, sous CLE_BROUILLON, avec la
+     clé salon/manche/place (cleBrouillon) : reprise seulement pour ce salon,
+     cette manche et cette place, effacée quand la manche change, à la
+     validation confirmée par le serveur et en quittant le salon. Seulement sa
+     propre flotte (navire, case de départ, sens) : la page ne reçoit jamais
+     celle d'en face, et ne garde rien d'autre. */
+  var CLE_BROUILLON = 'bataille.brouillon';
   var coupsConnus = 0;             /* coups joués dans la manche, selon le dernier état reçu */
+
+  function garderBrouillon() {
+    if (mode !== 'ligne' || !salon || remplacee || !cleBrouillon) return;
+    var p = salon.place;
+    if (phase !== 'placement' || pret[p]) return;
+    try {
+      if (!flottes[p].length) { window.localStorage.removeItem(CLE_BROUILLON); return; }
+      window.localStorage.setItem(CLE_BROUILLON, JSON.stringify({ cle: cleBrouillon, flotte: flottes[p].map(function (n) {
+        return { cle: n.cle, depart: n.cases[0], sens: n.sens };
+      }) }));
+    } catch (e) {}
+  }
+
+  /* Le brouillon de cette clé, ou null ; celui d'une autre clé est effacé. */
+  function lireBrouillon(cle) {
+    var b = null;
+    try { b = JSON.parse(window.localStorage.getItem(CLE_BROUILLON) || 'null'); } catch (e) { b = null; }
+    if (!b) return null;
+    if (b.cle !== cle || !b.flotte || typeof b.flotte.length !== 'number') { effacerBrouillon(); return null; }
+    return b.flotte;
+  }
+
+  function effacerBrouillon() {
+    if (remplacee) return;              /* il appartient à l'onglet qui joue */
+    try { window.localStorage.removeItem(CLE_BROUILLON); } catch (e) {}
+  }
 
   /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
      après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
@@ -1846,11 +1903,17 @@
     return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
   }
 
+  /* La place mémorisée porte la date du dernier état reçu (« vu »). Le serveur
+     efface un salon resté deux heures sans un mot : passé ce délai, la place ne
+     mène plus a rien. Sans date, elle était reprise à chaque ouverture, et un
+     serveur injoignable ramenait sans fin le panneau « ne répond pas ». Une
+     place d'avant cette date (ancienne forme) est datée à sa première lecture. */
+  var PLACE_PERIMEE_MS = 2 * 60 * 60 * 1000;
   function memoriserSalon() {
     /* Remplacé par un autre onglet : la place mémorisée est la sienne. */
     if (remplacee) return;
     try {
-      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify(salon));
+      if (salon) window.localStorage.setItem(CLE_SALON, JSON.stringify({ code: salon.code, place: salon.place, jeton: salon.jeton, vu: Date.now() }));
       else window.localStorage.removeItem(CLE_SALON);
     } catch (e) {}
   }
@@ -1858,7 +1921,16 @@
   function salonMemorise() {
     try {
       var brut = window.localStorage.getItem(CLE_SALON);
-      return brut ? JSON.parse(brut) : null;
+      var garde = brut ? JSON.parse(brut) : null;
+      if (!garde || typeof garde !== 'object') return null;
+      if (typeof garde.vu !== 'number') {
+        garde.vu = Date.now();
+        window.localStorage.setItem(CLE_SALON, JSON.stringify(garde));
+      } else if (Date.now() - garde.vu > PLACE_PERIMEE_MS) {
+        window.localStorage.removeItem(CLE_SALON);
+        return null;
+      }
+      return garde;
     } catch (e) { return null; }
   }
 
@@ -1934,8 +2006,10 @@
         accueilLigne('Le serveur a fermé la connexion après trop d’essais refusés. Patientez quelques minutes avant de réessayer.');
         return;
       }
-      /* 4001 : la même place a été reprise par une autre connexion. */
-      if (code === 4001) {
+      /* 4001 : la même place a été reprise par une autre connexion. Le serveur
+         du protocole 1 dit la même chose avec 1000 : sans cela, deux onglets
+         s'y expulsaient sans fin, à chaque retour au premier plan. */
+      if (code === 4001 || (code === 1000 && etait && protocoleServeur < 2)) {
         remplacee = true;
         ouvrirPanneau('Partie ouverte dans un autre onglet',
           'Cette partie se joue maintenant dans un autre onglet ou sur un autre appareil. ' +
@@ -2080,7 +2154,7 @@
   function revenirAuLocal(oublier) {
     repriseAuDepart = false;
     arreterRelance();
-    if (oublier) libererPlace();
+    if (oublier) { libererPlace(); effacerBrouillon(); }
     fermerConnexion();
     salon = null;
     if (oublier) memoriserSalon();
@@ -2117,6 +2191,7 @@
 
   function entrerEnLigne() {
     pageDepassee = false;
+    noteProtocole = '';
     remplacee = false;
     generation++;
     occupe = false;
@@ -2236,6 +2311,7 @@
   function quitterSalon() {
     arreterRelance();
     libererPlace();
+    effacerBrouillon();
     salon = null;
     memoriserSalon();
     fermerConnexion();
@@ -2281,18 +2357,43 @@
     annoncer('Une nouvelle version du jeu est disponible. Rechargez la page.');
   }
 
-  /* Rend faux si la page est trop ancienne pour suivre ce serveur. */
+  /* Rend faux si la page ne peut pas suivre ce serveur (voir PROTOCOLE_MIN). */
   function protocoleSuivi(m) {
     var v = typeof m.protocole === 'number' ? m.protocole : 1;
-    if (v > PROTOCOLE) {
-      /* Une place vient d'être donnée : on la garde pour le rechargement. */
+    protocoleServeur = v;
+    if (v < PROTOCOLE_MIN) {
+      /* Une place vient d'être donnée : on la garde pour quand il sera à jour. */
       if (m.type === 'salon' && m.jeton) { salon = { code: m.code, place: m.place, jeton: m.jeton }; memoriserSalon(); }
-      versionDepassee('Le serveur de jeu a été mis à jour. Rechargez la page pour continuer : votre place est gardée.');
+      serveurTropAncien();
       return false;
     }
-    serveurAncien = v < PROTOCOLE;
-    $('noteServeur').hidden = !serveurAncien;
+    if (v > PROTOCOLE) {
+      /* une seule demande au service worker par serveur plus récent */
+      if (noteProtocole.indexOf('nouvelle version') < 0) demanderNouvelleVersion();
+      noteProtocole = 'Une nouvelle version du jeu est disponible : rechargez la page entre deux parties.';
+    } else {
+      noteProtocole = v < PROTOCOLE ? 'Le serveur de jeu n’est pas encore à jour.' : '';
+    }
+    $('noteServeur').textContent = noteProtocole;
+    $('noteServeur').hidden = !noteProtocole;
     return true;
+  }
+
+  /* Serveur d'un protocole plus ancien que PROTOCOLE_MIN : incompatible. Le jeu
+     à distance est suspendu (comme une page dépassée : plus rien ne se relance
+     de soi-même) ; la place mémorisée est gardée, rien n'est rendu ni effacé. */
+  function serveurTropAncien() {
+    pageDepassee = true;
+    repriseAuDepart = false;
+    invitation = null;
+    arreterRelance();
+    fermerConnexion();
+    ouvrirPanneau('Le serveur de jeu n’est pas encore à jour.',
+      'Le jeu à distance est suspendu jusqu’à sa mise à jour. Le jeu sur cet écran fonctionne normalement.' +
+        (salon || salonMemorise() ? ' Votre place dans le salon reste gardée.' : ''), null,
+      'Revenir à la machine', function () { revenirAuLocal(false); },
+      'Réessayer', function () { pageDepassee = false; reprendre(); });
+    annoncer('Le serveur de jeu n’est pas encore à jour : jeu à distance suspendu.');
   }
 
   function recevoir(m) {
@@ -2367,6 +2468,8 @@
       return;
     }
     if (!salon) salon = { code: m.code, place: m.vous, jeton: salon && salon.jeton };
+    /* la place mémorisée prend la date de cet état (voir PLACE_PERIMEE_MS) */
+    if (salon.jeton) memoriserSalon();
     mancheLigne = typeof m.manche === 'number' ? m.manche : undefined;
     coupsConnus = typeof m.partie.coups === 'number' ? m.partie.coups : 0;
 
@@ -2393,8 +2496,20 @@
       flottes[moiP] = p.maFlotte.map(function (n) {
         return { cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases, touches: n.touches, sens: n.sens };
       });
+      effacerBrouillon();               /* le serveur tient la flotte validée */
     } else if (cle !== cleBrouillon) {
+      /* Premier état de ce salon, de cette manche ou de cette place (après un
+         rechargement, par exemple) : le brouillon gardé est repris, navire par
+         navire, avec les contrôles d'une pose à la main. */
       flottes[moiP] = [];
+      var brouillon = lireBrouillon(cle) || [];
+      for (var b = 0; b < brouillon.length; b++) {
+        if (brouillon[b]) poser(moiP, brouillon[b].cle, brouillon[b].depart, brouillon[b].sens);
+      }
+      navireRetenu = null;
+      for (var r = 0; r < modele.length; r++) {
+        if (!navirePose(moiP, modele[r].cle)) { navireRetenu = modele[r].cle; break; }
+      }
     }
     cleBrouillon = cle;
     flottes[adv] = [];
@@ -2769,7 +2884,16 @@
         e.preventDefault();
         valider(i);
         return;
-      } else if (e.key === 'r' || e.key === 'R') { pivoter(); e.preventDefault(); return; }
+      } else if (e.key === 'r' || e.key === 'R') {
+        /* pivoter() redessine la grille : la case qui avait le focus disparaît
+           avec l'ancien dessin ; on le rend à la même case (sinon il tombait
+           sur la page et le joueur au clavier devait revenir par Tab). */
+        pivoter();
+        e.preventDefault();
+        var refaite = svg.querySelector('[data-case="' + lire() + '"]');
+        if (refaite) refaite.focus();
+        return;
+      }
       else return;
       e.preventDefault();
       var noeud = svg.querySelector('[data-case="' + lire() + '"]');
@@ -2855,7 +2979,7 @@
 
   $('btnManche').addEventListener('click', function () {
     if (mode === 'ligne') {
-      if (fini) envoyer({ type: 'nouvelle' });
+      if (fini) envoyer({ type: 'nouvelle', numero: coupsConnus });
       return;
     }
     nouvelleManche();

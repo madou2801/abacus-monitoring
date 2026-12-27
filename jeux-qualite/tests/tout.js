@@ -13,7 +13,9 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
-const PORT = 3894;
+/* RECETTE_PORT : un autre port quand 3894 est déjà pris (autre copie de
+   travail qui lance sa recette en même temps) ; 3894 par défaut. */
+const PORT = Number(process.env.RECETTE_PORT || 3894);
 
 const COURANTS = [
   'deploiement/deploy.js', 'deploiement/retour-arriere.js',
@@ -26,6 +28,7 @@ const COURANTS = [
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
   'bataille/arbitrages-q1.js', 'bataille/arbitrages-p1.js', 'bataille/arbitrages-p2.js', 'bataille/arbitrages-p3.js',
   'bataille/arbitrages-p5.js', 'bataille/arbitrages-p6.js', 'bataille/arbitrages-trop.js', 'bataille/arbitrages-reprise.js',
+  'bataille/distance.js', 'bataille/touche-r.js',
   'dames/regles.js', 'dames/interface.js',
   'echecs/regles.js', 'echecs/interface.js',
   'awale/interface.js', 'mots/grilles-et-interface.js', 'memory/memory.js', 'taquin/taquin.js', 'taquin/j2-record-zero.js', 'taquin/j3-fleches-focus.js',
@@ -63,7 +66,11 @@ function lancer(fichier) {
 
 (async () => {
   const srv = spawn(process.execPath, [path.join(RACINE, 'jeux-serveur/serveur.js')], { env: Object.assign({}, process.env, { JEUX_PORT: String(PORT) }), stdio: ['ignore', 'pipe', 'pipe'] });
-  let journal = ''; srv.stdout.on('data', d => { journal += d; });
+  let journal = ''; srv.stdout.on('data', d => { journal += d; }); srv.stderr.on('data', d => { journal += d; });
+  /* Port déjà pris : le serveur s'arrête aussitôt. Sans ce contrôle, les bancs
+     auraient parlé au serveur d'une autre copie de travail, ou le lanceur
+     aurait attendu sans fin. */
+  srv.on('exit', (c) => { if (!/l'écoute/.test(journal)) { console.log('ECHEC serveur de recette arrêté (code ' + c + ') : ' + journal.split('\n')[0] + ' — essayer RECETTE_PORT=<port libre>'); process.exit(1); } });
   await new Promise((res) => { const t = setInterval(() => { if (/l'écoute/.test(journal)) { clearInterval(t); res(); } }, 30); });
   let rates = 0;
   for (const f of liste) {

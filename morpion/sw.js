@@ -5,7 +5,7 @@
  * qu'en secours, quand le réseau ne répond pas.
  */
 const PREFIXE = 'morpion-';
-const CACHE = PREFIXE + 'v5';
+const CACHE = PREFIXE + 'v6';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 /* Les polices sont communes à tous les jeux : un cache à part, que les jeux
    ne purgent pas (chacun n'efface que ses propres versions). Leurs noms sont

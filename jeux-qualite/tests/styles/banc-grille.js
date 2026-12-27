@@ -214,7 +214,7 @@ function executer(J) {
       Object.keys(STYLES).forEach((s) => J.pieces.forEach((p) => attendues.push('/styles/v1/' + s + '/' + J.dossier + '/' + p + '.webp')));
       dire(attendues.every((u) => enCache.indexOf(u) >= 0), '4. cache « styles-v1 » : les ' + attendues.length + ' pièces vues (' + enCache.filter((u) => u.indexOf('/' + J.dossier + '/') > 0).length + ' du jeu en cache)');
       const cles = await page.evaluate(() => caches.keys());
-      dire(cles.indexOf(J.dossier + '-v5') >= 0 && cles.indexOf(J.dossier + '-v4') < 0, '4. cache du jeu monté en ' + J.dossier + '-v5 (caches : ' + cles.join(', ') + ')');
+      dire(cles.indexOf(J.dossier + '-v6') >= 0 && cles.indexOf(J.dossier + '-v5') < 0, '4. cache du jeu monté en ' + J.dossier + '-v6 (caches : ' + cles.join(', ') + ')');
       srv.kill('SIGKILL'); srv = null;
       await pause(300);
       const horsLigne = [];
