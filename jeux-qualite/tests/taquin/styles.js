@@ -104,6 +104,15 @@ const choisir = async (p, st) => {
     await cl.close();
   } catch (e) { dire(false, 'comparaison avec la version d\'avant impossible : ' + e.message); }
 
+  /* Disposition connue, à deux coups de la solution : le liseré « à sa place »
+     se contrôle alors sur des tuiles qui le sont. Avec le mélange au hasard de
+     l'ouverture, aucune tuile n'était parfois à sa place (environ une partie sur
+     trois en 4 × 4) et le contrôle échouait sans défaut du jeu. Le mélange et sa
+     solvabilité restent contrôlés par taquin/taquin.js. */
+  await p.evaluate(() => window.__taquin.poser([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 0, 14, 15]));
+  await p.waitForTimeout(100);
+  dire(await p.evaluate(() => document.querySelectorAll('#bac .tuile[data-juste="true"]').length) >= 13,
+    'disposition connue posée : au moins 13 tuiles à leur place');
   dire(await jouerClic(p), 'classique : un coup se joue à la souris');
   const refPlateau = await boite(p, '.plateau'), refBac = await boite(p, '#bac');
   const refZones = await zones(p);
@@ -208,7 +217,10 @@ const choisir = async (p, st) => {
   await p3.waitForTimeout(300);
   dire(await jouerClic(p3), 'échec : une partie entamée avant le choix');
   const e3 = await E(p3);
-  await p3.check('#styleChoix input[value="realiste"]');
+  /* click et non check : l'image manque, la page recoche aussitôt Classique ;
+     check() exigerait que « Matières réalistes » reste coché et lèverait une
+     exception sur le comportement attendu (vu 1 fois sur 100 sous charge). */
+  await p3.click('#styleChoix input[value="realiste"]');
   await p3.waitForFunction(() => document.getElementById('verdict').getAttribute('data-montre') === 'true', null, { timeout: 8000 }).catch(() => {});
   const msg = await p3.evaluate(() => document.getElementById('verdict').textContent.replace(/\s+/g, ' ').trim());
   dire(await S(p3) === 'classique', 'échec : le style reste classique (' + await S(p3) + ')');
@@ -218,7 +230,11 @@ const choisir = async (p, st) => {
   const e3b = await E(p3);
   dire(JSON.stringify(e3b.cases) === JSON.stringify(e3.cases) && e3b.coups === e3.coups && !e3b.resolu, 'échec : partie intacte');
   dire(await jouerClic(p3), 'échec : la partie continue');
-  await p3.reload(); await p3.waitForTimeout(800);
+  await p3.reload();
+  /* on attend le retour au classique et son message au lieu d'un délai fixe de
+     800 ms, trop court quand la machine est chargée (6 fois sur 100) ; s'ils ne
+     viennent jamais, le contrôle ci-dessous échoue comme avant. */
+  await p3.waitForFunction(() => window.__taquin && window.__taquin.style() === 'classique' && /n'a pas pu être chargé/.test(document.getElementById('verdict').textContent), null, { timeout: 8000 }).catch(() => {});
   const msg2 = await p3.evaluate(() => document.getElementById('verdict').textContent);
   dire(await S(p3) === 'classique' && /n'a pas pu être chargé/.test(msg2), 'échec à l\'ouverture (style mémorisé) : classique et message');
   await c3.close();
