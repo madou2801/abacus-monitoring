@@ -577,24 +577,36 @@ function executer(jeu) {
     r.push({ ok: demande && pan.boutons.length === 2,
       texte: 'P5-b place tenue dans ' + CODE6 + ', lien vers WXY789 : avant toute reponse, ' + nb + ' socket(s), envoye « ' + resumeEnvois(env) + ' » ; panneau ' +
         (pan.visible ? '« ' + pan.titre + ' » — « ' + pan.texte + ' », boutons ' + JSON.stringify(pan.boutons) : 'ABSENT') + ' (attendu une question, rien d\'envoye)' });
-    /* b1) on confirme : l'ancienne place est rendue (reprendre puis quitter), puis on rejoint */
+    /* b1) on confirme : on rejoint, et l'ancienne place n'est rendue
+          (reprendre puis quitter) qu'une fois entre dans le nouveau salon
+          (12.1 : avant, elle l'etait d'abord, et un lien refuse faisait perdre
+          la partie ; cas refuses : banc distance.js P121). */
     var oui = pan.boutons.filter(function (b) { return /WXY789|Rejoindre/.test(b); })[0];
     var clic = oui ? await cliquer(p, oui) : false;
     await pause(100);
-    var res = await F.resume(p), rendue = false, rejoint = false, k;
+    var res = await F.resume(p), rendue = false, rejoint = false, renduAvant = false, k;
     for (k = 0; k < res.length; k++) {
       if (res[k].etat === 0) { await F.ouvrir(p, k); }
     }
     res = await F.resume(p);
     for (k = 0; k < res.length; k++) {
+      if (resumeEnvois(res[k].envois) === 'reprendre ' + CODE6 + ', quitter') renduAvant = true;
+    }
+    for (k = 0; k < res.length; k++) {
+      if (resumeEnvois(res[k].envois) === 'rejoindre WXY789') { rejoint = true; await repondre(p, k, 'nouveau'); }
+    }
+    await pause(100);
+    res = await F.resume(p);
+    for (k = 0; k < res.length; k++) if (res[k].etat === 0) await F.ouvrir(p, k);
+    res = await F.resume(p);
+    for (k = 0; k < res.length; k++) {
       var t = resumeEnvois(res[k].envois);
       if (t === 'reprendre ' + CODE6 + ', quitter' && res[k].envois[0].jeton === 'jeton-a' && res[k].envois[0].protocole === 2) rendue = true;
-      if (t === 'rejoindre WXY789') { rejoint = true; await repondre(p, k, 'nouveau'); }
     }
     var garde = await memoire(p, G.cleSalon);
     s = await sonde(p);
-    r.push({ ok: clic && rendue && rejoint && s.dansSalon && !!garde && garde.indexOf('WXY789') >= 0,
-      texte: 'P5-b1 « ' + oui + ' » : envois par socket ' + JSON.stringify(res.map(function (x) { return resumeEnvois(x.envois); })) + ' ; ancienne place ' + (rendue ? 'rendue' : 'NON rendue') +
+    r.push({ ok: clic && rendue && !renduAvant && rejoint && s.dansSalon && !!garde && garde.indexOf('WXY789') >= 0,
+      texte: 'P5-b1 « ' + oui + ' » : envois par socket ' + JSON.stringify(res.map(function (x) { return resumeEnvois(x.envois); })) + ' ; ancienne place ' + (rendue ? (renduAvant ? 'rendue AVANT l\'entree dans le nouveau salon' : 'rendue apres l\'entree dans le nouveau salon') : 'NON rendue') +
         ', nouveau salon ' + (s.dansSalon && s.salon ? s.salon.code : 'NON rejoint') + ', place memorisee ' + memoireTexte(garde) });
     await p.fermer();
     /* b2) on refuse : l'ancienne partie reprend, rien n'est rejoint */

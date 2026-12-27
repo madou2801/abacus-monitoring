@@ -828,6 +828,11 @@
   /* La demande en cours vient d'un lien d'invitation : un refus se dit alors
      en parlant du lien, et non avec la phrase brute du serveur. */
   var viaInvitation = false;
+  /* Lien d'invitation suivi alors qu'une place est tenue dans un autre salon
+     (12.1) : cette place n'est rendue qu'une fois entre dans le nouveau salon.
+     Un refus du lien (salon expire, complet, autre jeu, code faux) fait
+     reprendre la partie en cours au lieu de la perdre. */
+  var invitationAncienne = null;
   var mancheSalon = 0;          /* numero de manche du dernier etat recu */
   /* Nombre de coups de la manche dans le dernier etat recu. Il part avec chaque
      coup (« numero ») : un coup renvoye apres une reprise, deja applique, est
@@ -1775,6 +1780,17 @@
     return m.message;
   }
 
+  /* Rend la place au serveur (12.1). Connexion ouverte et assise : « quitter »
+     part tout de suite. Connexion coupee (panneau « Connexion perdue », reprise
+     en cours) : rien ne pouvait partir et le siege restait occupe jusqu'a
+     expiration ; une connexion jetable le rend. Rien si la place est tenue
+     par un autre onglet (4001) : elle est a lui. */
+  function libererPlace() {
+    if (remplacee) return;
+    if (ws && ws.readyState === 1 && dansSalon) { envoyer({ type: 'quitter' }); return; }
+    rendrePlace(salon || salonMemorise());
+  }
+
   /* Rend une place tenue dans un salon que l'on quitte sans y etre connecte :
      connexion jetable, « reprendre » puis « quitter », refermee a la reponse
      (comme a la bataille navale). Sans reseau, la place expirera d'elle-meme. */
@@ -1803,18 +1819,18 @@
   }
 
   /* Lien d'invitation alors qu'une partie a distance est en cours dans un autre
-     salon : on demande. Oui, l'ancienne place est rendue (forfait si la manche
-     est entamee) ; non, l'ancienne partie reprend et le lien est oublie. */
+     salon : on demande. Oui : on tente le nouveau salon, et l'ancienne place
+     n'est rendue (forfait si la manche est entamee) qu'une fois entre ; si le
+     lien est refuse, l'ancienne partie reprend. Non : l'ancienne partie
+     reprend et le lien est oublie. */
   function confirmerInvitation(code, garde, modeCharge) {
     ouvrirPanneau('Quitter votre partie en cours ?',
       'Vous avez une partie à distance en cours (salon ' + garde.code + '). Rejoindre le salon ' + code +
       ' vous la fera quitter : votre place y sera rendue, et une manche entamée sera perdue.',
       null,
       'Rejoindre le salon ' + code, function () {
-        rendrePlace(garde);
-        salon = null;
-        memoriserSalon();
         entrerEnLigne(code);
+        invitationAncienne = garde;
       },
       'Reprendre ma partie', function () {
         entrerEnLigne();
@@ -1928,6 +1944,18 @@
       if (m.code === 'PERIME') return;
       var texte = viaInvitation ? texteInvitation(m) : m.message;
       viaInvitation = false;
+      /* Lien refuse alors qu'une place est tenue ailleurs : elle n'a pas ete
+         rendue, on la reprend (12.1). */
+      if (invitationAncienne && !dansSalon) {
+        var ancienne = invitationAncienne;
+        invitationAncienne = null;
+        announce(texte + ' Votre partie en cours reprend.');
+        ouvrirPanneau('Reprise de votre partie', texte + ' Votre partie en cours (salon ' + ancienne.code + ') reprend.', null,
+          'Revenir au jeu à deux', function () { revenirAuLocal('duo', false, false); });
+        salon = ancienne;
+        reprendre();
+        return;
+      }
       /* Plafond de codes : le serveur dit combien attendre. La page le dit et
          ne reessaie pas d'elle-meme : le prochain essai est un geste du joueur. */
       if (m.code === 'TROP_DE_TENTATIVES') {
@@ -1966,6 +1994,10 @@
     }
     if (m.type === 'salon') {
       viaInvitation = false;
+      /* Entre par le lien : la place tenue dans l'autre salon est rendue
+         maintenant, et pas avant (12.1). */
+      if (invitationAncienne && invitationAncienne.code !== m.code) rendrePlace(invitationAncienne);
+      invitationAncienne = null;
       salon = { code: m.code, place: m.place, jeton: m.jeton };
       dansSalon = true; demandeEnCours = false;
       repriseDemarrage = null;
@@ -2223,7 +2255,7 @@
 
   function quitterSalon() {
     arreterReprise();
-    envoyer({ type: 'quitter' });
+    libererPlace();
     salon = null;
     memoriserSalon();
     fermerConnexion();
@@ -2274,8 +2306,12 @@
                  comme tout changement de mode ; sinon le score local revient. */
   function revenirAuLocal(versMode, oublier, aZero) {
     repriseDemarrage = null;
-    remplacee = false;
+    invitationAncienne = null;
     arreterReprise();
+    /* place abandonnee : rendue, meme connexion coupee (sans effet si elle
+       est tenue par un autre onglet) */
+    if (oublier) libererPlace();
+    remplacee = false;
     fermerConnexion();
     salon = null; mancheSalon = 0;
     if (oublier) memoriserSalon();
@@ -2398,8 +2434,8 @@
     var avant = mode;
     if (avant === 'ligne' && this.value !== 'ligne') {
       /* Sans « quitter », le serveur gardait la place : l'adversaire restait
-         devant « En attente », et personne ne pouvait reprendre le salon. */
-      envoyer({ type: 'quitter' });
+         devant « En attente », et personne ne pouvait reprendre le salon.
+         revenirAuLocal(…, oublier) la rend, connexion ouverte ou coupee. */
       revenirAuLocal(this.value, true, true);
       return;
     }

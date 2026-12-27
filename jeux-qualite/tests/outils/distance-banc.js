@@ -29,20 +29,23 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const JEUX = {
   morpion: {
-    dossier: 'morpion', selMode: '#modeSel', local: 'duo', cleSalon: 'morpion.salon',
+    dossier: 'morpion', selMode: '#modeSel', local: 'duo', cleSalon: 'morpion.salon', annonce: 'live', autre: 'puissance4',
+    scores: ['scoreX', 'scoreO', 'scoreD'], quitter: '#resetBtn',
     retour: 'Revenir au jeu à deux', nouvelle: '#newBtn',
     /* 3 x 3 : la place 1 (qui ouvre) gagne par la ligne du haut */
     gain: [0, 3, 1, 4, 2],
     jouer: (page, x) => page.click('[data-idx="' + x + '"]')
   },
   puissance4: {
-    dossier: 'puissance4', selMode: '#modeSel', local: 'duo', cleSalon: 'puissance4.salon',
+    dossier: 'puissance4', selMode: '#modeSel', local: 'duo', cleSalon: 'puissance4.salon', annonce: 'live', autre: 'morpion',
+    scores: ['score1', 'score2', 'scoreD'], quitter: '#resetBtn',
     retour: 'Revenir au jeu à deux', nouvelle: '#newBtn',
     gain: [0, 1, 0, 1, 0, 1, 0],
     jouer: (page, x) => page.click('[data-col="' + x + '"]')
   },
   bataille: {
-    dossier: 'bataille', selMode: '#selMode', local: 'ia', cleSalon: 'bataille.salon',
+    dossier: 'bataille', selMode: '#selMode', local: 'ia', cleSalon: 'bataille.salon', annonce: 'annonce', autre: 'morpion',
+    scores: ['score1', 'score2'], quitter: null,
     retour: 'Revenir à la machine', nouvelle: '#btnManche',
     jouer: (page, x) => page.click('#grilleCible [data-case="' + x + '"]')
   }
@@ -108,15 +111,15 @@ function suivre(page) {
   page.on('websocket', (ws) => {
     page.__d.ouvertes++;
     const n = page.__d.ouvertes;
-    ws.on('framesent', (f) => { let m = null; try { m = JSON.parse(f.payload); } catch (e) {} page.__d.envois.push(Object.assign({ __ws: n, __n: ++page.__d.n }, m || { type: '?' })); });
-    ws.on('framereceived', (f) => { let m = null; try { m = JSON.parse(f.payload); } catch (e) {} if (m) page.__d.recus.push(Object.assign({ __ws: n, __n: ++page.__d.n }, m)); });
+    ws.on('framesent', (f) => { let m = null; try { m = JSON.parse(f.payload); } catch (e) {} page.__d.envois.push(Object.assign({ __ws: n, __n: ++page.__d.n, __t: Date.now() }, m || { type: '?' })); });
+    ws.on('framereceived', (f) => { let m = null; try { m = JSON.parse(f.payload); } catch (e) {} if (m) page.__d.recus.push(Object.assign({ __ws: n, __n: ++page.__d.n, __t: Date.now() }, m)); });
     ws.on('close', () => page.__d.fermetures.push(n));
   });
 }
 
 function outils(nav, jeu, base) {
   const G = JEUX[jeu];
-  const url = (port, suite) => 'http://127.0.0.1:' + port + '/' + G.dossier + '/' + (suite || '');
+  const url = (port, suite, dossier) => 'http://127.0.0.1:' + port + '/' + (dossier || G.dossier) + '/' + (suite || '');
   const pages = [];
   const erreurs = [];
 
@@ -138,7 +141,7 @@ function outils(nav, jeu, base) {
     page.on('pageerror', (e) => erreurs.push(G.dossier + ' : ' + String(e.message).split('\n')[0]));
     suivre(page);
     pages.push(page);
-    await page.goto(url(port, opts.suite));
+    await page.goto(url(port, opts.suite, opts.dossier));
     await page.waitForLoadState('load');
     return page;
   }
@@ -169,8 +172,11 @@ function outils(nav, jeu, base) {
   const cliquer = (page, nom) => page.getByRole('button', { name: nom, exact: true }).click({ timeout: 2000 }).then(() => true, () => false);
   const visible = (page) => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); });
 
+  const annonce = (page) => page.evaluate((id) => document.getElementById(id).textContent, G.annonce);
+  const scores = (page) => page.evaluate((ids) => ids.map((i) => document.getElementById(i).textContent.trim()).join('-'), G.scores);
   async function passerEnLigne(page) {
-    await page.selectOption(G.selMode, 'ligne');
+    const sel = await page.evaluate(() => document.getElementById('selMode') ? '#selMode' : '#modeSel');
+    await page.selectOption(sel, 'ligne');
     await jusqua(page, () => !document.getElementById('panneau').hidden && !!document.getElementById('champCode'));
     await attendre(() => page.__d.ouvertes > 0, 3000);
   }
@@ -197,14 +203,29 @@ function outils(nav, jeu, base) {
     await attendre(() => complet(A) && complet(B));
     return { A, B, code };
   }
+  /* Les pages encore à distance rendent leur place (retour au jeu local)
+     avant de fermer : sinon chaque scénario laisserait ses salons au serveur
+     de la recette (60 au plus par réseau). */
   async function fermerTout() {
+    for (const p of pages) {
+      try {
+        if (p.isClosed()) continue;
+        await p.evaluate(() => {
+          const s = document.getElementById('selMode') || document.getElementById('modeSel');
+          if (!s || s.value !== 'ligne') return;
+          s.value = s.querySelector('option').value;
+          s.dispatchEvent(new Event('change'));
+        });
+      } catch (e) {}
+    }
+    await pause(300);
     for (const p of pages) {
       try { if (!p.isClosed()) await p.context().close(); } catch (e) {}
     }
     pages.length = 0;
   }
   return { G, url, pause, ouvrir, panneau, memoire, salonMemorise, jusqua, attendre, envois, recus, dernierEtat, cliquer, visible,
-    passerEnLigne, creer, rejoindre, salonADeux, fermerTout, erreurs, pages };
+    passerEnLigne, creer, rejoindre, salonADeux, fermerTout, erreurs, pages, annonce, scores };
 }
 
 /* ---------------- Déroulement ---------------- */

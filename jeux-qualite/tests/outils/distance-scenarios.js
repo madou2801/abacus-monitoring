@@ -194,6 +194,88 @@ function scenarios(jeu) {
     dire(!!e && e.protocole === 2 && n === '', 'D3-f serveur actuel (protocole ' + (e ? e.protocole : '?') + ') : note ' + (n ? '« ' + n + ' » AFFICHÉE' : 'absente'));
   };
 
+  /* ------------------------------------------------------------------ */
+  /* 12.1 — places fantômes : l'ancien siège est rendu quand on suit une
+     invitation, mais seulement après l'entrée réussie dans le nouveau
+     salon ; une invitation refusée ne fait pas perdre la partie ; changer
+     de mode connexion coupée rend aussi la place.                       */
+  /* ------------------------------------------------------------------ */
+  /* B voit-il la place p vide (le joueur parti, pas seulement absent) ? */
+  const placeVide = (T, page, p) => { const e = T.dernierEtat(page); const j = e && e.joueurs.find((x) => x.place === p); return !!(j && j.nom === null); };
+  const premierEtatOu = (T, page, pred) => page.__d.recus.find((m) => m.type === 'etat' && pred(m)) || null;
+  async function salonEntame(T, port) {
+    const r = await T.salonADeux(port);
+    if (jeu !== 'bataille') {
+      await T.G.jouer(r.A, T.G.gain[0]);
+      await etatsVus(T, [r.A, r.B], (e) => e.partie.coups === 1);
+    }
+    return r;
+  }
+  async function suivreInvitation(T, A, port, code) {
+    const n0 = A.__d.ouvertes;
+    await A.goto(T.url(port, '?salon=' + code));
+    await T.jusqua(A, () => !document.getElementById('panneau').hidden);
+    const pan = await T.panneau(A);
+    const oui = pan.boutons.find((b) => /^Rejoindre/.test(b));
+    const clic = oui ? await T.cliquer(A, oui) : false;
+    return { pan, oui, clic, n0 };
+  }
+
+  S.P121 = async ({ T, dire, rel }) => {
+    /* a) invitation valide */
+    const { A, B, code: VIEUX } = await salonEntame(T, rel.port);
+    const C = await T.ouvrir(rel.port);
+    const NEUF = await T.creer(C);
+    const inv = await suivreInvitation(T, A, rel.port, NEUF);
+    const entre = await T.attendre(() => T.recus(A, 'salon').find((m) => m.code === NEUF), 5000);
+    const libre = await T.attendre(() => placeVide(T, B, 1), 5000);
+    const vu = premierEtatOu(T, B, (e) => { const j = e.joueurs.find((x) => x.place === 1); return j && j.nom === null; });
+    const mem = await T.salonMemorise(A);
+    dire(inv.clic && !!entre && !!libre && !!vu && vu.__t >= entre.__t && mem && mem.code === NEUF,
+      'P121-a place tenue dans ' + VIEUX + ', lien vers ' + NEUF + ' : confirmation « ' + inv.pan.titre + ' » [' + inv.pan.boutons.join(' | ') + '] ; ' +
+      'entrée dans ' + NEUF + ' ' + (entre ? 'faite' : 'NON faite') + ' ; ancien siège ' + (libre ? 'rendu (B voit la place 1 vide)' : 'ENCORE OCCUPÉ') +
+      (vu && entre ? ', ' + (vu.__t >= entre.__t ? 'après' : 'AVANT') + ' l’entrée dans le nouveau' : '') + ' ; place mémorisée ' + (mem ? mem.code : 'aucune'));
+    await T.fermerTout();
+
+    /* b) invitation refusée (code faux ou expiré, salon complet, autre jeu) :
+          la partie en cours reprend, rien n'est rendu */
+    const cas = [['code inconnu (salon expiré ou code faux)', async () => 'ZZZZZZ'],
+      ['salon complet', async () => (await T.salonADeux(rel.port)).code],
+      ['autre jeu', async () => { const X = await T.ouvrir(rel.port, { dossier: T.G.autre }); return T.creer(X); }]];
+    for (const [nom, fabriquer] of cas) {
+      const r = await salonEntame(T, rel.port);
+      const code = await fabriquer();
+      const i2 = await suivreInvitation(T, r.A, rel.port, code);
+      /* repris : B voit de nouveau A présent à sa place (une connexion jetable
+         qui rend la place ne compte pas : elle repart aussitôt) */
+      const present = () => { const e = T.dernierEtat(r.B); const j = e && e.joueurs.find((x) => x.place === 1); return !!(j && j.nom !== null && j.present); };
+      await pause(800);
+      const repris = await T.attendre(present, 6000);
+      await pause(600);
+      const occupe = !placeVide(T, r.B, 1) && present();
+      const m2 = await T.salonMemorise(r.A), dit = await T.annonce(r.A), pan = await T.panneau(r.A);
+      const coups = jeu === 'bataille' ? null : (T.dernierEtat(r.A) || { partie: {} }).partie.coups;
+      dire(i2.clic && !!repris && occupe && m2 && m2.code === r.code && (coups === null || coups === 1) && /salon|lien/i.test(dit + ' ' + pan.texte),
+        'P121-b lien refusé (' + nom + ', ' + code + ') : partie ' + r.code + ' ' + (repris ? 'reprise' : 'PERDUE') + (coups !== null ? ' (' + coups + ' coup)' : '') +
+        ', siège ' + (occupe ? 'gardé' : 'RENDU') + ', place mémorisée ' + (m2 ? m2.code : 'aucune') + ', dit « ' + (dit || pan.texte).slice(0, 110) + ' »');
+      await T.fermerTout();
+    }
+
+    /* c) changement de mode alors que la connexion est coupée : la place est rendue */
+    {
+      const r = await salonEntame(T, rel.port);
+      rel.couper();
+      await T.jusqua(r.A, () => /Connexion perdue/.test(document.getElementById('panTitre').textContent) && !document.getElementById('panneau').hidden);
+      await r.A.selectOption(T.G.selMode, T.G.local);
+      const avant = T.recus(r.B, 'salon').length;
+      await T.visible(r.B);
+      await T.attendre(() => T.recus(r.B, 'salon').length > avant, 6000);
+      const libre2 = await T.attendre(() => placeVide(T, r.B, 1), 4000);
+      const m3 = await T.salonMemorise(r.A);
+      dire(!!libre2 && !m3, 'P121-c connexion coupée, A passe au jeu local : siège ' + (libre2 ? 'rendu' : 'ENCORE OCCUPÉ (place fantôme)') + ', place mémorisée ' + (m3 ? m3.code : 'oubliée'));
+    }
+  };
+
   return S;
 }
 
