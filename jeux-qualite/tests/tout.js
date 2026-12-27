@@ -32,7 +32,7 @@ const COURANTS = [
   'ecrans/mise-en-page.js',
   /* styles au choix (moderne, réaliste, années 1950) */
   'styles/fichiers.js', 'bataille/styles.js', 'solitaire/styles.js', 'taquin/styles.js',
-  'dames/styles.js', 'awale/styles.js', 'memory/styles.js', 'puissance4/styles.js', 'morpion/styles.js',
+  'dames/styles.js', 'awale/styles.js', 'memory/styles.js', 'puissance4/styles.js', 'morpion/styles.js', 'echecs/styles.js',
   /* ces trois-là sont eux-mêmes des lanceurs : ils enchaînent les bancs de leur jeu */
   'taupes/tout.js', 'morpion/tout.js', 'puissance4/tout.js'
 ];
