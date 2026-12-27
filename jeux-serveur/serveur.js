@@ -159,6 +159,14 @@ class Connexion {
     socket.on('data', garde('trame', (bloc) => this.recevoir(bloc), () => this.terminer()));
     socket.on('error', garde('socket', () => this.terminer()));
     socket.on('close', garde('socket', () => this.terminer()));
+    /* Les sockets du serveur HTTP sont « à moitié ouvrables » : un client qui
+       ferme sa moitié (FIN) sans trame de fermeture ne déclenche pas 'close'
+       tant que le serveur garde la sienne. Le joueur restait alors « présent »
+       jusqu'à la sonde de vie (25 à 50 s). Il ne peut plus rien envoyer : on
+       termine aussitôt, sa place se libère et l'adversaire le voit absent.
+       Après notre propre fermeture (trame Close envoyée), terminer() ne fait
+       plus rien. */
+    socket.on('end', garde('socket', () => this.terminer()));
   }
 
   recevoir(bloc) {
