@@ -16,7 +16,10 @@ indiquée. Ce qui n'a pas pu être vérifié est écrit comme tel.
 
 ## 0. Mise à jour du 2026-12-27 (prime sur les sections suivantes)
 
-- **Version candidate figée** : étiquette `recre-candidate-2026-12-27`.
+- **Version candidate figée** : le commit qui porte cette mise à jour
+  (`git log -1 --format=%H -- jeux-qualite/REPRISE.md`) ; son empreinte exacte
+  est en tête de chaque paquet de contre-revue. L'étiquette git n'a pas pu être
+  poussée (connexion coupée par le serveur à chaque essai) : aucune étiquette.
   La recette générale a été jouée sur `00fda0d` : **71 bancs sur 71, 1 711
   contrôles** (`node jeux-qualite/tests/tout.js --long`), en Chromium sans
   affichage seulement : Firefox et WebKit ne sont pas installés sur la machine,
