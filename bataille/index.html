@@ -1624,6 +1624,7 @@
     }
     aAnimer = { moi: -1, cible: -1 };
     sauver();
+    garderBrouillon();
   }
 
   /* ---------------- Déroulement ---------------- */
@@ -1841,7 +1842,42 @@
 
   var mancheLigne;                 /* numéro de la manche en cours, donné par le serveur */
   var cleBrouillon = '';           /* salon, manche et place du placement en cours */
+  /* 12.2 — brouillon du placement à distance. Le serveur ne connaît la flotte
+     qu'une fois validée : avant, elle n'existait que dans la page, et un
+     rechargement la perdait. Elle est gardée ici, sous CLE_BROUILLON, avec la
+     clé salon/manche/place (cleBrouillon) : reprise seulement pour ce salon,
+     cette manche et cette place, effacée quand la manche change, à la
+     validation confirmée par le serveur et en quittant le salon. Seulement sa
+     propre flotte (navire, case de départ, sens) : la page ne reçoit jamais
+     celle d'en face, et ne garde rien d'autre. */
+  var CLE_BROUILLON = 'bataille.brouillon';
   var coupsConnus = 0;             /* coups joués dans la manche, selon le dernier état reçu */
+
+  function garderBrouillon() {
+    if (mode !== 'ligne' || !salon || remplacee || !cleBrouillon) return;
+    var p = salon.place;
+    if (phase !== 'placement' || pret[p]) return;
+    try {
+      if (!flottes[p].length) { window.localStorage.removeItem(CLE_BROUILLON); return; }
+      window.localStorage.setItem(CLE_BROUILLON, JSON.stringify({ cle: cleBrouillon, flotte: flottes[p].map(function (n) {
+        return { cle: n.cle, depart: n.cases[0], sens: n.sens };
+      }) }));
+    } catch (e) {}
+  }
+
+  /* Le brouillon de cette clé, ou null ; celui d'une autre clé est effacé. */
+  function lireBrouillon(cle) {
+    var b = null;
+    try { b = JSON.parse(window.localStorage.getItem(CLE_BROUILLON) || 'null'); } catch (e) { b = null; }
+    if (!b) return null;
+    if (b.cle !== cle || !b.flotte || typeof b.flotte.length !== 'number') { effacerBrouillon(); return null; }
+    return b.flotte;
+  }
+
+  function effacerBrouillon() {
+    if (remplacee) return;              /* il appartient à l'onglet qui joue */
+    try { window.localStorage.removeItem(CLE_BROUILLON); } catch (e) {}
+  }
 
   /* Un coup ou une demande de revanche porte le numéro de sa manche : arrivé
      après la revanche, le serveur le refuse au lieu de le jouer dans la suivante. */
@@ -2106,7 +2142,7 @@
   function revenirAuLocal(oublier) {
     repriseAuDepart = false;
     arreterRelance();
-    if (oublier) libererPlace();
+    if (oublier) { libererPlace(); effacerBrouillon(); }
     fermerConnexion();
     salon = null;
     if (oublier) memoriserSalon();
@@ -2263,6 +2299,7 @@
   function quitterSalon() {
     arreterRelance();
     libererPlace();
+    effacerBrouillon();
     salon = null;
     memoriserSalon();
     fermerConnexion();
@@ -2446,8 +2483,20 @@
       flottes[moiP] = p.maFlotte.map(function (n) {
         return { cle: n.cle, nom: n.nom, taille: n.taille, cases: n.cases, touches: n.touches, sens: n.sens };
       });
+      effacerBrouillon();               /* le serveur tient la flotte validée */
     } else if (cle !== cleBrouillon) {
+      /* Premier état de ce salon, de cette manche ou de cette place (après un
+         rechargement, par exemple) : le brouillon gardé est repris, navire par
+         navire, avec les contrôles d'une pose à la main. */
       flottes[moiP] = [];
+      var brouillon = lireBrouillon(cle) || [];
+      for (var b = 0; b < brouillon.length; b++) {
+        if (brouillon[b]) poser(moiP, brouillon[b].cle, brouillon[b].depart, brouillon[b].sens);
+      }
+      navireRetenu = null;
+      for (var r = 0; r < modele.length; r++) {
+        if (!navirePose(moiP, modele[r].cle)) { navireRetenu = modele[r].cle; break; }
+      }
     }
     cleBrouillon = cle;
     flottes[adv] = [];

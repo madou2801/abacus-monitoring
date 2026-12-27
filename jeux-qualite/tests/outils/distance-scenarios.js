@@ -334,6 +334,106 @@ function scenarios(jeu) {
       (r.verdict === 'true' ? 'AFFICHÉ' : 'masqué') + ', ' + r.pions + ' pion(s) du salon sur le plateau');
   };
 
+  /* ------------------------------------------------------------------ */
+  /* 12.2 — bataille : le brouillon de placement survit au rechargement,
+     avec la phase exacte ; rien de la flotte adverse n'est reçu ni gardé. */
+  /* ------------------------------------------------------------------ */
+  if (jeu === 'bataille') S.P122 = async ({ T, dire, rel }) => {
+    const etatPage = (p) => p.evaluate(() => {
+      const e = window.__bataille.etat();
+      return { phase: e.phase, pret: e.pret, flottes: e.flottes, tirs: e.tirs, pretActif: !document.getElementById('btnPret').disabled,
+        panneau: document.getElementById('panneau').hidden ? '' : document.getElementById('panTitre').textContent };
+    });
+    const resumeFlotte = (f) => f.map((n) => n.cle + ':' + n.cases.join('.')).sort().join(' ');
+    const stockage = (p) => p.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^bataille\./.test(k)) o[k] = localStorage.getItem(k); } return o; });
+    const recharger = async (p) => {
+      const s0 = T.recus(p, 'salon').length;
+      await p.reload();
+      await p.waitForFunction(() => window.__bataille);
+      await T.attendre(() => T.recus(p, 'salon').length > s0 && T.dernierEtat(p).__n > T.recus(p, 'salon').slice(-1)[0].__n);
+      await pause(300);
+    };
+
+    const { A, B, code } = await T.salonADeux(rel.port);
+    /* 1) placement en cours (flotte complète, pas encore validée), rechargement */
+    await A.click('#btnHasard');
+    const avant = await etatPage(A);
+    const st = await stockage(A);
+    await recharger(A);
+    const apres = await etatPage(A);
+    dire(avant.flottes[1].length === 5 && resumeFlotte(apres.flottes[1]) === resumeFlotte(avant.flottes[1]) && apres.phase === 'placement' && !apres.pret[1] && apres.pretActif && apres.panneau === '',
+      'P122-a placement en cours puis rechargement : flotte ' + (resumeFlotte(apres.flottes[1]) === resumeFlotte(avant.flottes[1]) ? 'retrouvée' : 'PERDUE (' + apres.flottes[1].length + ' navire(s))') +
+      ', phase ' + apres.phase + ', « Prêt » ' + (apres.pretActif ? 'actif' : 'inactif') + (apres.panneau ? ', panneau « ' + apres.panneau + ' »' : ''));
+    /* ce qui est gardé : sa propre flotte seulement, liée au salon, à la manche et à la place */
+    const brouillons = Object.keys(st).filter((k) => k !== 'bataille.salon' && k !== 'bataille.nom' && k !== 'bataille.v1');
+    let propre = brouillons.length === 1, detail = brouillons.map((k) => k + '=' + st[k]).join(' ; ');
+    if (propre) {
+      try {
+        const b = JSON.parse(st[brouillons[0]]);
+        const cles = Object.keys(b).sort().join(',');
+        propre = cles === 'cle,flotte' && b.cle === code + '/1/1' && b.flotte.length === 5 &&
+          b.flotte.every((n) => Object.keys(n).sort().join(',') === 'cle,depart,sens');
+      } catch (e) { propre = false; }
+    }
+    dire(propre, 'P122-b brouillon gardé : ' + (detail || 'RIEN') + ' (attendu une entrée { cle: salon/manche/place, flotte: [cle, depart, sens] })');
+
+    /* 2) prêt : B valide et recharge ; A valide ; puis partie, rechargement de A */
+    await B.click('#btnHasard'); await B.click('#btnPret');
+    await etatsVus(T, [B], (e) => e.partie.pret[2]);
+    const flotteB = (await etatPage(B)).flottes[2];
+    await recharger(B);
+    const b2 = await etatPage(B);
+    dire(b2.pret[2] && /Flotte en place/.test(b2.panneau) && resumeFlotte(b2.flottes[2]) === resumeFlotte(flotteB),
+      'P122-c prêt puis rechargement : ' + (b2.pret[2] ? 'prêt' : 'PAS prêt') + ', panneau « ' + b2.panneau + ' », flotte ' + (resumeFlotte(b2.flottes[2]) === resumeFlotte(flotteB) ? 'retrouvée' : 'DIFFÉRENTE'));
+    await A.click('#btnPret');
+    await etatsVus(T, [A, B], (e) => e.partie.phase === 'bataille');
+    const stA = await stockage(A);
+    const resteBrouillon = Object.keys(stA).filter((k) => /brouillon/.test(k));
+    for (let k = 0; k < 4; k++) {
+      const e = T.dernierEtat(A), qui = e.partie.trait === 1 ? A : B, n = e.partie.coups;
+      await T.G.jouer(qui, 50 + k);
+      await etatsVus(T, [A, B], (x) => x.partie.coups > n);
+    }
+    const a3 = await etatPage(A);
+    await recharger(A);
+    const a4 = await etatPage(A);
+    dire(a4.phase === 'bataille' && resumeFlotte(a4.flottes[1]) === resumeFlotte(a3.flottes[1]) && a4.tirs[1].join('') === a3.tirs[1].join('') && a4.tirs[2].join('') === a3.tirs[2].join('') && resteBrouillon.length === 0,
+      'P122-d partie puis rechargement : phase ' + a4.phase + ', flotte et tirs ' + (a4.tirs[1].join('') === a3.tirs[1].join('') ? 'retrouvés' : 'DIFFÉRENTS') +
+      ' ; brouillon effacé à la validation : ' + (resteBrouillon.length ? 'NON (' + resteBrouillon.join(',') + ')' : 'oui'));
+
+    /* 3) manche suivante : le brouillon de la manche 1 ne revient pas */
+    await batailleJusquaLaFin(T, A, B);
+    await A.click('#btnManche');
+    await etatsVus(T, [A, B], (e) => e.manche === 2);
+    await A.click('#btnHasard');
+    const m2 = await etatPage(A);
+    /* un brouillon d'une autre manche, glissé à la main, n'est pas repris */
+    await A.evaluate((c) => { localStorage.setItem('bataille.brouillon', JSON.stringify({ cle: c + '/1/1', flotte: [{ cle: 'torpilleur', depart: 0, sens: 'h' }] })); }, code);
+    await recharger(A);
+    const m3 = await etatPage(A);
+    const stM = await stockage(A);
+    dire(m2.flottes[1].length === 5 && m3.flottes[1].length === 0 && m3.phase === 'placement' && !stM['bataille.brouillon'],
+      'P122-e manche 2, brouillon d’une autre manche en mémoire puis rechargement : ' + m3.flottes[1].length + ' navire(s) repris (attendu 0), brouillon ' + (stM['bataille.brouillon'] ? 'ENCORE là' : 'effacé'));
+
+    /* 4) en lecture : aucun message reçu ne livre la flotte adverse */
+    const AUTORISE = 'coulesChezLui,coups,fini,hauteur,largeur,maFlotte,mesTirs,phase,pret,tirsRecus,trait';
+    const fuites = [];
+    for (const [nom, p, moi] of [['A', A, 1], ['B', B, 2]]) {
+      for (const e of T.recus(p, 'etat')) {
+        const cles = Object.keys(e.partie).sort().join(',');
+        if (cles !== AUTORISE) fuites.push(nom + ' champs ' + cles);
+        if (e.vous !== moi) fuites.push(nom + ' vue de la place ' + e.vous);
+        for (const n of e.partie.coulesChezLui || []) {
+          if (!n.cases.every((c) => e.partie.mesTirs[c] === 2)) fuites.push(nom + ' navire « coulé » ' + n.cle + ' sur des cases non touchées');
+        }
+      }
+      const autres = T.recus(p).filter((m) => m.type !== 'etat' && JSON.stringify(m).indexOf('flotte') >= 0);
+      if (autres.length) fuites.push(nom + ' ' + autres.length + ' autre(s) message(s) parlant de flotte');
+    }
+    const nEtats = T.recus(A, 'etat').length + T.recus(B, 'etat').length;
+    dire(fuites.length === 0, 'P122-f ' + nEtats + ' états reçus examinés : ' + (fuites.length ? 'FUITES : ' + fuites.slice(0, 4).join(' ; ') : 'seulement sa flotte, ses tirs, les tirs reçus et les navires qu’on a coulés soi-même'));
+  };
+
   return S;
 }
 
