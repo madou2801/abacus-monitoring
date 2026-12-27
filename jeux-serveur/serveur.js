@@ -9,9 +9,11 @@
  *   JEUX_RACINE  dossier servi en statique (le dépôt par défaut)
  *   JEUX_HOTE    adresse d'écoute (défaut 127.0.0.1 : seul le mandataire local
  *                atteint le serveur)
- *   JEUX_SAUVEGARDE fichier où écrire les salons à l'arrêt demandé, pour les
- *                retrouver au démarrage suivant (aucun par défaut : sans
- *                cette variable, un redémarrage efface les parties)
+ *   JEUX_SAUVEGARDE fichier où écrire les salons (toutes les
+ *                JEUX_SAUVEGARDE_MS s'ils ont changé, aux transitions et à
+ *                l'arrêt demandé), pour les retrouver au démarrage suivant
+ *                (aucun par défaut : sans cette variable, un redémarrage
+ *                efface les parties)
  *   JEUX_PROXYS  adresses des mandataires de confiance, séparées par des
  *                virgules (« 127.0.0.1,::1 » par défaut). L'adresse du joueur
  *                n'est lue dans X-Real-IP que si la connexion vient de l'un
@@ -45,7 +47,7 @@ const RACINE = path.resolve(process.env.JEUX_RACINE || path.join(__dirname, '..'
 const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'echecs', 'polices', 'styles'];
 
 const MAX_MESSAGE = 64 * 1024;
-const SALON_INACTIF_MS = 2 * 60 * 60 * 1000;   /* deux heures sans un mot : le salon s'efface */
+const SALON_INACTIF_MS = reglage('SALON_INACTIF_MS', 2 * 60 * 60 * 1000);   /* deux heures sans un mot : le salon s'efface */
 const PING_MS = 25 * 1000;
 
 /* Bornes. Sans elles, une seule connexion suffit à épuiser la mémoire : un
@@ -63,8 +65,10 @@ const MAX_SALONS = reglage('MAX_SALONS', 2000);
 const MAX_SALONS_PAR_IP = reglage('MAX_SALONS_PAR_IP', 60);
 const MAX_CONNEXIONS_PAR_IP = reglage('MAX_CONNEXIONS_PAR_IP', 100);
 
-/* Codes de salon essayés en vain : deux seaux à jetons. Seul un code faux
-   reçu par « rejoindre » coûte un jeton, dans les deux seaux ; une entrée
+/* Codes de salon essayés en vain : deux seaux à jetons. Toute recherche
+   infructueuse de « rejoindre » coûte un jeton, dans les deux seaux (D1) :
+   code inexistant, salon expiré, salon complet, salon d'un autre jeu — les
+   trois derniers apprennent qu'un code existe ou a existé. Une entrée
    réussie et une reprise n'en coûtent jamais. Seau vide : refus immédiat,
    avec l'attente avant le prochain jeton, sans examiner le code ; aucune
    file d'attente, aucune coupure.
@@ -92,7 +96,7 @@ const PROXYS = String(process.env.JEUX_PROXYS || '127.0.0.1,::1').split(',')
 const ORIGINES = String(process.env.JEUX_ORIGINES || '').split(',')
   .map((x) => x.trim().toLowerCase()).filter(Boolean);
 /* Un salon que personne n'a jamais rejoint ne mérite pas deux heures. */
-const SALON_ORPHELIN_MS = 10 * 60 * 1000;
+const SALON_ORPHELIN_MS = reglage('SALON_ORPHELIN_MS', 10 * 60 * 1000);
 
 /* Une table n'est consultée que sur ses propres clés. Sans cela « constructor »
    ou « __proto__ » renvoient une valeur héritée, et le serveur tombe en
@@ -155,6 +159,14 @@ class Connexion {
     socket.on('data', garde('trame', (bloc) => this.recevoir(bloc), () => this.terminer()));
     socket.on('error', garde('socket', () => this.terminer()));
     socket.on('close', garde('socket', () => this.terminer()));
+    /* Les sockets du serveur HTTP sont « à moitié ouvrables » : un client qui
+       ferme sa moitié (FIN) sans trame de fermeture ne déclenche pas 'close'
+       tant que le serveur garde la sienne. Le joueur restait alors « présent »
+       jusqu'à la sonde de vie (25 à 50 s). Il ne peut plus rien envoyer : on
+       termine aussitôt, sa place se libère et l'adversaire le voit absent.
+       Après notre propre fermeture (trame Close envoyée), terminer() ne fait
+       plus rien. */
+    socket.on('end', garde('socket', () => this.terminer()));
   }
 
   recevoir(bloc) {
@@ -669,16 +681,69 @@ function creerSalon(jeu, options, ip) {
   return salon;
 }
 
-/* ---- Les salons survivent à un redémarrage demandé ---------------------- */
+/* Un salon est expiré quand personne n'y est connecté et qu'il a passé son
+   délai : SALON_INACTIF_MS sans un mot, ou SALON_ORPHELIN_MS sans jamais
+   avoir été complet. Le balayage les efface toutes les minutes ; entre deux
+   balayages, ils ne doivent plus être joignables ni se distinguer d'un code
+   inexistant. */
+function salonExpire(salon, maintenant) {
+  if (salon.joueurs.some((j) => j.conn && j.conn.ouverte)) return false;
+  if (maintenant - salon.touche > SALON_INACTIF_MS) return true;
+  return !salon.complete && maintenant - salon.ouvertLe > SALON_ORPHELIN_MS;
+}
 
-/* Un déploiement redémarre le serveur ; sans cela chaque mise à jour effaçait
-   toutes les parties en cours. À l'arrêt demandé (SIGTERM, SIGINT) les salons
-   sont écrits dans JEUX_SAUVEGARDE ; au démarrage ils sont relus, puis le
-   fichier est supprimé pour ne jamais resservir. Après une exception non
-   rattrapée, rien n'est écrit : cet état-là n'est plus fiable.
-   Garantie exacte : seul l'arrêt demandé écrit. Un arrêt brutal (SIGKILL,
-   panne de la machine, exception) perd tout ce qui s'est passé depuis le
-   dernier démarrage, coups confirmés compris. */
+/* Le salon que désigne un code, ou null s'il n'existe pas ou plus. Un salon
+   expiré trouvé ici est effacé sur-le-champ, comme l'aurait fait le balayage. */
+function salonVivant(code, maintenant) {
+  const salon = salons.get(code);
+  if (!salon) return null;
+  if (salonExpire(salon, maintenant)) { salons.delete(code); salonModifie(); return null; }
+  return salon;
+}
+
+/* ---- Les salons survivent à un redémarrage (D4) ------------------------- */
+
+/* Un déploiement, une panne ou un arrêt brutal redémarrent le serveur ; sans
+   sauvegarde chaque fois toutes les parties en cours étaient perdues.
+   Les salons sont écrits dans JEUX_SAUVEGARDE :
+   - toutes les SAUVEGARDE_MS (5 s par défaut, JEUX_SAUVEGARDE_MS), seulement
+     si quelque chose a changé depuis la dernière écriture ;
+   - peu après chaque transition importante : création d'un salon, arrivée
+     du second joueur (début de partie), fin de manche, revanche, départ
+     volontaire (et donc fin de partie quand le dernier joueur s'en va). Les
+     transitions rapprochées sont regroupées : au plus une écriture toutes les
+     SAUVEGARDE_ECART_MS (250 ms) ;
+   - à l'arrêt demandé (SIGTERM, SIGINT).
+   Les écritures sont synchrones dans l'unique fil du serveur : jamais deux à
+   la fois, et chacune photographie un état cohérent (un coup, la fin de
+   manche et le score qu'elle donne sont appliqués dans le même message).
+   Après une exception non rattrapée, plus rien n'est écrit : l'état d'après
+   la panne n'est plus fiable, la dernière sauvegarde reste celle d'avant.
+   Au démarrage, le fichier est relu mais n'est plus effacé : il reste la
+   dernière photographie valable jusqu'à la suivante.
+
+   Garantie exacte : un coup confirmé est sur disque (fsync) au plus
+   SAUVEGARDE_MS + la durée d'une écriture après sa confirmation ; une
+   transition, au plus SAUVEGARDE_ECART_MS après. Fenêtre de perte en cas
+   d'arrêt brutal (SIGKILL, panne de courant, manque de mémoire) : les coups
+   ordinaires des 5 dernières secondes au plus. Disque plein ou droits
+   insuffisants : l'écriture échoue, c'est journalisé (une fois par cause),
+   la sauvegarde précédente reste intacte et l'écriture est retentée.
+
+   Boucle de pannes : un état relu qui ferait tomber le serveur serait relu à
+   chaque redémarrage. Deux défenses :
+   - chaque salon relu est validé seul (forme de l'état, vue calculable) ; un
+     salon qui échoue ou lève une exception est écarté ;
+   - un compteur de démarrages ratés (fichier JEUX_SAUVEGARDE.demarrages) :
+     incrémenté à chaque démarrage arrivé à l'écoute, effacé après
+     SAUVEGARDE_STABLE_MS (60 s) de marche ou à l'arrêt demandé. Si MAX_DEMARRAGES_RATES (3) démarrages
+     de suite ne sont pas allés jusque-là, la sauvegarde est mise de côté
+     (JEUX_SAUVEGARDE.ecartee, gardée pour l'enquête) et le serveur démarre
+     sans salon. Un fichier illisible ou d'une autre version est mis de côté
+     de la même façon. Limite : un arrêt brutal sans rapport avec les salons
+     (SIGKILL, manque de mémoire) ne se distingue pas d'une panne ; trois de
+     suite en moins de 60 s chacun mettent aussi la sauvegarde de côté. Elle
+     n'est pas perdue : la renommer en JEUX_SAUVEGARDE la fait relire. */
 
 /* Le fichier porte les jetons des joueurs : s'il tombait dans un dossier
    servi, n'importe qui pourrait le télécharger et prendre leur place. La
@@ -707,9 +772,20 @@ const SAUVEGARDE = (() => {
 /* À augmenter dès que la forme d'un état de jeu change : une sauvegarde
    d'une autre version est ignorée plutôt que relue de travers. */
 const VERSION_SAUVEGARDE = 1;
+const SAUVEGARDE_MS = reglage('SAUVEGARDE_MS', 5000);
+const SAUVEGARDE_ECART_MS = reglage('SAUVEGARDE_ECART_MS', 250);
+const SAUVEGARDE_STABLE_MS = reglage('SAUVEGARDE_STABLE_MS', 60 * 1000);
+const MAX_DEMARRAGES_RATES = reglage('MAX_DEMARRAGES_RATES', 3);
+const COMPTEUR_DEMARRAGES = SAUVEGARDE ? SAUVEGARDE + '.demarrages' : '';
+const SAUVEGARDE_ECARTEE = SAUVEGARDE ? SAUVEGARDE + '.ecartee' : '';
 
+/* Écrit tous les salons ; lève une exception si l'écriture échoue (la
+   sauvegarde précédente reste alors entière). Renvoie la ligne de journal
+   (nombre, octets, durée) : l'arrêt demandé la journalise, les écritures
+   périodiques se taisent, sauf au banc d'essai. */
 function ecrireSalons() {
-  if (!SAUVEGARDE) return;
+  if (!SAUVEGARDE) return '';
+  const debut = process.hrtime.bigint();
   const liste = [];
   for (const s of salons.values()) {
     liste.push({
@@ -742,25 +818,151 @@ function ecrireSalons() {
     try { fs.unlinkSync(provisoire); } catch (x) {}
     throw e;
   }
-  console.log(liste.length + ' salon(s) écrit(s) dans ' + SAUVEGARDE);
+  return liste.length + ' salon(s) écrit(s) dans ' + SAUVEGARDE + ' (' + Buffer.byteLength(texte) + ' octets, ' +
+    (Number(process.hrtime.bigint() - debut) / 1e6).toFixed(2) + ' ms)';
+}
+
+/* ---- Quand écrire --------------------------------------------------------- */
+
+let salonsModifies = false;        /* vrai si un salon a changé depuis la dernière écriture */
+let derniereEcriture = 0;
+let ecritureProgrammee = null;
+let dernierEchec = '';             /* cause de la dernière écriture ratée, journalisée une fois */
+
+/* Un salon a changé : il sera écrit au prochain tour périodique. */
+function salonModifie() { salonsModifies = true; }
+
+/* Écrit les salons s'ils ont changé. Un échec est journalisé une fois par
+   cause (pas une ligne toutes les 5 s sur un disque plein) et retenté. */
+function sauverSiModifie() {
+  if (!SAUVEGARDE || !salonsModifies || arretEnCours) return;
+  salonsModifies = false;
+  try {
+    const ligne = ecrireSalons();
+    if (process.env.JEUX_ESSAI === '1') console.log(ligne);
+    derniereEcriture = Date.now();
+    if (dernierEchec) { console.error('Sauvegarde des salons rétablie.'); dernierEchec = ''; }
+  } catch (e) {
+    salonsModifies = true;
+    derniereEcriture = Date.now();
+    const cause = (e && (e.code || e.message)) || String(e);
+    if (cause !== dernierEchec) { console.error('Salons non écrits : ' + (e && e.message)); dernierEchec = cause; }
+  }
+}
+
+/* Une transition importante : écriture dès que possible, au plus une toutes
+   les SAUVEGARDE_ECART_MS ; celles qui arrivent entre-temps sont regroupées. */
+function transition() {
+  if (!SAUVEGARDE) return;
+  salonsModifies = true;
+  if (ecritureProgrammee) return;
+  const delai = Math.max(0, derniereEcriture + SAUVEGARDE_ECART_MS - Date.now());
+  ecritureProgrammee = setTimeout(garde('sauvegarde', () => { ecritureProgrammee = null; sauverSiModifie(); }), delai);
+  if (ecritureProgrammee.unref) ecritureProgrammee.unref();
+}
+
+/* ---- Compteur de démarrages ratés ----------------------------------------- */
+
+function lireCompteur() {
+  try { const n = parseInt(fs.readFileSync(COMPTEUR_DEMARRAGES, 'utf8'), 10); return n > 0 ? n : 0; }
+  catch (e) { return 0; }
+}
+function ecrireCompteur(n) {
+  try { fs.writeFileSync(COMPTEUR_DEMARRAGES, String(n), { mode: 0o600 }); }
+  catch (e) { console.error('Compteur de démarrages non écrit (' + (e.code || e.message) + ').'); }
+}
+function effacerCompteur() { if (COMPTEUR_DEMARRAGES) { try { fs.unlinkSync(COMPTEUR_DEMARRAGES); } catch (e) {} } }
+let demarragesRates = 0;
+let paniqueEssai = false;
+/* Appelé une fois le serveur à l'écoute : ce démarrage compte comme raté
+   tant qu'il n'a pas tenu SAUVEGARDE_STABLE_MS. */
+function demarrageCompte() {
+  if (!SAUVEGARDE) return;
+  ecrireCompteur(demarragesRates + 1);
+  const stable = setTimeout(garde('sauvegarde', effacerCompteur), SAUVEGARDE_STABLE_MS);
+  if (stable.unref) stable.unref();
+  /* Banc d'essai seulement (voir relireSalons). Inerte sans JEUX_ESSAI=1. */
+  if (paniqueEssai) setTimeout(() => { throw new Error('panne au démarrage provoquée par le banc d’essai'); }, 100);
+}
+
+/* Met la sauvegarde de côté, lisible par son seul propriétaire (elle porte des
+   jetons), pour l'enquête ; elle ne sera plus relue. */
+function mettreDeCote(raison) {
+  try {
+    fs.renameSync(SAUVEGARDE, SAUVEGARDE_ECARTEE);
+    try { fs.chmodSync(SAUVEGARDE_ECARTEE, 0o600); } catch (e) {}
+    console.error('Sauvegarde des salons mise de côté (' + raison + ') : ' + SAUVEGARDE_ECARTEE);
+  } catch (e) {
+    if (e.code !== 'ENOENT') console.error('Sauvegarde des salons non mise de côté (' + (e.code || e.message) + ').');
+  }
+}
+
+/* ---- Validation d'un état relu -------------------------------------------- */
+
+const estEntier = (v, min, max) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const tableau = (t, n, min, max) => Array.isArray(t) && t.length === n && t.every((v) => estEntier(v, min, max));
+
+/* Vrai si l'état relu a exactement la forme qu'aurait produite ce serveur
+   pour ce jeu et ces options. Un état d'une autre forme ferait lever les
+   règles ou la vue plus tard : mieux vaut écarter le salon tout de suite. */
+function etatValide(jeu, options, e) {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
+  if (!estEntier(e.trait, 1, 2) || !estEntier(e.fini, 0, 3) || !Array.isArray(e.coups)) return false;
+  if (jeu === 'morpion' || jeu === 'puissance4') {
+    const g = jeu === 'morpion' ? MORPION_GRILLES[options.grille] : P4_GRILLES[options.grille];
+    const l = jeu === 'morpion' ? g.n : g.l, h = jeu === 'morpion' ? g.n : g.h;
+    if (e.largeur !== l || e.hauteur !== h || e.align !== (jeu === 'morpion' ? g.align : 4)) return false;
+    if (!tableau(e.cases, l * h, 0, 2) || !Array.isArray(e.ligne) || !e.ligne.every((v) => estEntier(v, 0, l * h - 1))) return false;
+    if (!e.coups.every((v) => estEntier(v, 0, (jeu === 'morpion' ? l * h : l) - 1))) return false;
+    if (e.coups.length !== e.cases.filter(Boolean).length) return false;
+    if (jeu === 'puissance4' && !tableau(e.hauteurs, l, 0, h)) return false;
+    return true;
+  }
+  if (jeu === 'bataille') {
+    const m = BATAILLE_MERS[options.mer], n2 = m.n * m.n;
+    if (e.largeur !== m.n || e.hauteur !== m.n || String(e.mer) !== options.mer) return false;
+    if (!e.flottes || !e.tirs || !e.coules) return false;
+    for (const p of [1, 2]) {
+      if (!tableau(e.tirs[p], n2, 0, 2) || !Array.isArray(e.coules[p])) return false;
+      const f = e.flottes[p];
+      if (f === null) continue;
+      if (!Array.isArray(f) || f.length !== m.flotte.length) return false;
+      for (const nav of f) {
+        if (!nav || typeof nav !== 'object' || !m.flotte.some((x) => x.cle === nav.cle && x.taille === nav.taille)) return false;
+        if (!tableau(nav.cases, nav.taille, 0, n2 - 1) || !estEntier(nav.touches, 0, nav.taille)) return false;
+      }
+    }
+    return e.coups.every((v) => estEntier(v, 0, n2 - 1));
+  }
+  return false;
 }
 
 function relireSalons() {
   if (!SAUVEGARDE) return;
   /* un provisoire resté d'une écriture interrompue porte des jetons : effacé */
   try { fs.unlinkSync(SAUVEGARDE + '.tmp'); console.error('Provisoire de sauvegarde abandonné, effacé.'); } catch (e) {}
+  /* Démarrages ratés de suite : au-delà du plafond, la sauvegarde est
+     soupçonnée de faire tomber le serveur et n'est pas relue. Le compteur
+     n'est augmenté qu'une fois le serveur à l'écoute (demarrageCompte) : un
+     démarrage qui échoue avant (port encore pris pendant un déploiement)
+     n'a rien à voir avec les salons et ne compte pas. */
+  demarragesRates = lireCompteur();
+  if (demarragesRates >= MAX_DEMARRAGES_RATES) {
+    mettreDeCote(demarragesRates + ' démarrages de suite sans atteindre ' + Math.round(SAUVEGARDE_STABLE_MS / 1000) + ' s de marche');
+    demarragesRates = 0;
+  }
   let texte;
   try { texte = fs.readFileSync(SAUVEGARDE, 'utf8'); }
   catch (e) {
     if (e.code !== 'ENOENT') console.error('Sauvegarde des salons illisible (' + e.code + '), ignorée.');
     return;                                    /* pas de fichier : rien à reprendre */
   }
-  try { fs.unlinkSync(SAUVEGARDE); } catch (e) {}
   let lu;
-  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible (tronquée ou abîmée), ignorée.'); return; }
+  try { lu = JSON.parse(texte); } catch (e) { console.error('Sauvegarde des salons illisible (tronquée ou abîmée), ignorée.'); mettreDeCote('illisible'); return; }
   /* La forme d'un salon est la même aux protocoles 1 et 2 : seule la version de la sauvegarde compte. */
   if (!lu || lu.version !== VERSION_SAUVEGARDE || (lu.protocole !== 1 && lu.protocole !== 2) || !Array.isArray(lu.salons)) {
     console.error('Sauvegarde des salons d’une autre version, ignorée.');
+    mettreDeCote('autre version');
     return;
   }
   /* Une sauvegarde trop ancienne ne vaut plus rien : les joueurs sont partis. */
@@ -789,18 +991,30 @@ function relireSalons() {
       if (maintenant - touche > SALON_INACTIF_MS) continue;
       if (!s.complete && maintenant - ouvertLe > SALON_ORPHELIN_MS) continue;
       const score = s.score || {};
-      salons.set(s.code, {
+      const options = regles.normaliser(s.options);
+      /* Validation structurelle : l'état doit avoir la forme exacte que ce
+         serveur produit pour ce jeu, et ses vues doivent se calculer. */
+      if (!etatValide(s.jeu, options, s.etat)) { console.error('Salon de la sauvegarde écarté : état de forme inattendue (' + s.code + ').'); continue; }
+      const salon = {
         code: s.code, ip: String(s.ip || '?'), ouvertLe: ouvertLe, complete: !!s.complete,
-        jeu: s.jeu, options: regles.normaliser(s.options), joueurs: joueurs,
+        jeu: s.jeu, options: options, joueurs: joueurs,
         ouvreur: s.ouvreur === 2 ? 2 : 1,
         score: { 1: Number(score[1]) || 0, 2: Number(score[2]) || 0, nulles: Number(score.nulles) || 0 },
         etat: s.etat, manche: Number(s.manche) || 1,
         touche: touche
-      });
+      };
+      JSON.stringify(vueSalon(salon, 1)); JSON.stringify(vueSalon(salon, 2));
+      salons.set(s.code, salon);
       repris++;
     } catch (e) { console.error('Salon de la sauvegarde écarté : ' + (e && e.message)); }
   }
   console.log(repris + ' salon(s) repris après redémarrage');
+  /* Banc d'essai seulement : un salon dont un joueur s'appelle ainsi fait
+     tomber le serveur peu après la relecture, comme le ferait un état
+     empoisonné. Inerte sans JEUX_ESSAI=1. */
+  if (process.env.JEUX_ESSAI === '1' && [...salons.values()].some((x) => x.joueurs.some((j) => j.nom === 'essai-panne-relue'))) {
+    paniqueEssai = true;
+  }
 }
 
 function joueurDe(salon, place) {
@@ -840,6 +1054,7 @@ function vueSalon(salon, pour) {
 
 function diffuser(salon) {
   salon.touche = Date.now();
+  salonModifie();
   for (const j of salon.joueurs) {
     if (j.conn && j.conn.ouverte) j.conn.envoyer(vueSalon(salon, j.place));
   }
@@ -938,6 +1153,9 @@ function attacher(conn) {
     conn.envoyer({ type: 'erreur', message: message, code: code || 'AUTRE' });
   let fenetreDebut = Date.now(), fenetreMessages = 0;
   const seauConnexion = seauNeuf(SEAU_CONNEXION, Date.now());
+  /* Une recherche infructueuse : un jeton de moins dans chaque seau. Les deux
+     seaux viennent d'être remplis par attenteSeau, juste avant. */
+  const puiser = (t) => { seauConnexion.jetons -= 1; puiserReseau(reseau, t); };
   const entrer = (salon, place, jeton) => {
     moi = { salon: salon, place: place, jeton: jeton };
     conn.sansSalonDepuis = 0;
@@ -991,6 +1209,7 @@ function attacher(conn) {
       const jeton = jetonNeuf();
       salon.joueurs.push({ place: 1, nom: nomPropre(msg.nom, 'Joueur 1'), jeton: jeton, conn: conn });
       entrer(salon, 1, jeton);
+      transition();                                /* D4 : création */
       return;
     }
 
@@ -1006,26 +1225,35 @@ function attacher(conn) {
           message: 'Trop d’essais, réessayez dans ' + Math.ceil(attente / 1000) + ' s.' });
         return;
       }
+      /* D1 : chaque issue infructueuse ci-dessous coûte un jeton dans les deux
+         seaux, avant de répondre. Un salon expiré (pas encore balayé) répond
+         exactement comme un code inexistant. Complet et autre jeu gardent leur
+         code, que les pages traduisent pour le joueur (lien d'invitation) :
+         ils trahissent qu'un code existe, mais chaque essai se paie comme un
+         code faux, et un seau vide arrête tout avant ce point. */
       const code = String(msg.code || '').toUpperCase().trim();
-      const salon = salons.get(code);
+      const salon = salonVivant(code, t);
       if (!salon) {
-        /* seul un code qui ne désigne aucun salon coûte un jeton */
-        seauConnexion.jetons -= 1;
-        puiserReseau(reseau, t);
+        puiser(t);
         return erreur('Aucun salon ne porte ce code.', 'SALON_INCONNU');
       }
       /* Les codes sont communs a tous les jeux : sans ce controle, le Puissance 4
          pouvait rejoindre un salon de morpion et recevait un plateau dont il ne
          connaissait ni la taille ni les regles. */
       if (msg.jeu && msg.jeu !== salon.jeu) {
+        puiser(t);
         return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
       }
-      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.', 'SALON_COMPLET');
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) {
+        puiser(t);
+        return erreur('Ce salon est complet.', 'SALON_COMPLET');
+      }
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
       if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) salon.complete = true;
       entrer(salon, place, jeton);
+      transition();                                /* D4 : début de partie */
       return;
     }
 
@@ -1037,7 +1265,7 @@ function attacher(conn) {
          quelle qu'en soit la cause (salon inconnu, autre jeu, jeton faux),
          reçoit la même réponse : rien n'apprend si le salon existe. */
       const code = String(msg.code || '').toUpperCase().trim();
-      const salon = salons.get(code);
+      const salon = salonVivant(code, Date.now());
       const j = salon && typeof msg.jeton === 'string' && (!msg.jeu || msg.jeu === salon.jeu)
         ? salon.joueurs.find((x) => x.jeton === msg.jeton) : null;
       if (!j) return erreur('Cette partie n’est plus disponible.', 'REPRISE_IMPOSSIBLE');
@@ -1053,31 +1281,56 @@ function attacher(conn) {
     if (!moi) return erreur("Rejoignez d'abord un salon.");
     const salon = moi.salon;
 
-    /* Une manche porte un numéro, envoyé avec chaque état. Un client qui le
-       renvoie avec son coup est protégé d'un coup parti pour la manche d'avant
-       et arrivé après la revanche ; celui qui ne l'envoie pas joue comme avant. */
-    if ((msg.type === 'coup' || msg.type === 'nouvelle') && msg.manche !== undefined && msg.manche !== salon.manche) {
-      return erreur('Ce message appartenait à une manche précédente.', 'PERIME');
+    /* D2 — Une action n'est appliquée qu'une fois, dans la manche et l'état
+       pour lesquels elle a été décidée. Le serveur reste le seul arbitre.
+       - « manche » est OBLIGATOIRE sur « coup » et « nouvelle » : le numéro de
+         la manche du dernier état reçu. Absent : MESSAGE_INCOMPLET ; présent
+         mais différent (autre manche, autre type) : PERIME. Un coup ou une
+         revanche partis pour la manche d'avant n'agissent jamais sur la
+         suivante, et une revanche en double (les deux joueurs, ou un renvoi
+         après reprise) ne saute pas une manche.
+       - « numero » est OBLIGATOIRE sur un coup joué (case, colonne, tir) : le
+         nombre de coups de la manche que la page connaît. Absent :
+         MESSAGE_INCOMPLET ; différent de etat.coups.length : PERIME (coup
+         renvoyé après reprise, déjà appliqué, ou page en retard d'un état).
+       - La pose d'une flotte (bataille) n'a pas de « numero » obligatoire : la
+         page actuelle n'en envoie pas, et elle n'en a pas besoin. Elle a lieu
+         avant tout tir (coups = 0), une seule fois par joueur et par manche
+         (« flotte déjà en place » sinon), et « manche » la rattache à la
+         sienne. Si « numero » est présent, il doit valoir 0.
+       Pourquoi pas d'identifiant d'action ni de version d'état : dans une
+       manche, chaque coup appliqué augmente etat.coups.length de un, et toute
+       autre transition (revanche, départ en pleine manche) change de manche.
+       Le couple (manche, numero) désigne donc un seul état ; un message qui ne
+       le porte pas exactement ne peut rien appliquer.
+       Compatibilité : les pages du protocole 2 (morpion, puissance 4, bataille)
+       envoient toujours « manche » avec coup et nouvelle dès le premier état,
+       et « numero » avec chaque coup joué ; une page plus ancienne ne passe pas
+       creer/rejoindre/reprendre (MISE_A_JOUR) et ne peut donc pas jouer. Le
+       protocole reste 2. Les messages sont refusés sans pénalité : l'état à jour
+       suit, la page continue. */
+    if (msg.type === 'coup' || msg.type === 'nouvelle') {
+      if (msg.manche === undefined) return erreur('Message incomplet (numéro de manche manquant) : rechargez la page.', 'MESSAGE_INCOMPLET');
+      if (msg.manche !== salon.manche) return erreur('Ce message appartenait à une manche précédente.', 'PERIME');
     }
 
     if (msg.type === 'coup') {
       if (salon.joueurs.length < JEUX[salon.jeu].joueurs) return erreur("L'adversaire n'est pas encore là.", 'ADVERSAIRE_ABSENT');
-      /* Coups numérotés : « numero » est le nombre de coups que la page
-         connaît. S'il diffère du nombre de coups joués, la page renvoie un
-         coup déjà appliqué (reprise après coupure) ou ignore le dernier coup
-         adverse : refus sans pénalité, l'état suit. Un coup déjà joué ne
-         s'applique ainsi jamais deux fois, même s'il revient quand c'est de
-         nouveau le tour de son auteur. Sans « numero », le coup est jugé
-         comme avant. La pose d'une flotte (bataille) n'est pas un coup
-         numéroté : elle est déjà refusée si la flotte est en place. */
-      const pose = msg.coup && typeof msg.coup === 'object' && !Array.isArray(msg.coup);
-      if (msg.numero !== undefined && !pose && msg.numero !== salon.etat.coups.length) {
+      /* Coups numérotés (voir D2 ci-dessus) : un coup déjà joué ne s'applique
+         jamais deux fois, même s'il revient quand c'est de nouveau le tour de
+         son auteur. */
+      const pose = !!(msg.coup && typeof msg.coup === 'object' && !Array.isArray(msg.coup));
+      if (msg.numero === undefined && !pose) {
+        return erreur('Message incomplet (numéro de coup manquant) : rechargez la page.', 'MESSAGE_INCOMPLET');
+      }
+      if (msg.numero !== undefined && msg.numero !== salon.etat.coups.length) {
         return erreur('Ce coup ne correspond plus à la partie : elle a déjà avancé.', 'PERIME');
       }
       const refus = JEUX[salon.jeu].jouer(salon.etat, moi.place, msg.coup);
       if (refus) return erreur(refus, 'COUP_REFUSE');
       enregistrerFin(salon);
       diffuser(salon);
+      if (salon.etat.fini) transition();           /* D4 : fin de manche */
       return;
     }
 
@@ -1085,6 +1338,7 @@ function attacher(conn) {
       if (!salon.etat.fini) return erreur('La manche est encore en cours.');
       manchesuivante(salon);
       diffuser(salon);
+      transition();                                /* D4 : revanche */
       return;
     }
 
@@ -1123,6 +1377,7 @@ function attacher(conn) {
       conn.envoyer({ type: 'parti' });
       if (!s.joueurs.length) salons.delete(s.code);
       else diffuser(s);
+      transition();                                /* D4 : départ volontaire, fin de partie */
       return;
     }
 
@@ -1444,15 +1699,13 @@ setInterval(garde('balayage', () => {
    la mémoire et épuiser l'espace des codes. */
 setInterval(garde('balayage', () => {
   const maintenant = Date.now();
-  const limite = maintenant - SALON_INACTIF_MS;
-  const limiteOrpheline = maintenant - SALON_ORPHELIN_MS;
   for (const [code, salon] of salons) {
-    const quelquUn = salon.joueurs.some((j) => j.conn && j.conn.ouverte);
-    if (quelquUn) continue;
-    if (salon.touche < limite) { salons.delete(code); continue; }
-    if (!salon.complete && salon.ouvertLe < limiteOrpheline) salons.delete(code);
+    if (salonExpire(salon, maintenant)) { salons.delete(code); salonModifie(); }
   }
 }), 60 * 1000).unref();
+
+/* D4 : écriture périodique des salons modifiés. */
+if (SAUVEGARDE) setInterval(garde('sauvegarde', sauverSiModifie), SAUVEGARDE_MS).unref();
 
 /* Dernier filet, derrière les gardes ci-dessus qui retiennent chaque erreur
    à son point d'entrée. Une exception qui échappe à tout a pu laisser un salon ou une connexion à
@@ -1466,7 +1719,10 @@ function arretControle(raison, e, code) {
   arretEnCours = true;
   try { serveur.close(); } catch (x) {}
   /* arrêt demandé seulement (code 0) : après une panne, on ne garde rien */
-  if (code === 0) { try { ecrireSalons(); } catch (x) { console.error('Salons non écrits : ' + (x && x.message)); } }
+  if (code === 0) {
+    try { const ligne = ecrireSalons(); if (ligne) console.log(ligne); } catch (x) { console.error('Salons non écrits : ' + (x && x.message)); }
+    effacerCompteur();          /* arrêt demandé : ce démarrage n'a pas raté */
+  }
   for (const conn of connexions) { try { conn.fermer(1012); } catch (x) {} }
   setTimeout(() => process.exit(code), 300);
 }
@@ -1482,6 +1738,7 @@ process.on('SIGINT', () => arretControle('Arrêt demandé (SIGINT)', null, 0));
 const HOTE = process.env.JEUX_HOTE || '127.0.0.1';
 try { relireSalons(); } catch (e) { console.error('Sauvegarde des salons non relue : ' + (e && e.message)); }
 serveur.listen(PORT, HOTE, () => {
+  demarrageCompte();
   console.log('Serveur de jeu à l\'écoute sur le port ' + PORT + ' (' + HOTE + ')');
   console.log('Dossier servi : ' + RACINE);
 });

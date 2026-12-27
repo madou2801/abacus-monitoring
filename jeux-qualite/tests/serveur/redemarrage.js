@@ -41,8 +41,8 @@ const arreter = (p, signal) => new Promise((res) => { p.on('exit', res); p.kill(
   b.json({ type: 'rejoindre', jeu: 'morpion', code: sa.code, nom: 'Bob' });
   const sb = await attendre(b, (m) => m.type === 'salon');
   let e = await attendre(a, (m) => m.type === 'etat' && m.joueurs && m.joueurs.length === 2);
-  a.json({ type: 'coup', coup: 4, manche: e.manche }); await attendre(b, (m) => m.type === 'etat' && m.partie && m.partie.coups === 1);
-  b.json({ type: 'coup', coup: 0, manche: e.manche }); e = await attendre(a, (m) => m.type === 'etat' && m.partie && m.partie.coups === 2);
+  a.json({ type: 'coup', coup: 4, manche: e.manche, numero: 0 }); await attendre(b, (m) => m.type === 'etat' && m.partie && m.partie.coups === 1);
+  b.json({ type: 'coup', coup: 0, manche: e.manche, numero: 1 }); e = await attendre(a, (m) => m.type === 'etat' && m.partie && m.partie.coups === 2);
   dire(!!e, '(témoin) deux coups joués avant le redémarrage');
 
   await arreter(srv, 'SIGTERM');
@@ -62,21 +62,37 @@ const arreter = (p, signal) => new Promise((res) => { p.on('exit', res); p.kill(
   b2.json({ type: 'reprendre', jeu: 'morpion', code: sa.code, jeton: sb.jeton });
   const rb = await attendre(b2, (m) => m.type === 'salon' || m.type === 'erreur');
   dire(rb && rb.type === 'salon' && rb.place === 2, 'S4 — Bob aussi');
-  a2.json({ type: 'coup', coup: 8, manche: ea && ea.manche });
+  a2.json({ type: 'coup', coup: 8, manche: ea && ea.manche, numero: 2 });
   const suite = await attendre(b2, (m) => m.type === 'etat' && m.partie && m.partie.coups === 3);
   dire(!!suite, 'S4 — et la partie continue');
-  dire(!fs.existsSync(FICHIER), 'S4 — le fichier est consommé au démarrage : il ne resservira pas par erreur');
+  /* D4 : ce contrôle disait « le fichier est consommé au démarrage : il ne
+     resservira pas par erreur ». Avec l'écriture périodique, le fichier n'est
+     plus effacé : il est tenu à jour, et c'est cela qui empêche de resservir
+     un état dépassé. On vérifie donc qu'il reflète le coup joué après la reprise. */
+  await pause(5600);
+  let relu = null; try { relu = JSON.parse(fs.readFileSync(FICHIER, 'utf8')); } catch (x) {}
+  const salonRelu = relu && relu.salons.find((x) => x.code === sa.code);
+  dire(salonRelu && salonRelu.etat.coups.length === 3, 'S4 — le fichier ne resservira pas un état dépassé : il est réécrit à jour après la reprise (' + (salonRelu ? salonRelu.etat.coups.length + ' coups' : 'absent') + ')');
   a2.fin(); b2.fin();
 
   /* une panne n'écrit rien : l'état n'est plus fiable */
   await arreter(srv, 'SIGTERM'); try { fs.unlinkSync(FICHIER); } catch (x) {}
   srv = await lancer({ JEUX_ESSAI: '1' });
   const c = await connecter(PORT);
-  c.json({ type: 'creer', jeu: 'morpion', nom: 'Chloé' }); await attendre(c, (m) => m.type === 'salon');
+  c.json({ type: 'creer', jeu: 'morpion', nom: 'Chloé' }); const sc = await attendre(c, (m) => m.type === 'salon');
+  /* D4 : la création est écrite (transition) ; ce contrôle disait « rien
+     n'est écrit » et vérifie désormais que rien n'est écrit APRÈS la panne :
+     l'arrivée d'un second joueur, juste avant, ne doit pas atteindre le disque. */
+  await pause(500);
+  const avantPanne = fs.existsSync(FICHIER) ? fs.readFileSync(FICHIER, 'utf8') : null;
+  const c2 = await connecter(PORT);
+  c2.json({ type: 'rejoindre', jeu: 'morpion', code: sc.code, nom: 'Dina' }); await attendre(c2, (m) => m.type === 'salon');
   const sorti = new Promise((res) => srv.on('exit', res));
   c.json({ type: 'essai-panne' });
   await sorti;
-  dire(!fs.existsSync(FICHIER), 'S4 — après une exception non rattrapée, rien n’est écrit');
+  const apresPanne = fs.existsSync(FICHIER) ? fs.readFileSync(FICHIER, 'utf8') : null;
+  dire(avantPanne !== null && apresPanne === avantPanne && !/Dina/.test(apresPanne), 'S4 — après une exception non rattrapée, rien n’est écrit : la sauvegarde reste celle d’avant la panne (sans le joueur arrivé juste avant)');
+  c2.fin();
 
   /* un fichier abîmé ou étranger n'empêche pas de démarrer */
   fs.writeFileSync(FICHIER, '{"version":1,"salons":[{"code":"AAAA","jeu":"inconnu"},{"code":"__proto__"},42], "x":');
@@ -84,14 +100,21 @@ const arreter = (p, signal) => new Promise((res) => { p.on('exit', res); p.kill(
   const d = await connecter(PORT);
   d.json({ type: 'creer', jeu: 'morpion', nom: 'Dan' });
   dire(!!(await attendre(d, (m) => m.type === 'salon')), 'S4 — fichier illisible : le serveur démarre quand même, sans salon');
+  /* D4 : la création de Dan est écrite aussitôt (transition) ; on la laisse
+     passer avant de poser le fichier invalide, sinon elle l'écraserait. */
+  await pause(400);
   fs.writeFileSync(FICHIER, JSON.stringify({ version: 1, protocole: 1, ecritLe: Date.now(), salons: [{ code: 'AAAA', jeu: 'inconnu' }, { code: '__proto__', jeu: 'morpion' }, 42, null] }));
   await arreter(srv, 'SIGKILL');
-  srv = await lancer();
+  /* Après la panne et ce SIGKILL, deux démarrages de suite n'ont pas atteint
+     la stabilité : le compteur de D4 mettrait le fichier de côté en bloc. On
+     relève le plafond ici pour vérifier ce que ce contrôle vise : l'examen
+     des salons un par un. */
+  srv = await lancer({ JEUX_MAX_DEMARRAGES_RATES: '99' });
   const s = await new Promise((res) => require('http').get('http://127.0.0.1:' + PORT + '/sante', (r) => { let t = ''; r.on('data', (x) => { t += x; }); r.on('end', () => res(JSON.parse(t))); }));
   dire(s.salons === 0, 'S4 — salons invalides du fichier écartés un par un (' + s.salons + ' repris)');
   d.fin(); c.fin(); a.fin(); b.fin();
   await arreter(srv, 'SIGKILL');
-  try { fs.unlinkSync(FICHIER); } catch (x) {}
+  for (const f of [FICHIER, FICHIER + '.demarrages', FICHIER + '.ecartee']) { try { fs.unlinkSync(f); } catch (x) {} }
   console.log(ko ? 'BANC EN ÉCHEC (' + ko + ')' : 'tout passe');
   process.exit(ko ? 1 : 0);
 })();

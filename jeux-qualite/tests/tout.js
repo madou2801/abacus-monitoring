@@ -13,9 +13,10 @@
 const path = require('path');
 const { spawn } = require('child_process');
 const ICI = __dirname, RACINE = path.resolve(ICI, '../..');
-/* RECETTE_PORT (ou JEUX_RECETTE_PORT, même rôle) : un autre port quand 3894
-   est déjà pris par la recette d'une autre copie de travail ; 3894 par défaut. */
-const PORT = Number(process.env.RECETTE_PORT || process.env.JEUX_RECETTE_PORT || 3894);
+/* RECETTE_PORT (ou JEUX_RECETTE_PORT, JEUX_TOUT_PORT : même rôle, noms posés
+   par trois copies de travail) : un autre port quand 3894 est déjà pris par la
+   recette d'une autre copie de travail ; 3894 par défaut. */
+const PORT = Number(process.env.RECETTE_PORT || process.env.JEUX_RECETTE_PORT || process.env.JEUX_TOUT_PORT || 3894);
 
 const COURANTS = [
   'deploiement/deploy.js', 'deploiement/retour-arriere.js',
@@ -23,6 +24,7 @@ const COURANTS = [
   'serveur/reseau-partage.js', 'serveur/redemarrage.js',
   'serveur/q1-protocole.js', 'serveur/q9-seaux.js', 'serveur/q3-reprise.js', 'serveur/q4-coups.js',
   'serveur/q5-sauvegarde.js', 'serveur/q6-compression.js', 'serveur/q7-ipclient.js',
+  'serveur/d1-recherches.js', 'serveur/d2-numeros.js', 'serveur/d4-persistance.js', 'serveur/fin-socket.js',
   'pwa/hors-ligne.js', 'polices/polices.js', 'site/accueil.js', 'site/hors-ligne.js',
   'solitaire/lot-j.js', 'solitaire/objectifs.js', 'solitaire/j1-defi-rechargement.js', 'solitaire/e6-encoche.js', 'solitaire/q8-records.js',
   'bataille/jeu.js', 'bataille/serveur.js', 'bataille/en-ligne.js', 'bataille/revue5.js',
