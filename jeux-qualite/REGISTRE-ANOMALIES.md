@@ -15,6 +15,7 @@
 | `0944672` | E et F — morpion, Puissance 4 | C4-05, C4-06, C4-10, P02, M05 traités ; M04 et P18 mesurés et laissés en l'état. Défauts supplémentaires reproduits et corrigés : chronomètre parti page cachée, refus du serveur illisibles hors salon, grille et score du salon restés dans la partie locale. Le correctif P02 rend les niveaux moyen et difficile du Puissance 4 nettement plus forts. Détail : `tests/RAPPORT-MORPION-P4.md`. |
 | `6bcbbeb` | C — serveur, suite | Risque relevé par la relecture du brief n° 5 : une exception levée hors du traitement des messages redémarrait le serveur. Lu et confirmé (`socket.on('data')` sans `try/catch`), corrigé par `garde()` sur tous les points d'entrée ; relance PM2 à délai croissant. Deux contrôles ajoutés à `tests/serveur/lot-c.js` (exception dans le décodeur, octets au hasard). |
 | `b20ae3c` | D — Taupes, suite | Niveau 3 : une solution robuste existe (pont relancé, deux bloqueuses, une bombe : 12 sauvées pour un quota de 10, fenêtres de 0,8 à 2,3 s). Le constat « aucune marge » ne vaut que pour la solution à bâtisseuse seule. Banc `tests/taupes/d5b-niveau3-robuste.js`. Reste un arbitrage : quota ou indice (question Q3 du brief n° 5). Statut « non retrouvé » : 27 constats restants et non plus 32 (R1-15, R1-19, R1-28 corrigés ; R2-14, R2-18 contestés). |
+| `95bfe40` → 2026-12-27 | Régularisation | Sections 11 à 14 ajoutées : revue générale de `8f64860` (RG-), arbitrages Q1 à Q10 et écarts (AR-), nouveaux développements (DEV-), décisions D1 à D8, anomalies de l'inventaire (INV-). INT-02 recoupé par INV-02 : la clé est dans un dépôt **public**. |
 
 ## Vocabulaire des statuts
 
@@ -630,3 +631,129 @@ Retours de ChatGPT et Gemini sur le brief, non numérotés ; identifiants C4-xx 
 - Toute nouvelle revue reçoit sa section **avant** le début des corrections, avec tous ses identifiants au statut « non vérifié » : c'est l'étape qui a manqué pour J01–J18.
 - Un statut ne passe à « confirmé, corrigé » qu'avec un commit et, autant que possible, un test nommé ; à défaut la mention [L] reste.
 - Les identifiants attribués par ce registre (`R1-`, `R2-`, `R3-`, `INT-`, `C4-`) ne sont jamais réutilisés ni renumérotés.
+
+---
+
+## 11. Régularisation du 2026-12-27 — revue générale de `8f64860` (dite « revue n° 5 »)
+
+Ces constats avaient été traités sans être inscrits ici. Les identifiants de la
+revue (D, S, B, L, E, J) sont préfixés **RG-** pour ne pas les confondre avec
+les décisions D1 à D8 du propriétaire (section 13). Commits : `8f64860..7749f73`.
+Résultat : recette du 2026-12-26 sur `d3a087f`, 58 bancs sur 59 (section 14).
+Gravité : P0 bloquant, P1 majeur, P2 moyen, P3 mineur.
+
+| Id | Origine | Fichier | Gravité | Verdict | Commit | Banc | Résultat | Risque résiduel | Décision produit |
+|---|---|---|---|---|---|---|---|---|---|
+| RG-D1 | revue générale (C, G) | `jeux-serveur/deploy-jeux.sh` | P0 | reproduit, corrigé | 90598de | deploiement/deploy.js | ok | jamais joué sur le VPS | — |
+| RG-D2 | revue générale | `serveur.js` | P1 | reproduit, corrigé | d20bb7b | serveur/mise-en-ligne.js | ok | — | — |
+| RG-D3 | revue générale | `serveur.js` | P2 | reproduit, corrigé | af14bdc | serveur/mise-en-ligne.js | ok | — | — |
+| RG-D4 | revue générale | `site/index.html` | P2 | reproduit, corrigé | 2bdda11 | site/hors-ligne.js | ok | — | — |
+| RG-S1 | revue générale | `serveur.js` (bataille) | P1 | reproduit, corrigé | f318994 | serveur/bataille-depart.js | ok | — | — |
+| RG-S2 | revue générale | `serveur.js` | P1 | reproduit, corrigé — écart, puis remplacé par Q9 | f37aab3, 10ad03d | serveur/reseau-partage.js, q9-seaux.js | ok | attaquant derrière la même adresse que des joueurs (AR-E2) | Q9 |
+| RG-S3 | revue générale | `serveur.js` | P1 | reproduit, corrigé | f255f94 | serveur/mise-en-ligne.js | ok | — | — |
+| RG-S4 | revue générale | `serveur.js` | P1 | corrigé (à l'arrêt demandé seulement) | ab553a3, fc80b09 | serveur/redemarrage.js, q5-sauvegarde.js | ok | arrêt brutal = parties perdues | D4 (section 13) |
+| RG-S5 | revue générale | `serveur.js` | P2 | corrigé — écart (fait par le serveur, pas nginx) | fc48504, 1e3cf5a | serveur/q6-compression.js | ok | nginx du VPS non vérifié | — |
+| RG-B1 | revue générale | `bataille/index.html` | P1 | reproduit, corrigé | a97b594 | bataille/revue5.js | ok | brouillon perdu au rechargement (RG-B1b) | — |
+| RG-B1b | compte rendu n° 6 §8 | `bataille/index.html` | P2 | confirmé, non corrigé à `d3a087f` | — | — | — | — | décision : corriger (12.2) |
+| RG-B2 | revue générale | `bataille/index.html` | P1 | reproduit, corrigé | cc62e62 | bataille/revue5.js | ok | — | — |
+| RG-B3 | revue générale | `bataille/index.html` | P2 | reproduit, corrigé | e9bb465 | bataille/revue5.js | ok | — | — |
+| RG-B4 | revue générale | `bataille/index.html` | P3 | reproduit, corrigé | c01e602 | bataille/revue5.js | ok | focus perdu après R (§8) | — |
+| RG-B5 | revue générale | `bataille/index.html` | P1 | reproduit, corrigé | 5933cab | bataille/revue5.js | ok | — | — |
+| RG-B6 | revue générale | `bataille/index.html` | P2 | corrigé | 1810a23 | bataille/revue5.js, arbitrages-p6.js | ok | jamais essayé au doigt réel | — |
+| RG-L1 | revue générale | morpion, P4, bataille | P1 | reproduit, corrigé | e017d07, 1d768dd | revue5.js des trois jeux | ok | — | — |
+| RG-L2 | revue générale | morpion, P4, bataille | P1 | reproduit, corrigé | 9bdd2cb, 5ad4edd | revue5.js | ok | place mémorisée sans date (§8) | — |
+| RG-L3 | revue générale | morpion, P4, bataille | P1 | reproduit, corrigé | 2f7de68, dbcdc58 | revue5.js | ok | — | — |
+| RG-L4 | revue générale | morpion, P4, bataille | P1 | reproduit, corrigé | e80dfb2, 017783b | revue5.js | ok | — | — |
+| RG-L5 | revue générale | morpion, P4, bataille | P2 | ajouté | 311f22e, 4e07703 | revue5.js, arbitrages-p5.js | ok | siège laissé occupé après invitation (RG-L5b) | — |
+| RG-L5b | compte rendu n° 6 §8 | morpion, P4 | P2 | confirmé, non corrigé à `d3a087f` | — | — | — | — | décision : corriger (12.1) |
+| RG-L6 | revue générale | morpion, P4, bataille | P3 | corrigé | 419494a, 699b7f0 | revue5.js | ok | — | — |
+| RG-L7 | revue générale | morpion, P4, bataille | P2 | reproduit, corrigé | 882ce92, 3d83bc2 | revue5.js | ok | — | — |
+| RG-L8 | revue générale | morpion, P4, bataille | P2 | reproduit, corrigé | 90dc535, 06fc49d | revue5.js | ok | rail de l'accueil garde le dernier score (§8) | — |
+| RG-E1 | revue générale | solitaire, morpion, P4 | P2 | reproduit, corrigé (cause plus large) | 452ff70, 6072744 | ecrans/mise-en-page.js | ok | — | — |
+| RG-E2 | revue générale | dix jeux | P2 | reproduit, corrigé — écarts | 6ccaf93 … 0ce6ab1 | ecrans/mise-en-page.js | ok | colonne de droite qui défile en paysage (morpion, P4, bataille) | — |
+| RG-E3 | revue générale | memory, dames, taupes, solitaire, bataille | P2 | reproduit, corrigé | fff22c2 … 0121e46 | ecrans/mise-en-page.js | ok | dames, taupes, awalé plus hauts que 1366 × 650 | — |
+| RG-E4 | revue générale | `taupes/index.html` | P2 | reproduit, corrigé | 19f9bee | taupes/e4-rotation.js | ok | — | — |
+| RG-E5 | revue générale | `taupes/index.html` | P3 | reproduit, corrigé — écart (disparition sans fondu) | 0d9af5d | taupes/e5-fondu-fermeture.js, d7-palette.js | ok | voir C4-08 | — |
+| RG-E6 | revue générale | solitaire, morpion, P4 | P2 | corrigé | b6a291e, d373427 | solitaire/e6-encoche.js | ok | jamais vu sur un iPhone | — |
+| RG-E7 | revue générale | — | P3 | réglé en paysage par E2 ; portrait : limite physique | — | — | — | — | — |
+| RG-J1 | revue générale | `solitaire/index.html` | P2 | reproduit pour moitié, corrigé | c59851c | solitaire/j1-defi-rechargement.js | ok | record inscrit pendant un défi (→ Q8) | Q8 |
+| RG-J2 | revue générale | solitaire, taquin | P2 | reproduit, corrigé | 244750a | taquin/j2-record-zero.js | ok | — | — |
+| RG-J3 | revue générale | `taquin/index.html` | P2 | reproduit, corrigé — écart | 4b745fa | taquin/j3-fleches-focus.js | ok | — | — |
+| RG-J4 | revue générale | — | — | laissé, comme demandé | — | — | — | — | — |
+| RG-S6 | compte rendu n° 6 §8 | `serveur.js` | P2 | confirmé, non corrigé à `d3a087f` : `end` des sockets non écouté | — | — | — | présence fantôme 25 à 50 s | — |
+| RG-B7 | compte rendu n° 6 §8 | `bataille/index.html` | P2 | confirmé, non corrigé à `d3a087f` : deux onglets se disputent la place | — | — | — | — | décision : corriger (12.3) |
+
+**Fondu de la palette des Taupes (C4-08, RG-E5), réexaminé le 2026-12-27.** Le reste
+de C4-08 (110 ms de fondu de fermeture pendant lesquels la palette prenait le focus)
+est **fermé par `0d9af5d`** : à la fermeture, la palette passe en `visibility: hidden`
+sans délai ; `taupes/e5-fondu-fermeture.js` le vérifie, transitions figées à chaque
+instant du fondu (elementFromPoint, focus, Tab, vrai clic). Prix assumé : plus de fondu
+à la fermeture. L'ouverture reste animée et cliquable dès son début : c'est le geste
+du joueur, classé **préférence**, pas défaut. Aucun changement de code.
+
+## 12. Régularisation — arbitrages Q1 à Q10 et leurs écarts (`22bad45..08e550e`)
+
+Décisions du propriétaire du 2026-12-11. Autorisations vérifiées le 2026-12-27 :
+**le quota du niveau 3 des Taupes n'a jamais changé** (10 sur 14 depuis
+`093bb29` ; `eccf437` ne touche que des bancs, la solution tolérante sauve 12) ;
+le Moyen du Puissance 4 a été adouci conformément à la décision « Q6 — B »
+(`e1ea336`, profondeur 4 → 3, bruit 24 → 48).
+
+| Id | Origine | Fichier | Gravité | Verdict | Commit | Banc | Résultat | Risque résiduel | Décision produit |
+|---|---|---|---|---|---|---|---|---|---|
+| AR-Q1 | arbitrage | serveur, trois pages | P0 avant exposition | appliqué | 7c84401, 7ebafd7, 3f43575 | serveur/q1-protocole.js, bataille/arbitrages-q1.js | ok | — | Q1 |
+| AR-Q2 | arbitrage | `taupes/index.html` | P2 | appliqué | 04b70ea, 2f12bcb | taupes/q2-niveau1-banquette.js | ok | — | Q2 |
+| AR-Q3 | arbitrage | `taupes` (bancs) | P2 | appliqué sans changer le quota | eccf437 | taupes/q3-niveau3-decalages.js | ok | — | Q3 |
+| AR-Q4 | arbitrage | `taupes` (banc) | P3 | comportement fixé par un banc | 1e17766 | taupes/q4-sortie.js | ok | — | Q4 |
+| AR-Q5 | arbitrage | onze pages, `polices/` | P2 | appliqué | 22bad45 | polices/polices.js | ok | — | Q5 |
+| AR-Q6 | arbitrage | `puissance4/index.html` | P2 | appliqué | e1ea336 | puissance4/q6-moyen.js | ok | — | Q6 |
+| AR-Q7 | arbitrage | dames | — | planifié (lot 7D) | cc8f8ff | — | — | — | Q7 |
+| AR-Q8 | arbitrage | `solitaire/index.html` | P2 | appliqué | 6846216 | solitaire/q8-records.js | ok | voir AR-E8 | Q8 |
+| AR-Q9 | arbitrage | `serveur.js` | P1 | appliqué | 10ad03d, 66201a8 | serveur/q9-seaux.js, bataille/arbitrages-trop.js | ok | voir AR-E1, AR-E2 | Q9 |
+| AR-Q10 | arbitrage | lot 7 | — | planifié, non commencé ; ordre revu le 2026-12-27 (7A à 7F) | cc8f8ff, 67c2689 | — | — | — | Q10 |
+| AR-E1 | écart Q9 | `serveur.js` | P2 | seul `SALON_INCONNU` consomme un jeton | — | — | — | oracle d'existence | **D1 : OUI** |
+| AR-E2 | écart Q9 | `serveur.js` | P3 | limite connue (même adresse) | — | serveur/q9-seaux.js | mesuré | joueur légitime 0 à 2 entrées sur ~20 essais | — |
+| AR-E3 | écart | `serveur.js` | P2 | `numero` facultatif | — | — | — | — | **D2 : OUI** |
+| AR-E4 | écart | `serveur.js` | P3 | sauvegarde marquée `protocole: 1` (retour arrière) | — | serveur/q5-sauvegarde.js | ok | — | — |
+| AR-E5 | écart | `serveur.js` | P3 | X-Forwarded-For plus lu | dc078ae | serveur/q7-ipclient.js | ok | — | — |
+| AR-E6 | écart | trois pages | P2 | vieux serveur : morpion/P4 refusent, bataille joue | — | — | — | — | **D3 : uniformiser** |
+| AR-E7 | écart | anciennes pages en cache | P3 | message sans « Recharger », lien à 6 signes ignoré | — | morpion/arbitrages.js P1 | ok | non corrigeable dans une page figée | — |
+| AR-E8 | écart Q8 | `solitaire/index.html` | P3 | temps du défi en infobulle ; anciens records indiscernables | — | solitaire/q8-records.js | ok | — | — |
+| AR-E9 | écart Q6 | banc | — | critère « adouci » ajouté (ancien Moyen ≥ 60 % contre le nouveau) | e1ea336 | puissance4/q6-moyen.js | ok (77–78,5 %) | — | — |
+| AR-E10 | écart | `taupes/index.html` | P3 | carte de victoire à 320 px | dbb05af | taupes (lanceur) | ok | — | — |
+
+## 13. Nouveaux développements (`2ea7479..d3a087f`) et décisions D1 à D8
+
+Jamais relus par un tiers : aucun constat de revue, inscrits pour mémoire.
+
+| Id | Objet | Commits | Bancs | Résultat | Risque résiduel |
+|---|---|---|---|---|---|
+| DEV-01 | Styles au choix (moderne, réaliste, années 1950) dans 8 jeux | 2ea7479, 537fbfb, 41c113a, 43daa8d, 084800f, 8dba1e3, 4a7c199, ce0c30b, 0f8ffb9 | styles/fichiers.js, `<jeu>/styles.js` | ok, sauf INV-01 | non relus |
+| DEV-02 | Bataille : images, animations, sons coupés par défaut ; panneau Style | 537fbfb, 34536c6, c913e70 | bataille/styles.js | ok | — |
+| DEV-03 | Bataille : placement côte à côte permis, bouton d'orientation | 5a1737d | bataille/jeu.js | ok | — |
+| DEV-04 | Mode d'emploi illustré des dix jeux | 3b9b62c | — | non contrôlé par un banc | captures non vérifiées |
+| DEV-05 | Mascotte des Taupes | b4c32e3 | taupes (lanceur) | ok | — |
+| DEV-06 | Bouton « ← Jeux » dans les dix jeux | c2cae40 | ecrans/mise-en-page.js | ok | — |
+| DEV-07 | Échecs, onzième jeu | d3a087f | echecs/regles.js, interface.js | ok | **revue indépendante obligatoire avant le jeu à distance** |
+
+| Décision | Date | Contenu | Statut au 2026-12-27 |
+|---|---|---|---|
+| D1 | 2026-12-27 | recherches infructueuses consomment un jeton (inexistant, expiré, complet, autre jeu) | en cours (serveur) |
+| D2 | 2026-12-27 | `manche` et `numero` exigés, aucune action rejouée deux fois | en cours (serveur, pages) |
+| D3 | 2026-12-27 | compatibilité du protocole uniforme dans les trois jeux | en cours (pages) |
+| D4 | 2026-12-27 | sauvegarde toutes les 5 s (à mesurer) et aux transitions, plus à l'arrêt | en cours (serveur) |
+| D5 | 2026-12-27 | rotation de `HEALTH_API_KEY` préparée | procédure écrite (`securite/ROTATION-HEALTH_API_KEY.md`) ; **exposition confirmée, dépôt public** ; rotation effective sur GO |
+| D6 | 2026-12-27 | domaines `larecre.com`, `larecre.games` (301), `staging.larecre.com` | configurations prêtes (`jeux-serveur/domaines/`) ; rien de réservé ni d'installé |
+| D7 | 2026-12-27 | séparation dans `madou2801/la-recre` ; ne pas fusionner la PR n° 16 | plan écrit et essayé en local (`MIGRATION-DEPOT.md`) ; exécution sur GO |
+| D8 | 2026-12-27 | styles des échecs (classique bois, moderne, rétro) autorisés ; revue du moteur avant le jeu à distance | en cours |
+
+## 14. Anomalies trouvées pendant l'inventaire du 2026-12-26
+
+| Id | Origine | Fichier | Gravité | Verdict | Commit | Banc | Résultat | Risque résiduel | Décision produit |
+|---|---|---|---|---|---|---|---|---|---|
+| INV-01 | recette 2026-12-26 | `jeux-qualite/tests/taquin/styles.js` | P3 | confirmé, trois défauts du banc, jeu non en cause : (a) aucune tuile à sa place après un mélange au hasard (≈ 1 fois sur 3) → disposition connue posée par `__taquin.poser` ; (b) attente fixe de 800 ms après rechargement, trop courte sous charge (6/100) → attente de la condition ; (c) `check()` exigeait qu'un bouton reste coché alors que la page le décoche à dessein (1/100) → `click()` | voir `git log` du banc | taquin/styles.js | 100/100 (charge 0,68 à 3,11) ; séries intermédiaires : 97/100 (3 collisions de port avec une série lancée en parallèle, aucun contrôle en échec), 93/100 (défauts b et c) | — | correction validée |
+| INV-02 | inventaire | `deploy.sh`, `health-server.js` (hors La Récré) | **P0** | confirmé : `HEALTH_API_KEY` en clair dans un **dépôt public** depuis `fce6a64` | — | — | — | clé lisible par tous | révocation à décider (D5) ; recoupe INT-02 |
+| INV-03 | inventaire | `REGISTRE-ANOMALIES.md` | P2 | registre arrêté au 2026-12-09 | (ce commit) | — | régularisé | — | — |
+| INV-04 | inventaire | `jeux-qualite/README.md` | P3 | « dix cartes » au lieu de onze | — | — | — | — | — |
+| INV-05 | inventaire | dépôt | P1 | `master` est la branche de production Vercel `crm-monpermiscpf` : une fusion de la PR n° 16 y déclencherait un déploiement d'un autre produit | — | — | — | — | **ne pas fusionner (D7)** |
+| INV-06 | inventaire | `jeux-serveur/deploy-jeux.sh` | P3 | adresse IP du VPS écrite par défaut | — | — | — | — | variable obligatoire après migration |

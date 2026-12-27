@@ -34,7 +34,7 @@ pages. Les jeux eux-mêmes n'en dépendent pas.
 | `serveur/lot-c.js` | adresse du joueur derrière un mandataire, plafonds par réseau, rétention bornée, origine, arrêt contrôlé, coup périmé |
 | `serveur/salons.js` | salons, cloisonnement entre jeux, reprise après coupure, arbitrage, départ volontaire |
 | `pwa/hors-ligne.js` | les onze pages gardent chacune leur cache et s'ouvrent sans réseau |
-| `site/accueil.js` | dix cartes, liens, fichiers PWA servis |
+| `site/accueil.js` | onze cartes, liens, fichiers PWA servis |
 | `solitaire/lot-j.js` | constats J01 à J16 : fins de partie, phases du défi, règles figées, glisser, sauvegardes, chronomètre |
 | `solitaire/objectifs.js` | l'objectif de chaque plateau est atteignable (suite rejouée) et ne peut pas être battu |
 | `bataille/jeu.js`, `serveur.js`, `en-ligne.js` | placement et tirs, machine qui ne triche pas, vue par joueur sans fuite, partie à deux navigateurs |
