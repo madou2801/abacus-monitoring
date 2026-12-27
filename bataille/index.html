@@ -2884,7 +2884,16 @@
         e.preventDefault();
         valider(i);
         return;
-      } else if (e.key === 'r' || e.key === 'R') { pivoter(); e.preventDefault(); return; }
+      } else if (e.key === 'r' || e.key === 'R') {
+        /* pivoter() redessine la grille : la case qui avait le focus disparaît
+           avec l'ancien dessin ; on le rend à la même case (sinon il tombait
+           sur la page et le joueur au clavier devait revenir par Tab). */
+        pivoter();
+        e.preventDefault();
+        var refaite = svg.querySelector('[data-case="' + lire() + '"]');
+        if (refaite) refaite.focus();
+        return;
+      }
       else return;
       e.preventDefault();
       var noeud = svg.querySelector('[data-case="' + lire() + '"]');
