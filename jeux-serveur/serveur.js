@@ -45,7 +45,7 @@ const RACINE = path.resolve(process.env.JEUX_RACINE || path.join(__dirname, '..'
 const DOSSIERS_PUBLICS = ['site', 'solitaire', 'puissance4', 'morpion', 'taupes', 'bataille', 'taquin', 'memory', 'awale', 'mots', 'dames', 'echecs', 'polices', 'styles'];
 
 const MAX_MESSAGE = 64 * 1024;
-const SALON_INACTIF_MS = 2 * 60 * 60 * 1000;   /* deux heures sans un mot : le salon s'efface */
+const SALON_INACTIF_MS = reglage('SALON_INACTIF_MS', 2 * 60 * 60 * 1000);   /* deux heures sans un mot : le salon s'efface */
 const PING_MS = 25 * 1000;
 
 /* Bornes. Sans elles, une seule connexion suffit à épuiser la mémoire : un
@@ -63,8 +63,10 @@ const MAX_SALONS = reglage('MAX_SALONS', 2000);
 const MAX_SALONS_PAR_IP = reglage('MAX_SALONS_PAR_IP', 60);
 const MAX_CONNEXIONS_PAR_IP = reglage('MAX_CONNEXIONS_PAR_IP', 100);
 
-/* Codes de salon essayés en vain : deux seaux à jetons. Seul un code faux
-   reçu par « rejoindre » coûte un jeton, dans les deux seaux ; une entrée
+/* Codes de salon essayés en vain : deux seaux à jetons. Toute recherche
+   infructueuse de « rejoindre » coûte un jeton, dans les deux seaux (D1) :
+   code inexistant, salon expiré, salon complet, salon d'un autre jeu — les
+   trois derniers apprennent qu'un code existe ou a existé. Une entrée
    réussie et une reprise n'en coûtent jamais. Seau vide : refus immédiat,
    avec l'attente avant le prochain jeton, sans examiner le code ; aucune
    file d'attente, aucune coupure.
@@ -92,7 +94,7 @@ const PROXYS = String(process.env.JEUX_PROXYS || '127.0.0.1,::1').split(',')
 const ORIGINES = String(process.env.JEUX_ORIGINES || '').split(',')
   .map((x) => x.trim().toLowerCase()).filter(Boolean);
 /* Un salon que personne n'a jamais rejoint ne mérite pas deux heures. */
-const SALON_ORPHELIN_MS = 10 * 60 * 1000;
+const SALON_ORPHELIN_MS = reglage('SALON_ORPHELIN_MS', 10 * 60 * 1000);
 
 /* Une table n'est consultée que sur ses propres clés. Sans cela « constructor »
    ou « __proto__ » renvoient une valeur héritée, et le serveur tombe en
@@ -669,6 +671,26 @@ function creerSalon(jeu, options, ip) {
   return salon;
 }
 
+/* Un salon est expiré quand personne n'y est connecté et qu'il a passé son
+   délai : SALON_INACTIF_MS sans un mot, ou SALON_ORPHELIN_MS sans jamais
+   avoir été complet. Le balayage les efface toutes les minutes ; entre deux
+   balayages, ils ne doivent plus être joignables ni se distinguer d'un code
+   inexistant. */
+function salonExpire(salon, maintenant) {
+  if (salon.joueurs.some((j) => j.conn && j.conn.ouverte)) return false;
+  if (maintenant - salon.touche > SALON_INACTIF_MS) return true;
+  return !salon.complete && maintenant - salon.ouvertLe > SALON_ORPHELIN_MS;
+}
+
+/* Le salon que désigne un code, ou null s'il n'existe pas ou plus. Un salon
+   expiré trouvé ici est effacé sur-le-champ, comme l'aurait fait le balayage. */
+function salonVivant(code, maintenant) {
+  const salon = salons.get(code);
+  if (!salon) return null;
+  if (salonExpire(salon, maintenant)) { salons.delete(code); return null; }
+  return salon;
+}
+
 /* ---- Les salons survivent à un redémarrage demandé ---------------------- */
 
 /* Un déploiement redémarre le serveur ; sans cela chaque mise à jour effaçait
@@ -938,6 +960,9 @@ function attacher(conn) {
     conn.envoyer({ type: 'erreur', message: message, code: code || 'AUTRE' });
   let fenetreDebut = Date.now(), fenetreMessages = 0;
   const seauConnexion = seauNeuf(SEAU_CONNEXION, Date.now());
+  /* Une recherche infructueuse : un jeton de moins dans chaque seau. Les deux
+     seaux viennent d'être remplis par attenteSeau, juste avant. */
+  const puiser = (t) => { seauConnexion.jetons -= 1; puiserReseau(reseau, t); };
   const entrer = (salon, place, jeton) => {
     moi = { salon: salon, place: place, jeton: jeton };
     conn.sansSalonDepuis = 0;
@@ -1006,21 +1031,29 @@ function attacher(conn) {
           message: 'Trop d’essais, réessayez dans ' + Math.ceil(attente / 1000) + ' s.' });
         return;
       }
+      /* D1 : chaque issue infructueuse ci-dessous coûte un jeton dans les deux
+         seaux, avant de répondre. Un salon expiré (pas encore balayé) répond
+         exactement comme un code inexistant. Complet et autre jeu gardent leur
+         code, que les pages traduisent pour le joueur (lien d'invitation) :
+         ils trahissent qu'un code existe, mais chaque essai se paie comme un
+         code faux, et un seau vide arrête tout avant ce point. */
       const code = String(msg.code || '').toUpperCase().trim();
-      const salon = salons.get(code);
+      const salon = salonVivant(code, t);
       if (!salon) {
-        /* seul un code qui ne désigne aucun salon coûte un jeton */
-        seauConnexion.jetons -= 1;
-        puiserReseau(reseau, t);
+        puiser(t);
         return erreur('Aucun salon ne porte ce code.', 'SALON_INCONNU');
       }
       /* Les codes sont communs a tous les jeux : sans ce controle, le Puissance 4
          pouvait rejoindre un salon de morpion et recevait un plateau dont il ne
          connaissait ni la taille ni les regles. */
       if (msg.jeu && msg.jeu !== salon.jeu) {
+        puiser(t);
         return erreur('Ce code est celui d’une partie de ' + JEUX[salon.jeu].nom + '.', 'JEU_INCOMPATIBLE');
       }
-      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) return erreur('Ce salon est complet.', 'SALON_COMPLET');
+      if (salon.joueurs.length >= JEUX[salon.jeu].joueurs) {
+        puiser(t);
+        return erreur('Ce salon est complet.', 'SALON_COMPLET');
+      }
       const jeton = jetonNeuf();
       const place = joueurDe(salon, 1) ? 2 : 1;
       salon.joueurs.push({ place: place, nom: nomPropre(msg.nom, 'Joueur ' + place), jeton: jeton, conn: conn });
@@ -1037,7 +1070,7 @@ function attacher(conn) {
          quelle qu'en soit la cause (salon inconnu, autre jeu, jeton faux),
          reçoit la même réponse : rien n'apprend si le salon existe. */
       const code = String(msg.code || '').toUpperCase().trim();
-      const salon = salons.get(code);
+      const salon = salonVivant(code, Date.now());
       const j = salon && typeof msg.jeton === 'string' && (!msg.jeu || msg.jeu === salon.jeu)
         ? salon.joueurs.find((x) => x.jeton === msg.jeton) : null;
       if (!j) return erreur('Cette partie n’est plus disponible.', 'REPRISE_IMPOSSIBLE');
@@ -1444,13 +1477,8 @@ setInterval(garde('balayage', () => {
    la mémoire et épuiser l'espace des codes. */
 setInterval(garde('balayage', () => {
   const maintenant = Date.now();
-  const limite = maintenant - SALON_INACTIF_MS;
-  const limiteOrpheline = maintenant - SALON_ORPHELIN_MS;
   for (const [code, salon] of salons) {
-    const quelquUn = salon.joueurs.some((j) => j.conn && j.conn.ouverte);
-    if (quelquUn) continue;
-    if (salon.touche < limite) { salons.delete(code); continue; }
-    if (!salon.complete && salon.ouvertLe < limiteOrpheline) salons.delete(code);
+    if (salonExpire(salon, maintenant)) salons.delete(code);
   }
 }), 60 * 1000).unref();
 
