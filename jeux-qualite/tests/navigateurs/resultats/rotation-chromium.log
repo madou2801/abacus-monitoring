@@ -1,0 +1,44 @@
+moteur : chromium 158.0.8127.88 (/opt/pw-browsers/chromium-1243/chrome-linux64/chrome)
+ok    solitaire : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 6 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":9.9,"d":380.1,"h":299.7,"b":669.9,"l":370.2,"ht":370.2}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":13.2,"d":387.2,"h":8,"b":382,"l":374,"ht":374}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":9.9,"d":380.1,"h":299.7,"b":669.9,"l":370.2,"ht":370.2}
+ok    taquin : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 4 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":31,"d":359,"h":147.2,"b":475.2,"l":327.9,"ht":327.9}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":31.7,"d":374.3,"h":23.7,"b":366.3,"l":342.6,"ht":342.6}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":31,"d":359,"h":147.2,"b":475.2,"l":327.9,"ht":327.9}
+ok    taupes : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 6 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":17,"d":373,"h":126,"b":274.4,"l":356,"ht":148.3}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":17,"d":654.2,"h":9,"b":274.5,"l":637.2,"ht":265.5}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":17,"d":373,"h":126,"b":274.4,"l":356,"ht":148.3}
+ok    memory : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 9 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":25.6,"d":364.4,"h":141.8,"b":545.1,"l":338.8,"ht":403.3}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":24,"d":325.5,"h":16,"b":374,"l":301.5,"ht":358}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":25.6,"d":364.4,"h":141.8,"b":545.1,"l":338.8,"ht":403.3}
+ok    dames : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 8 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":24.6,"d":365.4,"h":239.3,"b":580.1,"l":340.8,"ht":340.8}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":25,"d":381,"h":17,"b":373,"l":356.1,"ht":356.1}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":24.6,"d":365.4,"h":239.3,"b":580.1,"l":340.8,"ht":340.8}
+ok    mots : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 5 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":24.9,"d":365.1,"h":212,"b":552.1,"l":340.1,"ht":340.1}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":25.3,"d":380.7,"h":17.3,"b":372.7,"l":355.3,"ht":355.3}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":24.9,"d":365.1,"h":212,"b":552.1,"l":340.1,"ht":340.1}
+ok    awale : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 4 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":16,"d":374,"h":159.9,"b":342,"l":358,"ht":182.1}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":16,"d":522.4,"h":35.7,"b":227.6,"l":506.4,"ht":191.9}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":16,"d":374,"h":159.9,"b":342,"l":358,"ht":182.1}
+ok    bataille : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 8 champs d’état comparés, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":16,"d":374,"h":227.5,"b":585.5,"l":358,"ht":358}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":16,"d":306,"h":33.4,"b":323.4,"l":290,"ht":290}
+                (relevé seul, #grilleMoi : {"iw":844,"ih":390,"sw":844,"sy":0,"g":314,"d":604,"h":33.4,"b":323.4,"l":290,"ht":290})
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":16,"d":374,"h":227.5,"b":585.5,"l":358,"ht":358}
+                (relevé seul, #grilleMoi : {"iw":390,"ih":844,"sw":390,"sy":0,"g":16,"d":374,"h":619.8,"b":977.8,"l":358,"ht":358})
+ok    morpion : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 2 pièce(s) sur le plateau, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":9.9,"d":380.1,"h":203,"b":573.2,"l":370.2,"ht":370.2}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":13.2,"d":382.1,"h":10.5,"b":379.4,"l":368.9,"ht":368.9}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":9.9,"d":380.1,"h":203,"b":573.2,"l":370.2,"ht":370.2}
+ok    puissance4 : coup joué, 390 × 844 → 844 × 390 → 390 × 844 ; 2 pièce(s) sur le plateau, état intact, plateau dans la fenêtre, aucune erreur
+        debout  avant  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":9.9,"d":380.1,"h":203,"b":577.2,"l":370.2,"ht":374.1}
+        couché  après  : {"iw":844,"ih":390,"sw":844,"sy":0,"g":13.2,"d":378.2,"h":10.5,"b":379.4,"l":365,"ht":368.9}
+        debout  après  : {"iw":390,"ih":844,"sw":390,"sy":0,"g":9.9,"d":380.1,"h":203,"b":577.2,"l":370.2,"ht":374.1}
+tout passe

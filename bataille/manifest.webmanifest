@@ -1,0 +1,15 @@
+{
+  "name": "Bataille navale",
+  "short_name": "Bataille navale",
+  "description": "Placez votre flotte, puis cherchez celle de l'adversaire case par case. Seul contre la machine, à deux sur le même écran, ou à distance.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121719",
+  "theme_color": "#143A4E",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

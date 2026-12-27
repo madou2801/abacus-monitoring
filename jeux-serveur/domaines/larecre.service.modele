@@ -1,0 +1,33 @@
+# La Récré — service systemd isolé (variante à PM2, voir MIGRATION-DEPOT.md §8).
+# Un service par environnement : larecre-prod.service, larecre-staging.service.
+[Unit]
+Description=La Récré (@ENVIRONNEMENT@)
+After=network.target
+
+[Service]
+User=@UTILISATEUR@
+Group=@UTILISATEUR@
+WorkingDirectory=@RACINE@
+Environment=JEUX_PORT=@PORT@
+Environment=JEUX_HOTE=127.0.0.1
+Environment=JEUX_RACINE=@RACINE@
+Environment=JEUX_SAUVEGARDE=@RACINE@/donnees/salons.json
+Environment=JEUX_PROXYS=127.0.0.1
+Environment=JEUX_ORIGINES=@ORIGINES@
+ExecStart=/usr/bin/node @RACINE@/serveur.js
+Restart=on-failure
+RestartSec=2
+# Isolation : aucun droit d'écrire ailleurs que dans son dossier de données,
+# pas de privilèges, mémoire et processeur plafonnés pour ne gêner aucune
+# autre application du VPS.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@RACINE@/donnees
+PrivateTmp=true
+MemoryMax=256M
+CPUQuota=50%
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

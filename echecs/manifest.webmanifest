@@ -1,0 +1,15 @@
+{
+  "name": "Échecs",
+  "short_name": "Échecs",
+  "description": "Jeu d’échecs aux règles complètes : roque, prise en passant, promotion, échec et mat, pat. À deux ou contre la machine.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16130F",
+  "theme_color": "#4A3322",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

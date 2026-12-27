@@ -1,0 +1,15 @@
+{
+  "name": "Memory",
+  "short_name": "Memory",
+  "description": "Retournez les cartes deux par deux et retrouvez les paires. Seul contre la montre, ou de deux à quatre joueurs sur le même écran.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#121714",
+  "theme_color": "#1F4D3A",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

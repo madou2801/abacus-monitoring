@@ -1,0 +1,15 @@
+{
+  "name": "Taquin",
+  "short_name": "Taquin",
+  "description": "Remettez les tuiles dans l'ordre en les faisant glisser dans la case vide.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#171411",
+  "theme_color": "#5A3B22",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

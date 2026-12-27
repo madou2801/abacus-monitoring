@@ -1,0 +1,19 @@
+# La Récré — domaines secondaires redirigés en 301 vers @DOMAINE_PRINCIPAL@.
+# Le chemin et les paramètres sont conservés (un lien d'invitation porte ?salon=).
+server {
+    listen 80;
+    listen [::]:80;
+    server_name @DOMAINES_SECONDAIRES@;
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://@DOMAINE_PRINCIPAL@$request_uri; }
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name @DOMAINES_SECONDAIRES@;
+    # Un certificat qui couvre tous les noms secondaires (voir DOMAINES.md, étape 3).
+    ssl_certificate     /etc/letsencrypt/live/@PREMIER_SECONDAIRE@/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/@PREMIER_SECONDAIRE@/privkey.pem;
+    return 301 https://@DOMAINE_PRINCIPAL@$request_uri;
+}

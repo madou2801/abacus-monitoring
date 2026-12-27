@@ -1,0 +1,545 @@
+{
+ "commit": "52f995b",
+ "date": "2026-12-11T14:51:20.985Z",
+ "machine": {
+  "coeurs": 4,
+  "modele": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "memoire_mo": 16087
+ },
+ "node": "v22.23.5",
+ "paliers": [
+  {
+   "palier": 20,
+   "ouvertes": 20,
+   "salonsQuiJouent": 5,
+   "refus": {},
+   "montee_s": 0.029,
+   "mesure": {
+    "duree_s": 60,
+    "cpu_serveur_pct": 0.1,
+    "cpu_clients_pct": [
+     0.1,
+     0
+    ],
+    "rss_mo_min": 42.6,
+    "rss_mo_max": 44,
+    "rss_mo_fin": 44,
+    "hwm_mo": 44.1,
+    "coups": 132,
+    "coups_par_s": 2.2,
+    "manches": 19,
+    "latence_ms": {
+     "n": 132,
+     "mediane": 0.53,
+     "p95": 1.1,
+     "p99": 4.43,
+     "max": 4.81
+    },
+    "erreurs": {},
+    "fermetures": {},
+    "memoires": [
+     {
+      "rss_mo": 42.6,
+      "hwm_mo": 44.1,
+      "t_s": 5
+     },
+     {
+      "rss_mo": 42.7,
+      "hwm_mo": 44.1,
+      "t_s": 10
+     },
+     {
+      "rss_mo": 42.9,
+      "hwm_mo": 44.1,
+      "t_s": 15
+     },
+     {
+      "rss_mo": 43,
+      "hwm_mo": 44.1,
+      "t_s": 20
+     },
+     {
+      "rss_mo": 43.1,
+      "hwm_mo": 44.1,
+      "t_s": 25
+     },
+     {
+      "rss_mo": 43.2,
+      "hwm_mo": 44.1,
+      "t_s": 30
+     },
+     {
+      "rss_mo": 43.4,
+      "hwm_mo": 44.1,
+      "t_s": 35
+     },
+     {
+      "rss_mo": 43.5,
+      "hwm_mo": 44.1,
+      "t_s": 40
+     },
+     {
+      "rss_mo": 43.6,
+      "hwm_mo": 44.1,
+      "t_s": 45
+     },
+     {
+      "rss_mo": 43.8,
+      "hwm_mo": 44.1,
+      "t_s": 50
+     },
+     {
+      "rss_mo": 43.9,
+      "hwm_mo": 44.1,
+      "t_s": 55
+     },
+     {
+      "rss_mo": 44,
+      "hwm_mo": 44.1,
+      "t_s": 60
+     }
+    ],
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": true,
+     "salons": 15,
+     "joueurs": 20,
+     "connexions": 20,
+     "depuis": 70
+    },
+    "charge_machine": [
+     2.31,
+     1.79,
+     0.97
+    ]
+   },
+   "rendu": {
+    "duree_s": 2.005,
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": true,
+     "salons": 0,
+     "joueurs": 0,
+     "connexions": 0,
+     "depuis": 72
+    }
+   }
+  },
+  {
+   "palier": 100,
+   "ouvertes": 100,
+   "salonsQuiJouent": 25,
+   "refus": {},
+   "montee_s": 0.047,
+   "mesure": {
+    "duree_s": 60,
+    "cpu_serveur_pct": 0.4,
+    "cpu_clients_pct": [
+     0.3,
+     0.2
+    ],
+    "rss_mo_min": 49.8,
+    "rss_mo_max": 51,
+    "rss_mo_fin": 51,
+    "hwm_mo": 51.3,
+    "coups": 664,
+    "coups_par_s": 11.1,
+    "manches": 88,
+    "latence_ms": {
+     "n": 664,
+     "mediane": 0.45,
+     "p95": 0.78,
+     "p99": 2.07,
+     "max": 4.38
+    },
+    "erreurs": {},
+    "fermetures": {
+     "1000": 20
+    },
+    "memoires": [
+     {
+      "rss_mo": 49.8,
+      "hwm_mo": 49.8,
+      "t_s": 5
+     },
+     {
+      "rss_mo": 49.8,
+      "hwm_mo": 49.8,
+      "t_s": 10
+     },
+     {
+      "rss_mo": 50.1,
+      "hwm_mo": 50.2,
+      "t_s": 15
+     },
+     {
+      "rss_mo": 50.1,
+      "hwm_mo": 50.2,
+      "t_s": 20
+     },
+     {
+      "rss_mo": 50.1,
+      "hwm_mo": 50.2,
+      "t_s": 25
+     },
+     {
+      "rss_mo": 50.1,
+      "hwm_mo": 50.2,
+      "t_s": 30
+     },
+     {
+      "rss_mo": 50.4,
+      "hwm_mo": 50.4,
+      "t_s": 35
+     },
+     {
+      "rss_mo": 50.8,
+      "hwm_mo": 50.9,
+      "t_s": 40
+     },
+     {
+      "rss_mo": 51,
+      "hwm_mo": 51.3,
+      "t_s": 45
+     },
+     {
+      "rss_mo": 51,
+      "hwm_mo": 51.3,
+      "t_s": 50
+     },
+     {
+      "rss_mo": 51,
+      "hwm_mo": 51.3,
+      "t_s": 55
+     },
+     {
+      "rss_mo": 51,
+      "hwm_mo": 51.3,
+      "t_s": 60
+     }
+    ],
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": true,
+     "salons": 75,
+     "joueurs": 100,
+     "connexions": 100,
+     "depuis": 142
+    },
+    "charge_machine": [
+     1.18,
+     1.61,
+     0.98
+    ]
+   },
+   "rendu": {
+    "duree_s": 2.007,
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": true,
+     "salons": 0,
+     "joueurs": 0,
+     "connexions": 0,
+     "depuis": 144
+    }
+   }
+  },
+  {
+   "palier": 500,
+   "ouvertes": 500,
+   "salonsQuiJouent": 125,
+   "refus": {},
+   "montee_s": 0.165,
+   "mesure": {
+    "duree_s": 60,
+    "cpu_serveur_pct": 0.9,
+    "cpu_clients_pct": [
+     0.7,
+     0.7
+    ],
+    "rss_mo_min": 57,
+    "rss_mo_max": 59.7,
+    "rss_mo_fin": 59.7,
+    "hwm_mo": 60.2,
+    "coups": 3322,
+    "coups_par_s": 55.3,
+    "manches": 437,
+    "latence_ms": {
+     "n": 3322,
+     "mediane": 0.26,
+     "p95": 0.45,
+     "p99": 1.58,
+     "max": 4.3
+    },
+    "erreurs": {},
+    "fermetures": {
+     "1000": 120
+    },
+    "memoires": [
+     {
+      "rss_mo": 57,
+      "hwm_mo": 60.2,
+      "t_s": 5
+     },
+     {
+      "rss_mo": 57.4,
+      "hwm_mo": 60.2,
+      "t_s": 10
+     },
+     {
+      "rss_mo": 58.3,
+      "hwm_mo": 60.2,
+      "t_s": 15
+     },
+     {
+      "rss_mo": 58.7,
+      "hwm_mo": 60.2,
+      "t_s": 20
+     },
+     {
+      "rss_mo": 59.1,
+      "hwm_mo": 60.2,
+      "t_s": 25
+     },
+     {
+      "rss_mo": 59.5,
+      "hwm_mo": 60.2,
+      "t_s": 30
+     },
+     {
+      "rss_mo": 59.7,
+      "hwm_mo": 60.2,
+      "t_s": 35
+     },
+     {
+      "rss_mo": 59.7,
+      "hwm_mo": 60.2,
+      "t_s": 40
+     },
+     {
+      "rss_mo": 59.7,
+      "hwm_mo": 60.2,
+      "t_s": 45
+     },
+     {
+      "rss_mo": 59.7,
+      "hwm_mo": 60.2,
+      "t_s": 50
+     },
+     {
+      "rss_mo": 59.7,
+      "hwm_mo": 60.2,
+      "t_s": 55
+     },
+     {
+      "rss_mo": 59.7,
+      "hwm_mo": 60.2,
+      "t_s": 60
+     }
+    ],
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": false,
+     "salons": 375,
+     "joueurs": 500,
+     "connexions": 500,
+     "depuis": 214
+    },
+    "charge_machine": [
+     0.53,
+     1.32,
+     0.92
+    ]
+   },
+   "rendu": {
+    "duree_s": 2.015,
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": true,
+     "salons": 0,
+     "joueurs": 0,
+     "connexions": 0,
+     "depuis": 217
+    }
+   }
+  },
+  {
+   "palier": 1000,
+   "ouvertes": 1000,
+   "salonsQuiJouent": 250,
+   "refus": {},
+   "montee_s": 0.336,
+   "mesure": {
+    "duree_s": 60,
+    "cpu_serveur_pct": 1.7,
+    "cpu_clients_pct": [
+     1,
+     0.9
+    ],
+    "rss_mo_min": 60.5,
+    "rss_mo_max": 68.4,
+    "rss_mo_fin": 65.7,
+    "hwm_mo": 68,
+    "coups": 6641,
+    "coups_par_s": 110.6,
+    "manches": 873,
+    "latence_ms": {
+     "n": 6641,
+     "mediane": 0.24,
+     "p95": 0.61,
+     "p99": 2.56,
+     "max": 16.75
+    },
+    "erreurs": {},
+    "fermetures": {
+     "1000": 620
+    },
+    "memoires": [
+     {
+      "rss_mo": 68.4,
+      "hwm_mo": 68.4,
+      "t_s": 5
+     },
+     {
+      "rss_mo": 60.5,
+      "hwm_mo": 68,
+      "t_s": 10
+     },
+     {
+      "rss_mo": 60.5,
+      "hwm_mo": 68,
+      "t_s": 15
+     },
+     {
+      "rss_mo": 60.9,
+      "hwm_mo": 68,
+      "t_s": 20
+     },
+     {
+      "rss_mo": 62.1,
+      "hwm_mo": 68,
+      "t_s": 25
+     },
+     {
+      "rss_mo": 63.1,
+      "hwm_mo": 68,
+      "t_s": 30
+     },
+     {
+      "rss_mo": 64.5,
+      "hwm_mo": 68,
+      "t_s": 35
+     },
+     {
+      "rss_mo": 65.1,
+      "hwm_mo": 68,
+      "t_s": 40
+     },
+     {
+      "rss_mo": 65.6,
+      "hwm_mo": 68,
+      "t_s": 45
+     },
+     {
+      "rss_mo": 65.7,
+      "hwm_mo": 68,
+      "t_s": 50
+     },
+     {
+      "rss_mo": 65.7,
+      "hwm_mo": 68,
+      "t_s": 55
+     },
+     {
+      "rss_mo": 65.7,
+      "hwm_mo": 68,
+      "t_s": 60
+     }
+    ],
+    "sante": {
+     "statut": "ok",
+     "protocole": 1,
+     "pret": true,
+     "salons": 750,
+     "joueurs": 1000,
+     "connexions": 1000,
+     "depuis": 70
+    },
+    "charge_machine": [
+     1.67,
+     1.49,
+     1.01
+    ]
+   }
+  }
+ ],
+ "refus": {
+  "plafond": 500,
+  "en_plus": 20,
+  "resultat": {
+   "refus 503": 20
+  },
+  "sante": {
+   "statut": "ok",
+   "protocole": 1,
+   "pret": false,
+   "salons": 375,
+   "joueurs": 500,
+   "connexions": 500,
+   "depuis": 214
+  }
+ },
+ "sauvegarde": {
+  "salons_avant": 750,
+  "joueurs_avant": 1000,
+  "connexions_avant": 1000,
+  "taille_fichier_octets": 300040,
+  "sigterm_vers_ligne_ecrit_ms": 7.5,
+  "ligne_ecrit": "750 salon(s) écrit(s) dans /tmp/charge-jeux-gHSOQK/salons.json",
+  "sigterm_vers_sortie_ms": 347.4,
+  "sortie": {
+   "code": 0,
+   "signal": null
+  },
+  "demarrage_a_vide_ecoute_ms": 39.9,
+  "demarrage_avec_sauvegarde": {
+   "repris_ms": 49.2,
+   "ligne": "750 salon(s) repris après redémarrage",
+   "ecoute_ms": 57.8
+  },
+  "premier_demarrage_ecoute_ms": 37.9,
+  "sante_apres": {
+   "statut": "ok",
+   "protocole": 1,
+   "pret": true,
+   "salons": 750,
+   "joueurs": 1000,
+   "connexions": 0,
+   "depuis": 0
+  },
+  "reprises": {
+   "places": 1000,
+   "resultat": {
+    "reprise": 1000
+   },
+   "duree_totale_s": 0.322,
+   "latence_ms": {
+    "mediane": 0.5,
+    "p95": 3.68,
+    "max": 13.37
+   }
+  },
+  "rss_mo_apres_relecture": {
+   "rss_mo": 62.3,
+   "hwm_mo": 62.3
+  }
+ },
+ "endurance": null,
+ "serveur": "ab553a3, identique à 7749f73"
+}
