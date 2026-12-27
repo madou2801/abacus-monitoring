@@ -41,8 +41,8 @@ const arreter = (p, signal) => new Promise((res) => { p.on('exit', res); p.kill(
   b.json({ type: 'rejoindre', jeu: 'morpion', code: sa.code, nom: 'Bob' });
   const sb = await attendre(b, (m) => m.type === 'salon');
   let e = await attendre(a, (m) => m.type === 'etat' && m.joueurs && m.joueurs.length === 2);
-  a.json({ type: 'coup', coup: 4, manche: e.manche }); await attendre(b, (m) => m.type === 'etat' && m.partie && m.partie.coups === 1);
-  b.json({ type: 'coup', coup: 0, manche: e.manche }); e = await attendre(a, (m) => m.type === 'etat' && m.partie && m.partie.coups === 2);
+  a.json({ type: 'coup', coup: 4, manche: e.manche, numero: 0 }); await attendre(b, (m) => m.type === 'etat' && m.partie && m.partie.coups === 1);
+  b.json({ type: 'coup', coup: 0, manche: e.manche, numero: 1 }); e = await attendre(a, (m) => m.type === 'etat' && m.partie && m.partie.coups === 2);
   dire(!!e, '(témoin) deux coups joués avant le redémarrage');
 
   await arreter(srv, 'SIGTERM');
@@ -62,7 +62,7 @@ const arreter = (p, signal) => new Promise((res) => { p.on('exit', res); p.kill(
   b2.json({ type: 'reprendre', jeu: 'morpion', code: sa.code, jeton: sb.jeton });
   const rb = await attendre(b2, (m) => m.type === 'salon' || m.type === 'erreur');
   dire(rb && rb.type === 'salon' && rb.place === 2, 'S4 — Bob aussi');
-  a2.json({ type: 'coup', coup: 8, manche: ea && ea.manche });
+  a2.json({ type: 'coup', coup: 8, manche: ea && ea.manche, numero: 2 });
   const suite = await attendre(b2, (m) => m.type === 'etat' && m.partie && m.partie.coups === 3);
   dire(!!suite, 'S4 — et la partie continue');
   dire(!fs.existsSync(FICHIER), 'S4 — le fichier est consommé au démarrage : il ne resservira pas par erreur');

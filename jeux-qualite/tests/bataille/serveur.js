@@ -80,8 +80,9 @@ const CLEFS_ATTENDUES = ['largeur', 'hauteur', 'phase', 'pret', 'maFlotte', 'mes
   /* On vide d'abord la file : un message « etat » en attente, ne de l'arrivee
      de Bob, etait pris a tort pour une acceptation de la flotte. */
   while (await a.prochaine(250)) { /* purge */ }
+  /* D2 (serveur) : chaque coup porte « manche », chaque tir son « numero ». */
   for (const [nom, charge] of refus) {
-    a.json({ type: 'coup', coup: charge });
+    a.json({ type: 'coup', coup: charge, manche: 1 });
     /* une flotte acceptee se reconnait a maFlotte non nulle dans l'etat suivant */
     const m = await attendre(a, (x) => x.type === 'erreur' ||
       (x.type === 'etat' && x.partie && x.partie.maFlotte), 1200, 4);
@@ -92,22 +93,22 @@ const CLEFS_ATTENDUES = ['largeur', 'hauteur', 'phase', 'pret', 'maFlotte', 'mes
   dire(tousRefuses, '2 flottes invalides refusées : ' + detail.join(', '));
 
   /* ---------- 3. flottes valides ---------- */
-  a.json({ type: 'coup', coup: { flotte: FLOTTE_HAUT } });
+  a.json({ type: 'coup', coup: { flotte: FLOTTE_HAUT }, manche: 1 });
   const etatA1 = await attendre(a, (m) => m.type === 'etat' && m.partie.maFlotte);
   dire(etatA1 && etatA1.partie.maFlotte.length === 5 && etatA1.partie.phase === 'placement',
     '3a Alice place sa flotte : ' + (etatA1 ? etatA1.partie.maFlotte.length + ' navires, phase ' + etatA1.partie.phase : 'rien'));
 
   /* placer deux fois est refuse */
-  a.json({ type: 'coup', coup: { flotte: FLOTTE_HAUT } });
+  a.json({ type: 'coup', coup: { flotte: FLOTTE_HAUT }, manche: 1 });
   const deuxFois = await attendre(a, (m) => m.type === 'erreur', 1200, 4);
   dire(!!deuxFois, '3b replacer sa flotte est refusé : ' + (deuxFois && deuxFois.message));
 
   /* tirer avant que les deux flottes soient la */
-  a.json({ type: 'coup', coup: 50 });
+  a.json({ type: 'coup', coup: 50, manche: 1, numero: 0 });
   const tropTot = await attendre(a, (m) => m.type === 'erreur', 1200, 4);
   dire(!!tropTot, '3c tirer avant le placement des deux flottes est refusé : ' + (tropTot && tropTot.message));
 
-  b.json({ type: 'coup', coup: { flotte: FLOTTE_BAS } });
+  b.json({ type: 'coup', coup: { flotte: FLOTTE_BAS }, manche: 1 });
   const etatB = await attendre(b, (m) => m.type === 'etat' && m.partie.phase === 'bataille');
   dire(etatB && etatB.partie.phase === 'bataille', '3d les deux flottes posées : la bataille commence');
 
@@ -137,19 +138,22 @@ const CLEFS_ATTENDUES = ['largeur', 'hauteur', 'phase', 'pret', 'maFlotte', 'mes
   /* ---------- 5. partie complete : Alice coule toute la flotte de Bob ---------- */
   let gagnant = 0, dernierA = null, horsTour = null;
   /* Bob tire hors tour */
-  b.json({ type: 'coup', coup: 0 });
+  b.json({ type: 'coup', coup: 0, manche: 1, numero: 0 });
   horsTour = await attendre(b, (m) => m.type === 'erreur', 1200, 4);
 
+  let numero = 0;
   for (const c of casesBob) {
-    a.json({ type: 'coup', coup: c });
+    a.json({ type: 'coup', coup: c, manche: 1, numero: numero });
     dernierA = await attendre(a, (m) => m.type === 'etat' && m.partie.mesTirs[c] !== 0);
     if (!dernierA) break;
+    numero = dernierA.partie.coups;
     if (dernierA.partie.fini) { gagnant = dernierA.partie.fini; break; }
     /* Bob tire pour rendre la main : la premiere case qu'il n'a pas encore
        tiree, et on attend que CETTE case soit marquee. */
     const libre = dernierA.partie.tirsRecus.indexOf(0);
-    b.json({ type: 'coup', coup: libre });
+    b.json({ type: 'coup', coup: libre, manche: 1, numero: numero });
     await attendre(a, (m) => m.type === 'etat' && m.partie.tirsRecus[libre] !== 0);
+    numero++;
   }
   dire(!!horsTour, '5a tir hors tour refusé : ' + (horsTour && horsTour.message));
   dire(gagnant === 1, '5b Alice coule la flotte de Bob : vainqueur=' + gagnant);
@@ -159,7 +163,7 @@ const CLEFS_ATTENDUES = ['largeur', 'hauteur', 'phase', 'pret', 'maFlotte', 'mes
   dire(dernierA && dernierA.score[1] === 1, '5d score enregistré : ' + JSON.stringify(dernierA && dernierA.score));
 
   /* ---------- 6. manche suivante ---------- */
-  a.json({ type: 'nouvelle' });
+  a.json({ type: 'nouvelle', manche: 1 });
   const manche2 = await attendre(a, (m) => m.type === 'etat' && m.manche === 2);
   dire(manche2 && manche2.partie.phase === 'placement' && manche2.partie.maFlotte === null,
     '6 manche 2 : retour au placement, flotte vidée (' +

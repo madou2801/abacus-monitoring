@@ -89,8 +89,9 @@ const attendre = async (c, predicat, ms = 2000, max = 12) => {
 
     const coups = [[a, 0], [b, 3], [a, 1], [b, 4], [a, 2]];
     let dernier = null;
-    for (const [qui, c] of coups) {
-      qui.json({ type: 'coup', coup: c });
+    /* D2 : chaque coup porte sa manche et son numéro (coups déjà joués). */
+    for (const [k, [qui, c]] of coups.entries()) {
+      qui.json({ type: 'coup', coup: c, manche: 1, numero: k });
       dernier = await attendre(a, (m) => m.type === 'etat' && m.partie.cases[c] !== 0);
       if (!dernier) break;
     }
@@ -99,16 +100,16 @@ const attendre = async (c, predicat, ms = 2000, max = 12) => {
       '4a Alice gagne : fini=' + (dernier && dernier.partie.fini) + ' score=' +
       JSON.stringify(dernier && dernier.score) + ' ligne=' + JSON.stringify(dernier && dernier.partie.ligne));
 
-    a.json({ type: 'nouvelle' });
+    a.json({ type: 'nouvelle', manche: 1 });
     const suite = await attendre(a, (m) => m.type === 'etat' && m.manche === 2);
     dire(suite && suite.partie.coups === 0 && suite.partie.trait === 2,
       '4b manche 2 ouverte par le perdant : trait=' + (suite && suite.partie.trait));
 
     /* coup hors tour et coup mal type */
-    a.json({ type: 'coup', coup: 5 });
+    a.json({ type: 'coup', coup: 5, manche: 2, numero: 0 });
     const horsTour = await attendre(a, (m) => m.type === 'erreur');
     dire(!!horsTour, '4c coup hors tour refuse : ' + JSON.stringify(horsTour && horsTour.message));
-    b.json({ type: 'coup', coup: '4' });
+    b.json({ type: 'coup', coup: '4', manche: 2, numero: 0 });
     const malType = await attendre(b, (m) => m.type === 'erreur');
     dire(!!malType, '4d coup en chaine refuse : ' + JSON.stringify(malType && malType.message));
     a.fin(); b.fin();

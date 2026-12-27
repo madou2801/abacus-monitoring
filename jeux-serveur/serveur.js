@@ -1086,25 +1086,49 @@ function attacher(conn) {
     if (!moi) return erreur("Rejoignez d'abord un salon.");
     const salon = moi.salon;
 
-    /* Une manche porte un numéro, envoyé avec chaque état. Un client qui le
-       renvoie avec son coup est protégé d'un coup parti pour la manche d'avant
-       et arrivé après la revanche ; celui qui ne l'envoie pas joue comme avant. */
-    if ((msg.type === 'coup' || msg.type === 'nouvelle') && msg.manche !== undefined && msg.manche !== salon.manche) {
-      return erreur('Ce message appartenait à une manche précédente.', 'PERIME');
+    /* D2 — Une action n'est appliquée qu'une fois, dans la manche et l'état
+       pour lesquels elle a été décidée. Le serveur reste le seul arbitre.
+       - « manche » est OBLIGATOIRE sur « coup » et « nouvelle » : le numéro de
+         la manche du dernier état reçu. Absent : MESSAGE_INCOMPLET ; présent
+         mais différent (autre manche, autre type) : PERIME. Un coup ou une
+         revanche partis pour la manche d'avant n'agissent jamais sur la
+         suivante, et une revanche en double (les deux joueurs, ou un renvoi
+         après reprise) ne saute pas une manche.
+       - « numero » est OBLIGATOIRE sur un coup joué (case, colonne, tir) : le
+         nombre de coups de la manche que la page connaît. Absent :
+         MESSAGE_INCOMPLET ; différent de etat.coups.length : PERIME (coup
+         renvoyé après reprise, déjà appliqué, ou page en retard d'un état).
+       - La pose d'une flotte (bataille) n'a pas de « numero » obligatoire : la
+         page actuelle n'en envoie pas, et elle n'en a pas besoin. Elle a lieu
+         avant tout tir (coups = 0), une seule fois par joueur et par manche
+         (« flotte déjà en place » sinon), et « manche » la rattache à la
+         sienne. Si « numero » est présent, il doit valoir 0.
+       Pourquoi pas d'identifiant d'action ni de version d'état : dans une
+       manche, chaque coup appliqué augmente etat.coups.length de un, et toute
+       autre transition (revanche, départ en pleine manche) change de manche.
+       Le couple (manche, numero) désigne donc un seul état ; un message qui ne
+       le porte pas exactement ne peut rien appliquer.
+       Compatibilité : les pages du protocole 2 (morpion, puissance 4, bataille)
+       envoient toujours « manche » avec coup et nouvelle dès le premier état,
+       et « numero » avec chaque coup joué ; une page plus ancienne ne passe pas
+       creer/rejoindre/reprendre (MISE_A_JOUR) et ne peut donc pas jouer. Le
+       protocole reste 2. Les messages sont refusés sans pénalité : l'état à jour
+       suit, la page continue. */
+    if (msg.type === 'coup' || msg.type === 'nouvelle') {
+      if (msg.manche === undefined) return erreur('Message incomplet (numéro de manche manquant) : rechargez la page.', 'MESSAGE_INCOMPLET');
+      if (msg.manche !== salon.manche) return erreur('Ce message appartenait à une manche précédente.', 'PERIME');
     }
 
     if (msg.type === 'coup') {
       if (salon.joueurs.length < JEUX[salon.jeu].joueurs) return erreur("L'adversaire n'est pas encore là.", 'ADVERSAIRE_ABSENT');
-      /* Coups numérotés : « numero » est le nombre de coups que la page
-         connaît. S'il diffère du nombre de coups joués, la page renvoie un
-         coup déjà appliqué (reprise après coupure) ou ignore le dernier coup
-         adverse : refus sans pénalité, l'état suit. Un coup déjà joué ne
-         s'applique ainsi jamais deux fois, même s'il revient quand c'est de
-         nouveau le tour de son auteur. Sans « numero », le coup est jugé
-         comme avant. La pose d'une flotte (bataille) n'est pas un coup
-         numéroté : elle est déjà refusée si la flotte est en place. */
-      const pose = msg.coup && typeof msg.coup === 'object' && !Array.isArray(msg.coup);
-      if (msg.numero !== undefined && !pose && msg.numero !== salon.etat.coups.length) {
+      /* Coups numérotés (voir D2 ci-dessus) : un coup déjà joué ne s'applique
+         jamais deux fois, même s'il revient quand c'est de nouveau le tour de
+         son auteur. */
+      const pose = !!(msg.coup && typeof msg.coup === 'object' && !Array.isArray(msg.coup));
+      if (msg.numero === undefined && !pose) {
+        return erreur('Message incomplet (numéro de coup manquant) : rechargez la page.', 'MESSAGE_INCOMPLET');
+      }
+      if (msg.numero !== undefined && msg.numero !== salon.etat.coups.length) {
         return erreur('Ce coup ne correspond plus à la partie : elle a déjà avancé.', 'PERIME');
       }
       const refus = JEUX[salon.jeu].jouer(salon.etat, moi.place, msg.coup);

@@ -2,8 +2,10 @@
  * Coups numérotés : chaque « coup » porte numero = nombre de coups connus de
  * la page ; le serveur refuse (PERIME, sans pénalité) un numero différent de
  * etat.coups.length. Un coup renvoyé — même après une reprise — n'est donc
- * appliqué qu'une fois. Un coup sans numero reste accepté. À la bataille, la
- * pose de flotte n'est pas un coup numéroté.
+ * appliqué qu'une fois. Depuis D2, un coup sans numero est refusé
+ * (MESSAGE_INCOMPLET) et chaque coup porte aussi « manche » (ici toujours 1).
+ * À la bataille, la pose de flotte n'a pas de numéro obligatoire ; un numéro
+ * présent doit valoir 0.
  *
  *   node jeux-qualite/tests/serveur/q4-coups.js
  *
@@ -16,7 +18,7 @@ const ip = (a) => ({ 'X-Real-IP': a });
 const repond = (c) => attendre(c, (m) => m.type === 'etat' || m.type === 'erreur');
 /* Les états diffusés à l'adversaire (et à chaque arrivée ou départ) restent en
    file : on vide la file avant chaque coup, pour lire la réponse à CE coup. */
-async function jouer(c, m) { await pause(60); c.recues.splice(0); c.json(Object.assign({ type: 'coup' }, m)); return repond(c); }
+async function jouer(c, m) { await pause(60); c.recues.splice(0); c.json(Object.assign({ type: 'coup', manche: 1 }, m)); return repond(c); }
 
 async function paire(jeu, options) {
   const a = await connecter(PORT, '127.0.0.1', ip('10.1.0.1'));
@@ -36,7 +38,7 @@ async function paire(jeu, options) {
 
   /* ---- morpion : renvoi immédiat ---- */
   let p = await paire('morpion', { grille: '3' });
-  p.premier.json({ type: 'coup', coup: 4, numero: 0 });
+  p.premier.json({ type: 'coup', coup: 4, numero: 0, manche: 1 });
   let r = await repond(p.premier); await repond(p.second);
   dire(r && r.type === 'etat' && r.partie.coups === 1, 'morpion — coup numéro 0 appliqué (coups = ' + (r && r.partie && r.partie.coups) + ')');
   
@@ -54,7 +56,7 @@ async function paire(jeu, options) {
   await repond(p.premier);
 
   /* ---- morpion : renvoi après reprise ---- */
-  p.premier.json({ type: 'coup', coup: 8, numero: 2 });
+  p.premier.json({ type: 'coup', coup: 8, numero: 2, manche: 1 });
   await repond(p.premier); await repond(p.second);
   p.premier.fin();                                         /* coupure juste après le coup */
   const jeton = p.premier === p.a ? p.sa : p.sb;
@@ -69,8 +71,12 @@ async function paire(jeu, options) {
   r = await jouer(p.second, { coup: 2, numero: 2 });
   dire(r && r.code === 'PERIME', 'morpion — un coup qui ignore le dernier coup adverse est refusé : ' + (r && (r.type === 'etat' ? 'appliqué' : r.code)));
   
-  r = await jouer(p.second, { coup: 2 });
-  dire(r && r.type === 'etat' && r.partie.coups === 4, 'morpion — un coup sans numéro reste accepté (coups = ' + (r && r.partie && r.partie.coups) + ')');
+  /* D2 : ce contrôle disait « un coup sans numéro reste accepté » ; le
+     propriétaire a décidé de l'exiger. Il vérifie désormais le refus, puis
+     que le même coup numéroté passe. */
+  const sansNumero = await jouer(p.second, { coup: 2 });
+  r = await jouer(p.second, { coup: 2, numero: 3 });
+  dire(sansNumero && sansNumero.code === 'MESSAGE_INCOMPLET' && r && r.type === 'etat' && r.partie.coups === 4, 'morpion — un coup sans numéro est refusé (' + (sansNumero && (sansNumero.code || sansNumero.type)) + '), le même numéroté passe (coups = ' + (r && r.partie && r.partie.coups) + ')');
   [p.a, p.b, neuve].forEach((x) => x.fin());
 
   /* ---- puissance 4 ---- */
@@ -93,10 +99,13 @@ async function paire(jeu, options) {
   const HAUT = [{ cle: 'porte-avions', depart: 0, sens: 'h' }, { cle: 'croiseur', depart: 10, sens: 'h' }, { cle: 'contre-torpilleur', depart: 20, sens: 'h' }, { cle: 'sous-marin', depart: 30, sens: 'h' }, { cle: 'torpilleur', depart: 40, sens: 'h' }];
   p = await paire('bataille', { mer: '10' });
   
-  const fa = await jouer(p.a, { coup: { flotte: HAUT }, numero: 7 }); await repond(p.b);
+  /* D2 : la pose passait « avec un numéro quelconque » ; un numéro présent doit
+     désormais valoir le nombre de coups (0). Sans numéro, elle passe toujours. */
+  const f7 = await jouer(p.a, { coup: { flotte: HAUT }, numero: 7 });
+  const fa = await jouer(p.a, { coup: { flotte: HAUT }, numero: 0 }); await repond(p.b);
   
   const fb = await jouer(p.b, { coup: { flotte: HAUT } }); await repond(p.a);
-  dire(fa && fa.type === 'etat' && fb && fb.type === 'etat' && fb.partie.phase === 'bataille', 'bataille — la pose de flotte passe avec un numéro quelconque ou sans (' + (fa && (fa.code || fa.type)) + ', ' + (fb && (fb.code || fb.type)) + ')');
+  dire(f7 && f7.code === 'PERIME' && fa && fa.type === 'etat' && fb && fb.type === 'etat' && fb.partie.phase === 'bataille', 'bataille — la pose de flotte passe avec le numéro 0 ou sans numéro (' + (fa && (fa.code || fa.type)) + ', ' + (fb && (fb.code || fb.type)) + '), un numéro faux est refusé (' + (f7 && (f7.code || f7.type)) + ')');
   
   r = await jouer(p.premier, { coup: 99, numero: 0 }); await repond(p.second);
   

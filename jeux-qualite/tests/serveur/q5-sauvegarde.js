@@ -148,7 +148,7 @@ async function partie(nbSalons) {
   let e = await attendre(a, (m) => m.type === 'etat' && m.joueurs[1].present);
   const [x, o] = e.partie.trait === 1 ? [a, b] : [b, a];
   const coups = [[x, 0], [o, 3], [x, 1], [o, 4], [x, 2]];
-  for (const [qui, cs] of coups) { qui.json({ type: 'coup', coup: cs }); e = await attendre(a, (m) => m.type === 'etat' && m.partie.cases[cs] !== 0); }
+  for (const [k, [qui, cs]] of coups.entries()) { qui.json({ type: 'coup', coup: cs, manche: 1, numero: k }); e = await attendre(a, (m) => m.type === 'etat' && m.partie.cases[cs] !== 0); }
   const scoreAvant = JSON.stringify(e.score);
   await arreter(p);
   p = await lancer({});
@@ -156,7 +156,7 @@ async function partie(nbSalons) {
   a2.json({ type: 'reprendre', jeu: 'morpion', code: s.code, jeton: s.jeton });
   await attendre(a2, 'salon');
   const e2 = await attendre(a2, 'etat');
-  a2.json({ type: 'nouvelle' });
+  a2.json({ type: 'nouvelle', manche: e2 && e2.manche });
   const e3 = await attendre(a2, (m) => m.type === 'etat' && m.manche === e2.manche + 1);
   dire(e.partie.fini && e2 && JSON.stringify(e2.score) === scoreAvant && e2.partie.fini === e.partie.fini && e3 && JSON.stringify(e3.score) === scoreAvant,
     'manche gagnée avant l’arrêt : score ' + scoreAvant + ' avant, ' + (e2 && JSON.stringify(e2.score)) + ' à la reprise, ' + (e3 && JSON.stringify(e3.score)) + ' après la revanche — compté une fois');

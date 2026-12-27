@@ -98,8 +98,8 @@ const ip = (a) => ({ 'X-Real-IP': a });
   const hote = autre[0];
   let eh; do { eh = await attendre(hote, 'etat', 800); } while (eh && eh.joueurs.filter(j => j.present).length < 2);
   const qui = etat.partie.trait === etat.vous ? cx : hote;
-  qui.json({ type: 'coup', coup: 4, manche: 99 }); const perime = await attendre(qui, 'erreur');
-  qui.json({ type: 'coup', coup: 4, manche: etat.manche }); const bon = await attendre(qui, 'etat');
+  qui.json({ type: 'coup', coup: 4, manche: 99, numero: 0 }); const perime = await attendre(qui, 'erreur');
+  qui.json({ type: 'coup', coup: 4, manche: etat.manche, numero: 0 }); const bon = await attendre(qui, 'etat');
   dire(etat.protocole === 2 && typeof etat.manche === 'number' && perime && perime.code === 'PERIME' && bon && bon.partie.coups === 1,
     'un coup portant le numéro d’une autre manche est refusé (' + (perime && perime.code) + '), le même coup avec le bon numéro passe');
 
